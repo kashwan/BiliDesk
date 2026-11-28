@@ -77,7 +77,7 @@ public sealed class SettingsSearchEntry
 /// <summary>
 /// 设置页搜索的索引(2026-11-28, 用户要求"设置页增加搜索功能")。
 ///
-/// 纯本地: 不请求网络、不需要防抖 —— 53 条静态行 + 15 条快捷键, 每次输入遍历一遍即可。
+/// 纯本地: 不请求网络、不需要防抖 —— 54 条静态行 + 15 条快捷键, 每次输入遍历一遍即可。
 /// 命中后由页面负责"切 Tab + 滚到那一行 + 高亮一下"(见 SettingsPage.xaml.cs)。
 /// </summary>
 public static class SettingsSearchCatalog
@@ -151,6 +151,8 @@ public static class SettingsSearchCatalog
                 "连播 自动播放 下一条 队列"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "暂停时保持音频流",
                 "暂停 静音 音频 缓冲 后台 播放"),
+            new(TabPlayback, TabTitles[TabPlayback], "播放页", "详情栏展开把手",
+                "详情栏 信息栏 展开 把手 铺满 评论 简介"),
             new(TabPlayback, TabTitles[TabPlayback], "字幕", "自动显示字幕",
                 "字幕 cc ai 字幕 自动"),
             new(TabPlayback, TabTitles[TabPlayback], "字幕", "字幕字号",

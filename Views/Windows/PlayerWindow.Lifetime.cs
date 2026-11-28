@@ -172,7 +172,7 @@ public partial class PlayerWindow : FluentWindow
 
         // 回到 UI 线程解绑(VideoView 是 DependencyObject, 只能在 UI 线程操作)
         try { VideoView.OverlayContent = null; } catch { }
-        // 释放 VideoView 自己持有的原生子窗口 + ForegroundWindow
+        // 释放 VideoView 自己持有的原生子窗口 + OverlayWindow
         try { VideoView.Dispose(); } catch { }
 
         // MediaPlayer 的 Dispose 同样可能有内部等待, 也放后台
@@ -209,6 +209,12 @@ public partial class PlayerWindow : FluentWindow
             try { VideoView?.Dispose(); } catch { }
         }
         Svc.Toast.Shown -= OnToast;
+        // 贴边把手的 WM_NCHITTEST 钩子必须摘掉, 否则 HwndSource 会钉住已关闭窗口。
+        if (_nonClientHookSource != null)
+        {
+            try { _nonClientHookSource.RemoveHook(NonClientHitTestHook); } catch { }
+            _nonClientHookSource = null;
+        }
         Svc.Session.Changed -= UpdateButtonState;
         Svc.Session.Changed -= InvalidateFavFolderCache;
         Svc.Settings.DanmakuSettingsChanged -= OnDanmakuSettingsChanged;
@@ -221,6 +227,8 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.RelatedVideosChanged -= OnRelatedVideosSettingChanged;
         // 自动连播: 退订 + 收掉倒计时(表已由 StopAllTimers 停过, 这里清状态)
         Svc.Settings.AutoPlayNextChanged -= OnAutoPlayNextSettingChanged;
+        // 详情栏展开把手: 退订(纯显隐同步, 没有在途任务要收)
+        Svc.Settings.InfoExpandGripChanged -= OnInfoExpandGripSettingChanged;
         CancelAutoPlayCountdown();
         // 字幕: 退订 + 掐掉还没回来的请求(在飞的下载不能留着写已关闭窗口的状态)
         Svc.Settings.SubtitleSettingsChanged -= OnSubtitleSettingsChanged;

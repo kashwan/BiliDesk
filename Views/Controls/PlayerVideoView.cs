@@ -47,7 +47,25 @@ public sealed class PlayerVideoView : HwndHost
         Loaded += (_, _) => AttachOverlay();
         Unloaded += (_, _) => DetachOverlay();
         SizeChanged += (_, _) => SyncOverlayBounds();
+        IsVisibleChanged += (_, _) => SyncOverlayBounds();
     }
+
+    /// <summary>mpv 宿主自身的覆盖层抑制闸门(详情栏展开时使用), 不改变视频 HWND/播放链路。</summary>
+    public bool OverlaySuppressed
+    {
+        get => _overlaySuppressed;
+        set
+        {
+            if (_overlaySuppressed == value) return;
+            _overlaySuppressed = value;
+            SyncOverlayBounds();
+        }
+    }
+
+    private bool _overlaySuppressed;
+
+    /// <summary>覆盖层建好或布局变化后补一次同步。</summary>
+    public void RefreshOverlayBounds() => SyncOverlayBounds();
 
     /// <summary>原生视频窗口已建好(宿主 HWND 可用)。</summary>
     public event EventHandler? SurfaceReady;
@@ -219,7 +237,7 @@ public sealed class PlayerVideoView : HwndHost
     {
         if (_overlay == null) return;
 
-        if (_owner == null || _owner.WindowState == WindowState.Minimized ||
+        if (_overlaySuppressed || _owner == null || _owner.WindowState == WindowState.Minimized ||
             !IsVisible || SurfaceHandle == IntPtr.Zero)
         {
             if (_overlay.IsVisible) _overlay.Hide();

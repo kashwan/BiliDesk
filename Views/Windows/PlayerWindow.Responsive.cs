@@ -41,7 +41,7 @@ public partial class PlayerWindow : FluentWindow
     private void RefreshInfoPanelAutoCollapse(double width, bool widthShrinking)
     {
         if (_closing) return;
-        if (_isFullscreen || _isFillWindow || _isMiniWindow) return;
+        if (_isFullscreen || _isFillWindow || _isMiniWindow || _isInfoExpand) return;
         if (width <= 0) return;
 
         // 只有"宽度确实变小 + 正在拖系统边缘 + 已贴到常规下限"三个条件同时成立,
