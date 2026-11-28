@@ -62,7 +62,7 @@ public class VersionConsistencyTests
     [InlineData(@"^\d+\.\d+\.\d+$")]
     public void AppVersion_格式合法(string pattern)
     {
-        // 三段式数字: 安装器/zip 文件名都按这个形状拼, 带 -beta 之类后缀会破约定
+        // 三段式数字: 安装器文件名按这个形状拼, 带 -beta 之类后缀会破约定
         Assert.Matches(pattern, BiliDesk.App.AppVersion);
     }
 }

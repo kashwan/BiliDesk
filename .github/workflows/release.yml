@@ -12,6 +12,11 @@ on:
         required: true
         default: 'restructure-mpv-core'
         type: string
+      prerelease:
+        description: 'Mark as pre-release'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -66,7 +71,7 @@ jobs:
       - name: Compile installer
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          & $iscc /DMyAppVersion=1.8.9 Publish\installer.iss
+          & $iscc /DMyAppVersion=1.9.0 Publish\installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
           powershell -ExecutionPolicy Bypass -File 发布.ps1 -FixIntegrity
 
@@ -75,7 +80,6 @@ jobs:
         with:
           name: BiliDesk-mpv-core-${{ inputs.tag }}
           path: |
-            Publish/BiliDesk-*-portable.zip
             Publish/BiliDesk-*-setup.exe
           if-no-files-found: error
 
@@ -84,17 +88,14 @@ jobs:
         with:
           tag_name: ${{ inputs.tag }}
           name: BiliDesk ${{ inputs.tag }} · mpv 分支
-          prerelease: false
+          prerelease: ${{ inputs.prerelease }}
           body: |
             这是 BiliDesk 的 mpv 分支版本，基于 [`ABING1111/BiliDesk`](https://github.com/ABING1111/BiliDesk)。
 
             - 播放内核：libmpv，已移除 VLC；使用 shinchiro x86-64-v3 / AVX2 构建，需要 CPU 支持 AVX2。
-            - 合入上游 1.8.8 之后的评论、播放器、下载、搜索、私信、诊断等更新，并按 mpv 分支完成兼容适配。
-            - 修复评论输入框展开/收起箭头方向、收起评论框箭头方向、全屏按钮箭头、字幕空白选项。
-            - 修复全屏/最大化/还原时播放器控件与弹幕覆盖层延迟跟随，减少弹幕逐帧重复布局。
-            - 新增删除评论、直播发送弹幕、快捷键自定义、崩溃转储/界面冻结诊断、DASH 选中清晰度下载与 MP4 章节读写。
+            - 更新镜像源支持开关、预设（gh-proxy / ghfast / ghproxy）与单独的自定义地址；旧配置自动迁移。
+            - 从本版本起只提供安装器，不再提供便携版 zip；安装器需要 .NET 10+ 桌面运行时（会自动检测并引导下载）。
             - 默认关闭自动更新；如需更新请到本项目 Releases 页手动检查。
             - 源码与说明：https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core
           files: |
-            Publish/BiliDesk-*-portable.zip
             Publish/BiliDesk-*-setup.exe
