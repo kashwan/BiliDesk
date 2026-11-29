@@ -227,46 +227,26 @@ public partial class PlayerWindow : FluentWindow
             //   用户看到的就是"打开长视频直接已播完""拖动进度条又已播完"。
             var resumeTarget = _resumeAfterSwitchMs;
             var resumeByStartTime = _resumeByStartTime;
+            var resumeIsSeekTarget = _resumeIsSeekTarget;
             _resumeAfterSwitchMs = 0;
             _resumeByStartTime = false;
+            _resumeIsSeekTarget = false;
             var effectiveLength = 0L;
             try { effectiveLength = _engine.Length; } catch { /* 原生对象可能已失效 */ }
             if (effectiveLength <= 0) effectiveLength = _totalMs;
 
-            if (resumeTarget > 0 && effectiveLength <= 0)
+            var resumeDecision = ResumePolicy.ResolveTarget(
+                resumeTarget, effectiveLength, resumeIsSeekTarget);
+            if (resumeDecision.Target != resumeTarget)
             {
-                // 连总时长都不知道: 无法判断目标是否越界, 宁可从头播也不要 seek 到未知区域
-                // (那里一旦是流尾, 就会立刻假 EOF, 正好复现"一打开就提示已播完")。
-                PlayerLog.Write($"[Resume] 时长未知, 跳过续播 pos={resumeTarget}ms\n");
-                resumeTarget = 0;
-            }
-            else if (resumeTarget > 0 && resumeTarget < ResumePolicy.MinResumeMs)
-            {
-                // ★ 2026-11-22(mpv): 位置太靠前(刚起播/小跳转/重建落在开头附近)时,
-                //   IsResumable 返回 false 是"不值得续播", **不是"看完了"** —— 绝不能
-                //   走下面的 MarkCompleted, 否则一次靠前的自愈就把用户进度清掉。
-                PlayerLog.Write($"[Resume] 位置过小, 不续播 pos={resumeTarget}ms\n");
-                resumeTarget = 0;
-            }
-            else if (resumeTarget > 0 && !ResumePolicy.IsResumable(resumeTarget, effectiveLength))
-            {
-                // 已经到片尾/越界: 当作看完, 从头播。绝不 seek 进尾部 —— 那正是假 EOF 的来源。
                 PlayerLog.Write(
-                    $"[Resume] 跳过续播 pos={resumeTarget}ms length={effectiveLength}ms (片尾/越界)\n");
-                if (!_isLive && !_isLocalPlayback)
-                    Svc.PlaybackProgress.MarkCompleted(_currentBvid, _currentCid);
-                resumeTarget = 0;
+                    $"[Resume] {(resumeIsSeekTarget ? "显式跳转" : "历史续播")} " +
+                    $"pos={resumeTarget}ms length={effectiveLength}ms → {resumeDecision.Target}ms " +
+                    $"completed={resumeDecision.Completed}\n");
             }
-            else if (resumeTarget > 0)
-            {
-                var clamped = ResumePolicy.ClampResumeMs(resumeTarget, effectiveLength);
-                if (clamped != resumeTarget)
-                {
-                    PlayerLog.Write(
-                        $"[Resume] 夹取续播位置 {resumeTarget}→{clamped}ms length={effectiveLength}ms\n");
-                    resumeTarget = clamped;
-                }
-            }
+            resumeTarget = resumeDecision.Target;
+            if (resumeDecision.Completed && !_isLive && !_isLocalPlayback)
+                Svc.PlaybackProgress.MarkCompleted(_currentBvid, _currentCid);
 
             // ★ 2026-11-05: 这次起播后面还要"恢复进度"时不收遮罩 —— 否则遮罩淡出、
             //   下一秒 seek 等待又淡入, 就是用户看到的"闪一下"。让它一直盖到 seek 到位

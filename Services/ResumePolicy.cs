@@ -61,6 +61,29 @@ public static class ResumePolicy
     }
 
     /// <summary>
+    /// 解析一次"起播后恢复位置"的目标。
+    /// 历史续播仍按尾部门槛判断是否已完成; 用户/系统明确发出的 seek 目标只做安全夹取,
+    /// 不能因为落在长视频最后 2% 就被当成"看完"并归零。
+    /// </summary>
+    public static (long Target, bool Completed) ResolveTarget(long targetMs, long durationMs, bool isExplicitSeek)
+    {
+        if (targetMs <= 0) return (0, false);
+        if (durationMs <= 0) return (0, false);
+
+        if (isExplicitSeek)
+        {
+            // 与播放器 SeekTo / mpv seek 的上界保持一致: 最多到 length-500。
+            // 明确的小跳转(如拖到第 3 秒)也保留, 不能套用历史续播的 MinResumeMs 噪声门槛。
+            var safeUpper = Math.Max(0, durationMs - 500);
+            return (Math.Min(targetMs, safeUpper), false);
+        }
+
+        if (targetMs < MinResumeMs) return (0, false);
+        if (!IsResumable(targetMs, durationMs)) return (0, true);
+        return (ClampResumeMs(targetMs, durationMs), false);
+    }
+
+    /// <summary>
     /// EOF 此刻的位置是否**真的**在片尾。
     ///
     /// ★ 这是"能不能显示已播完"的最后一道闸: 只有这里返回 true, 播放器才允许进入

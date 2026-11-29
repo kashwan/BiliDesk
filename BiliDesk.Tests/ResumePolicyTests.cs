@@ -74,4 +74,51 @@ public class ResumePolicyTests
         // 时长未知: 只能相信 EOF 本身
         Assert.True(ResumePolicy.IsNearEnd(0, 0));
     }
+
+    [Fact]
+    public void 显式跳转到长视频最后百分之二不被当成看完()
+    {
+        const long dur = 7_200_000;
+        var target = (long)(dur * 0.99);
+        var result = ResumePolicy.ResolveTarget(target, dur, isExplicitSeek: true);
+        Assert.Equal(target, result.Target);
+        Assert.False(result.Completed);
+    }
+
+    [Fact]
+    public void 显式小跳转保留目标()
+    {
+        var result = ResumePolicy.ResolveTarget(3_000, 600_000, isExplicitSeek: true);
+        Assert.Equal(3_000, result.Target);
+        Assert.False(result.Completed);
+    }
+
+    [Fact]
+    public void 历史续播落到最后百分之二仍算看完()
+    {
+        const long dur = 7_200_000;
+        var result = ResumePolicy.ResolveTarget((long)(dur * 0.99), dur, isExplicitSeek: false);
+        Assert.Equal(0, result.Target);
+        Assert.True(result.Completed);
+    }
+
+    [Fact]
+    public void 显式跳转越界只夹到length减500()
+    {
+        const long dur = 600_000;
+        var result = ResumePolicy.ResolveTarget(dur + 10_000, dur, isExplicitSeek: true);
+        Assert.Equal(dur - 500, result.Target);
+        Assert.False(result.Completed);
+    }
+
+    [Theory]
+    [InlineData(0L, 600_000L, false)]
+    [InlineData(4_999L, 600_000L, false)]
+    [InlineData(123_456L, 0L, false)]
+    public void 无效或未知时长的恢复目标不续播也不标记完成(long target, long duration, bool explicitSeek)
+    {
+        var result = ResumePolicy.ResolveTarget(target, duration, explicitSeek);
+        Assert.Equal(0, result.Target);
+        Assert.False(result.Completed);
+    }
 }

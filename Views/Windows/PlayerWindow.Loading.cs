@@ -961,6 +961,7 @@ public partial class PlayerWindow : FluentWindow
         //   重则目标超过新视频长度, seek 直接落到流尾触发假 EOF("一打开就提示已播完")。
         _resumeAfterSwitchMs = 0;
         _resumeByStartTime = false;
+        _resumeIsSeekTarget = false;
         _eofSeekRebuildTried = false;
         _eofFallbackToStartTried = false;
         _progressDragStartValue = 0;
@@ -1154,6 +1155,7 @@ public partial class PlayerWindow : FluentWindow
         // 进度 / 时长 / EOF 自救
         nameof(_totalMs), nameof(_lastKnownMs), nameof(_eofResumeCount), nameof(_lastEofResumeMs),
         nameof(_resumeAfterSwitchMs), nameof(_ended), nameof(_eofBlackActive), nameof(_anchorMs), nameof(_anchorWall),
+        nameof(_resumeIsSeekTarget),
         nameof(_displayedMs),
         // "播完后的跳转"那两个闸(见 SeekTo 里 _ended 的分支): 描述的是本片末尾那次操作
         nameof(_seekAfterEndedGuard),
@@ -1799,6 +1801,7 @@ public partial class PlayerWindow : FluentWindow
             var resumeValid = resumePlan != null && resumeMs > 0 &&
                               ResumePolicy.IsResumable(resumeMs, durMs);
             _resumeAfterSwitchMs = resumeValid ? resumeMs : 0;
+            _resumeIsSeekTarget = false;
             if (resumePlan != null)
                 PlayerLog.Write(
                     $"[Resume] plan pos={resumeMs}ms source={resumePlan.Source} dur={durMs}ms " +

@@ -156,6 +156,7 @@ public partial class PlayerWindow : FluentWindow
 
         _sponsorHandled.Add(coverStart.Uuid);
         _resumeAfterSwitchMs = coverStart.EndMs;
+        _resumeIsSeekTarget = false;
         _resumeByStartTime = false;
         // 空降也要说一声: 不给提示的话用户只会觉得"这视频怎么从第 14 秒开始",
         // 根本想不到是被跳了、更想不到还能撤回。_lastSkipSeg 一并记上, 撤回逻辑就能复用。

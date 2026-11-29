@@ -592,6 +592,12 @@ public partial class PlayerWindow : FluentWindow
     // 切换清晰度后要恢复到的进度(>0 生效, 起播后清零)
     private long _resumeAfterSwitchMs;
 
+    /// <summary>
+    /// 本次恢复位置是否来自用户/系统明确发出的 seek(而非历史续播/EOF 自愈)。
+    /// 明确目标落在片尾附近时只夹到 length-500, 不能按"历史续播到片尾=已看完"归零。
+    /// </summary>
+    private bool _resumeIsSeekTarget;
+
     // --- 弹幕显示区域占比(默认 25%, 即弹幕只占画面上方 1/4) ---
     private double _danmakuAreaRatio = 0.25;
 

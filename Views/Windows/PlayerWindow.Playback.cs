@@ -157,6 +157,7 @@ public partial class PlayerWindow : FluentWindow
         // 重播本来就是从头播: 任何残留的"起播后恢复进度"都必须作废。
         _resumeAfterSwitchMs = 0;
         _resumeByStartTime = false;
+        _resumeIsSeekTarget = false;
         // "播完后的跳转"那个闸一并清掉: 重播之后用户又能正常拖进度条了。
         // (不清的话, 上一次"播完后点进度条"留下的闸会挡住之后的正常跳转。)
         _seekAfterEndedGuard = false;
@@ -279,6 +280,7 @@ public partial class PlayerWindow : FluentWindow
         if (_pendingSeekMs >= 0 && !_isSeeking && !_ended && _engine.Length > 0)
         {
             var now = Environment.TickCount64;
+            var seekAgeMs = now - _seekIssuedAt;
 
             // ⚠ 这里踩过一个很隐蔽的坑(2026-09-25 实测):
             // LibVLC 的 Time **在 seek 指令发出的那一刻就跳成目标值**(实测 100ms 内),
@@ -317,6 +319,8 @@ public partial class PlayerWindow : FluentWindow
             var landedElsewhere = farFromBoth && withinEarlyBand &&
                                   _seekElsewhereSeenMs >= 0 && time != _seekElsewhereSeenMs;
             _seekElsewhereSeenMs = farFromBoth ? time : -1;
+            var pinnedNearTarget = SeekLandingPolicy.IsPinnedNearTarget(
+                time, _pendingSeekMs, SeekSettledToleranceMs);
 
             // ★★★ "落点弹回起点"的提前重建(2026-10-31 引入, 2026-11-05 修误判):
             //   DASH 双流上远跳偶尔整体失效, 落点直接弹回片子开头(或某个离目标极远的分片)。
@@ -328,7 +332,7 @@ public partial class PlayerWindow : FluentWindow
             //   原来用"连续两次心跳(≈200ms)采样值不同"当判据, 会把 libvlc 受理 seek 后
             //   "先冲过目标、再回退 1.5s 慢慢爬回"的正常过渡误判成弹回 —— 重建 Media 又打断
             //   正在恢复的 input, 表现为用户报的"一直闪正在缓冲, 最后回到开头"。
-            if (!settled && !landedElsewhere && farFromBoth && !_seekRebuildTried)
+            if (!settled && !landedElsewhere && !pinnedNearTarget && farFromBoth && !_seekRebuildTried)
             {
                 if (_seekBounceSeenMs < 0)
                 {
@@ -364,6 +368,36 @@ public partial class PlayerWindow : FluentWindow
                 ClearSeekWatchdog();
                 // 跳转**确认落地**后补报一次: 位置是真的, 可以立刻写本机/云端
                 // (以前是在松手那一刻用受理回执报, 会写出一条从没播放过的进度)。
+                SyncProgressNow(seekConfirmed: true);
+            }
+            else if (SeekLandingPolicy.ShouldWaitForLanding(pinnedNearTarget, seekAgeMs))
+            {
+                // mpv 的 time-pos 可能已经到目标, 但远端 fMP4/DASH 还在抓取关键帧。
+                // 此时反复 exact-seek 只会重新打断解复用, 给它最多 30s 自己恢复画面。
+                if (LoadingOverlay != null && LoadingText != null &&
+                    (LoadingOverlay.Visibility == Visibility.Collapsed || LoadingText.Text != BufferingText))
+                    ShowLoading(BufferingText);
+                return;
+            }
+            else if (SeekLandingPolicy.ShouldRebuildAfterPatience(
+                         pinnedNearTarget, seekAgeMs, _seekRebuildTried,
+                         _isReliableSeekSource, _isLive, _isLocalPlayback,
+                         !string.IsNullOrEmpty(_lastPlayUrl)))
+            {
+                _seekRebuildTried = true;
+                var patientTarget = _pendingSeekMs;
+                ShowLoading("正在跳转…");
+                ClearSeekWatchdog(hideBuffering: false);
+                PlayerLog.Write(
+                    $"[Seek] 已到目标刻度但 {SeekLandingPolicy.PatienceMs / 1000}s 未恢复画面 " +
+                    $"(time={time}ms target={patientTarget}ms reliable={_isReliableSeekSource}) → 重建 Media\n");
+                RebuildMediaAndSeek(patientTarget);
+                return;
+            }
+            else if (pinnedNearTarget && seekAgeMs >= SeekLandingPolicy.PatienceMs)
+            {
+                // 可靠源/本地/已用过重建预算: 不再发 exact seek, 如实停在目标刻度, 避免越救越回 0。
+                ClearSeekWatchdog();
                 SyncProgressNow(seekConfirmed: true);
             }
             else if (now >= _seekDeadline)
@@ -1129,11 +1163,13 @@ public partial class PlayerWindow : FluentWindow
             ShowLoading(loadingText);
             _resumeAfterSwitchMs = targetMs;
             _resumeByStartTime = false;   // 本地文件走原来的"起播后设 Time"
+            _resumeIsSeekTarget = targetMs > 0;
             _rebuiltViaStartTime = false;
             try { _engine.Stop(); } catch { }   // 同上: 不 Stop 则 play() 被忽略
             if (!PlayMedia(BuildMedia(path, null)))
             {
                 _resumeAfterSwitchMs = 0;
+                _resumeIsSeekTarget = false;
                 PlayerLog.Write("[Seek] 重建后 play() 未被接受(本地文件)\n");
                 if (retryOnFailure) ShowFail("播放中断，请点击重试");
                 else RestoreEndedOverlay();
@@ -1171,6 +1207,7 @@ public partial class PlayerWindow : FluentWindow
         // (原因见 _resumeByStartTime 的说明)。
         _resumeAfterSwitchMs = targetMs;
         _resumeByStartTime = startTimeLocate;
+        _resumeIsSeekTarget = targetMs > 0;
         // ★ 2026-11-20: 记下"这条 input 是靠 :start-time 定位的"。它没生效时
         //   (见 _startTimeRebuildRetried) 下一次自救必须换策略, 不能再走同一条路。
         _rebuiltViaStartTime = startTimeLocate;
@@ -1192,6 +1229,7 @@ public partial class PlayerWindow : FluentWindow
                 startTimeLocate ? targetMs : 0)))
         {
             _resumeAfterSwitchMs = 0;
+            _resumeIsSeekTarget = false;
             _resumeByStartTime = false;
             PlayerLog.Write("[Seek] 重建后 play() 未被接受(远端流)\n");
             // 起播没被接受 ⇒ 屏幕上不会有画面。此时必须把"重播"入口还回去,
@@ -1526,6 +1564,7 @@ public partial class PlayerWindow : FluentWindow
                 ShowLoading("正在继续播放…");
                 // 起播后由 Playing 事件恢复到断点(见 _resumeAfterSwitchMs 那套机制)
                 _resumeAfterSwitchMs = resume;
+                _resumeIsSeekTarget = false;
                 _resumeByStartTime = false;
                 // ★★★ 必须先 Stop: EOF 后那条 input 停在 ENDED, 直接 play() 会被忽略
                 //   (与 RebuildMediaAndSeek 同一条 LibVLC 规则) —— 否则自救只是白转圈。
