@@ -14,15 +14,15 @@ namespace BiliDesk.Services;
 /// 一键导出诊断报告(2026-11-28 新增)。
 ///
 /// ★ 要解决的现实问题: 用户报"卡死/崩溃", 但他手上只有一台电脑, 让他手动去
-///   %LocalAppData% 里翻 errors.txt、vlc-debug.txt、vlc-native.log, 再一个个上传 ——
+///   %LocalAppData% 里翻 errors.txt、player-debug.txt, 再一个个上传 ——
 ///   十有八九是做不到的, 于是问题永远停在"描述一下现象"这一步, 定位不到根因。
 ///   ⇒ 这里把"该收的东西"一次收成一个 zip, 用户只要把这个文件发出来。
 ///
 /// ★ 收什么(按"能不能定位问题"排序):
 ///   · <b>报告正文</b> —— 程序/系统/硬件/关键设置 + 冻结看门狗的现场 + 事件流水。
 ///   · <b>errors.txt / errors.txt.old</b> —— .NET 托管异常(带调用栈)。
-///   · <b>vlc-debug.txt</b> —— 应用侧播放诊断(选流、首帧耗时、卡顿自愈…)。
-///   · <b>vlc-native.log</b> —— libvlc 原生日志(只有开了调试开关才有)。
+///   · <b>player-debug.txt / player-debug.txt.1</b> —— 应用侧播放诊断(选流、首帧耗时、卡顿自愈…)。
+///     mpv 迁移后应用侧与 mpv 的 warn/error 都落在这里, 上一份由滚动保留。
 ///   · <b>*.dmp</b> —— 崩溃转储(开了崩溃转储开关且崩过才有)。
 ///   · <b>事件查看器里的崩溃记录</b> —— 应用程序错误/.NET Runtime/WER, 最近的若干条。
 ///
@@ -116,8 +116,8 @@ public static class DiagnosticReportService
         {
             AppPaths.LogFile,                                  // errors.txt
             AppPaths.RotatedLogFile,                           // errors.txt.old
-            Path.Combine(AppPaths.DataDir, "vlc-debug.txt"),
-            Path.Combine(AppPaths.DataDir, "vlc-native.log"),
+            PlayerLog.FilePath,                                // player-debug.txt
+            PlayerLog.FilePath + ".1",                         // player-debug.txt.1(滚动保留的上一份)
         };
 
         foreach (var src in whitelist)

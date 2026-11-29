@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using Microsoft.Win32;
 
@@ -29,9 +30,9 @@ namespace BiliDesk.Services;
 ///     我们自己接不住的情况, 两条路互补。
 ///
 /// ★ 什么时候开:
-///   默认**关** —— 崩溃时写转储要占磁盘(约 300KB)也会拖慢崩溃处理。
-///   设置页「问题诊断」里有开关, 遇到"必现的卡死/崩溃"时让用户打开, 复现一次,
-///   再导出诊断报告。
+///   默认**开**(2026-11-29 改) —— 这类崩溃往往一次就再也复现不了, 默认关等于要求
+///   用户在崩溃发生**之前**就先知道要打开开关, 现实里做不到。转储只有约 300KB,
+///   代价远小于"现场丢了只能靠描述猜"。用户仍可在设置页「问题诊断」里关掉。
 /// </summary>
 public static class CrashDumpService
 {
@@ -91,14 +92,21 @@ public static class CrashDumpService
     /// ★ 只认"进程要死了"的那几类(NTSTATUS 的致命异常)。
     ///   断点(0x80000003)、单步、C++ EH(0xE06D7363)、CLR 异常(0xE0434352)、
     ///   SetThreadName(0x406D1388) 一律不认 —— 那些都是正常控制流。
+    /// ★ 抽成 public 纯函数是为了能单测(见 CrashDumpServiceTests): 白名单少一项
+    ///   的后果是"真崩溃了却没有转储", 在线上完全看不出来。
     /// </summary>
-    private static bool IsFatalExceptionCode(uint code) => code switch
+    public static bool IsFatalExceptionCode(uint code) => code switch
     {
-        0xC0000005 => true,   // ACCESS_VIOLATION           —— libvlc 里最常见的那一类
+        0xC0000005 => true,   // ACCESS_VIOLATION           —— libmpv 里最常见的那一类
+        0xC0000006 => true,   // IN_PAGE_ERROR              —— 分页文件/网络映射读失败
+        0xC0000017 => true,   // NO_MEMORY                  —— 内存耗尽, 常见于 OOM 前的最后一次分配
         0xC000001D => true,   // ILLEGAL_INSTRUCTION
         0xC0000025 => true,   // NONCONTINUABLE_EXCEPTION
         0xC0000094 => true,   // INTEGER_DIVIDE_BY_ZERO
         0xC0000096 => true,   // PRIVILEGED_INSTRUCTION
+        0xC000009A => true,   // INSUFFICIENT_RESOURCES     —— 句柄/系统资源耗尽
+        0xC00000FD => true,   // STACK_OVERFLOW             —— 进程内的 VEH 有时接不住, 但接住时值得转储
+        0xC000027B => true,   // STOWED_EXCEPTION           —— WinRT/WebView2 常见的嵌套异常
         0xC0000374 => true,   // HEAP_CORRUPTION
         0xC0000409 => true,   // STACK_BUFFER_OVERRUN / fail-fast
         0xC000041D => true,   // FATAL_USER_CALLBACK_EXCEPTION —— WPF 的 WndProc 里崩了
@@ -156,14 +164,24 @@ public static class CrashDumpService
     private static int _dumping;
 
     /// <summary>
-    /// "这次崩溃的转储已经写过了"。
+    /// 上一次写转储的时刻(<see cref="Environment.TickCount64"/>)。0 = 本次运行还没写过。
     ///
     /// ★ 同一个崩溃会**多次**进 VEH(第一次机会 / 第二次机会 / 每个线程的链),
-    ///   不加这个标记会写出好几份一模一样的转储, 白白拖慢崩溃处理。
-    /// ★ 写成功后**不再重置**: 进程反正马上要死了, 留一份最有价值的就够。
-    ///   (真遇到"崩溃被 CLR 吞掉、进程没死"的情况, 也只是这次运行里不再记录 —— 可接受。)
+    ///   不加节流会写出好几份一模一样的转储, 白白拖慢崩溃处理。
+    /// ★ 但**不能永久锁存**(2026-11-29 改): 一次无害的 first-chance AV 也会命中
+    ///   致命码白名单, 永久锁存会把这次运行里后续真正致命的崩溃的转储机会一起消耗掉
+    ///   —— 那正是最需要证据的时候。改成约 <see cref="DumpCooldownMs"/> 的冷却:
+    ///   足以合并同一次崩溃的多次通知, 又不会锁死后续真正的崩溃。
+    /// ★ 与 <see cref="_dumping"/> 配合: 后者保证同一时刻只有一个写线程, 前者负责
+    ///   跨"写完之后的重复通知"的节流。
     /// </summary>
-    private static int _dumped;
+    private static long _lastDumpTick;
+
+    /// <summary>
+    /// 两次转储之间的最小间隔(毫秒)。同一个崩溃的多条通知通常在同一瞬间到达,
+    /// 5 秒足够把它们合并; 而一次无害的 first-chance 异常也不该封死整场运行。
+    /// </summary>
+    public const int DumpCooldownMs = 5_000;
 
     /// <summary>
     /// 转储按**本程序的文件名**登记 —— WER 是拿 exe 名去匹配 LocalDumps 子键的,
@@ -315,9 +333,6 @@ public static class CrashDumpService
 
         try
         {
-            // 已经为这次崩溃写过转储了 ⇒ 不再重复写(见 _dumped 的说明)。
-            if (Volatile.Read(ref _dumped) != 0) return ExceptionContinueSearch;
-
             // EXCEPTION_POINTERS: [0]=EXCEPTION_RECORD*, [8]=CONTEXT*
             var recordPtr = Marshal.ReadIntPtr(exceptionPointers, 0);
             if (recordPtr == IntPtr.Zero) return ExceptionContinueSearch;
@@ -327,14 +342,17 @@ public static class CrashDumpService
             var exceptionCode = (uint)Marshal.ReadInt32(recordPtr, 0);
             if (!IsFatalExceptionCode(exceptionCode)) return ExceptionContinueSearch;
 
+            // 冷却窗口内不再重复写(见 _lastDumpTick 的说明):
+            // 同一个崩溃会多次进 VEH, 但一次无害的 first-chance 也不该锁死整场运行。
+            var now = Environment.TickCount64;
+            var lastDumpTick = Volatile.Read(ref _lastDumpTick);
+            if (lastDumpTick != 0 && now - lastDumpTick < DumpCooldownMs) return ExceptionContinueSearch;
+            Volatile.Write(ref _lastDumpTick, now);
+
             // EXCEPTION_RECORD.ExceptionAddress: x64 偏移 16, x86 偏移 12
             var exceptionAddress = IntPtr.Size == 8
                 ? Marshal.ReadIntPtr(recordPtr, 16)
                 : Marshal.ReadIntPtr(recordPtr, 12);
-
-            // 顺手把异常码与出错地址记下来 —— 转储之外再给一行"人能直接读"的线索:
-            // 0xC0000005 + 地址落在哪个模块, 有时不用打开 WinDbg 就能猜个八九不离十。
-            var crashNote = $"异常码 0x{exceptionCode:X8}, 出错地址 0x{exceptionAddress.ToInt64():X}";
 
             // ★★★ **必须放到别的线程去写**(2026-11-28 探针实测):
             //   在 VEH 里**直接**调 MiniDumpWriteDump 会让它自己撞上同一个异常 ——
@@ -343,7 +361,9 @@ public static class CrashDumpService
             //   最后只留下一个 0 字节的 .dmp。
             //   ⇒ 交给一个**专用后台线程**: 它是正常状态, 让它去 dump 整个进程
             //     (MiniDumpWriteDump 的第一个参数就是目标进程句柄, 跨线程完全支持)。
-            var writer = new Thread(() => WriteMiniDump(_dumpDirectory, crashNote))
+            //   ★ 文本线索(crash-notes.txt)也在那个线程上、**先于** minidump 写 ——
+            //     这样 dbghelp 失败时仍有人能直接读的证据。
+            var writer = new Thread(() => WriteCrashArtifacts(_dumpDirectory, exceptionCode, exceptionAddress))
             {
                 IsBackground = true,
                 Name = "BiliDesk-崩溃转储",
@@ -373,11 +393,16 @@ public static class CrashDumpService
     }
 
     /// <summary>
-    /// 把当前进程的 minidump 写到目录里。
+    /// 崩溃取证: **先**写文本线索(crash-notes.txt), **再**写 minidump。
     ///
     /// ★ 这个方法跑在**专用后台线程**上(见 OnVectoredException 的说明):
     ///   MiniDumpWriteDump 的第一个参数是目标进程句柄, 所以跨线程写完全没问题,
     ///   而且不会撞上出事的那个线程正在跑的异常分发。
+    ///
+    /// ★ 为什么文本要抢在转储前面: dbghelp 在用户的机器上未必能写成功(权限/杀软/
+    ///   自身访问违例), 那时如果只有 .dmp 这一条路, 就等于什么都没有。先把异常码、
+    ///   出错地址、版本、DiagnosticsState 摘要与 PlayerLog 末尾几行落到 crash-notes.txt,
+    ///   至少还能靠这些文本缩小范围。
     ///
     /// ★★★ **异常信息结构必须传 null**(2026-11-28 探针实测):
     ///   传了结构体就会带上"出事线程的 CONTEXT 指针", 而 MiniDumpWriteDump 会去读它 ——
@@ -387,12 +412,23 @@ public static class CrashDumpService
     ///   ⇒ 代价: 转储里那个线程的 CONTEXT 不是出事前的那一刻 ——
     ///   但**线程栈与指令指针仍然是崩时的**(那些是从内存里读出来的), 足够定位。
     /// </summary>
-    private static void WriteMiniDump(string dumpDirectory, string crashNote)
+    private static void WriteCrashArtifacts(string dumpDirectory, uint exceptionCode, IntPtr exceptionAddress)
     {
+        var name = $"BiliDesk-crash-{DateTime.Now:yyyyMMdd-HHmmss}-pid{Environment.ProcessId}.dmp";
+
         try
         {
             Directory.CreateDirectory(dumpDirectory);
-            var name = $"BiliDesk-crash-{DateTime.Now:yyyyMMdd-HHmmss}-pid{Environment.ProcessId}.dmp";
+            // ① 文本线索优先: dbghelp 写失败时, 至少还能留下这份人能直接读的证据。
+            AppendCrashNotes(dumpDirectory, BuildCrashNotes(exceptionCode, exceptionAddress));
+        }
+        catch
+        {
+            // 写不出文本也不能影响后面的转储尝试
+        }
+
+        try
+        {
             var path = Path.Combine(dumpDirectory, name);
 
             using (var fs = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -414,22 +450,104 @@ public static class CrashDumpService
                 }
             }
 
-            // 标记"这次崩溃的转储已经写了", 后续同一个崩溃不再重复写。
-            Volatile.Write(ref _dumped, 1);
-
-            // ★ 这里**只能直接写文件**, 不能走 App.ReportNote:
-            //   那个方法要拿 LogGate 锁, 而冻结/崩溃的原因很可能就是"UI 线程正卡在写日志上"
-            //   —— 在崩溃路径上去抢一把可能永远拿不到的锁, 等于把最后一份证据也丢了。
-            try
-            {
-                File.AppendAllText(Path.Combine(dumpDirectory, "crash-notes.txt"),
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {crashNote} → {name}{Environment.NewLine}");
-            }
-            catch { /* 尽力而为 */ }
+            // ② 转储成功: 在文本线索后面补一行文件名, 方便把两者对上。
+            AppendCrashNotes(dumpDirectory,
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] minidump → {name}{Environment.NewLine}");
         }
         catch
         {
             // 忽略: 写不出转储不能影响进程原本的死法
+        }
+    }
+
+    /// <summary>crash-notes.txt 的记录锁。只保护"我们自己的并发追加", 不参与任何业务锁。</summary>
+    private static readonly object CrashNotesGate = new();
+
+    /// <summary>拿 crash-notes 锁最多等这么久(毫秒)。崩溃路径绝不能无限等。</summary>
+    private const int CrashNotesLockTimeoutMs = 500;
+
+    /// <summary>崩溃笔记里放多少行 PlayerLog 末尾。</summary>
+    public const int CrashNotePlayerLogTailLines = 80;
+
+    /// <summary>崩溃笔记里 PlayerLog.TryFlush 最多等多久(毫秒)。</summary>
+    private const int CrashNotePlayerLogFlushTimeoutMs = 300;
+
+    /// <summary>
+    /// best-effort 追加崩溃笔记。
+    /// ★ 用 <see cref="Monitor.TryEnter(object, int, ref bool)"/> 而不是 lock: 崩溃现场
+    ///   可能正是"另一个线程卡在写文件上", 等锁不能变成等死。
+    /// ★ 直接写文件, 不走 App.ReportNote: 那条路要拿 LogGate, 与上面是同一个原因。
+    /// </summary>
+    private static void AppendCrashNotes(string dumpDirectory, string notes)
+    {
+        var taken = false;
+        try
+        {
+            Monitor.TryEnter(CrashNotesGate, CrashNotesLockTimeoutMs, ref taken);
+            if (!taken) return;
+            File.AppendAllText(Path.Combine(dumpDirectory, "crash-notes.txt"), notes, Encoding.UTF8);
+        }
+        catch
+        {
+            // 尽力而为
+        }
+        finally
+        {
+            if (taken)
+            {
+                try { Monitor.Exit(CrashNotesGate); } catch { /* 忽略 */ }
+            }
+        }
+    }
+
+    /// <summary>拼出一次崩溃的文本线索(异常码/地址/版本/状态摘要/播放日志末尾)。</summary>
+    private static string BuildCrashNotes(uint exceptionCode, IntPtr exceptionAddress)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"===== {DateTime.Now:yyyy-MM-dd HH:mm:ss} 崩溃 =====");
+        sb.AppendLine($"异常码: 0x{exceptionCode:X8}");
+        sb.AppendLine($"出错地址: 0x{exceptionAddress.ToInt64():X}");
+        try { sb.AppendLine("版本: " + App.AppVersion); } catch { sb.AppendLine("版本: (读取失败)"); }
+        sb.AppendLine("进程: pid=" + Environment.ProcessId);
+        sb.AppendLine();
+
+        sb.AppendLine("== DiagnosticsState ==");
+        try { sb.AppendLine(DiagnosticsState.Describe().TrimEnd()); }
+        catch (Exception ex) { sb.AppendLine("(读取失败: " + ex.GetType().Name + ")"); }
+        sb.AppendLine();
+
+        // 尽最大努力把还在缓冲里的播放日志落盘, 再去读末尾 —— 拿不到锁就跳过, 不阻塞。
+        PlayerLog.TryFlush(CrashNotePlayerLogFlushTimeoutMs);
+        sb.AppendLine($"== PlayerLog 末尾 {CrashNotePlayerLogTailLines} 行 ==");
+        sb.AppendLine(ReadPlayerLogTail(CrashNotePlayerLogTailLines));
+        sb.AppendLine();
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// 读 PlayerLog 末尾若干行(最多读文件尾部 32KB)。
+    /// ★ 用 FileShare.ReadWrite 打开: 日志随时可能被追加, 不能因为共享冲突读不到。
+    /// </summary>
+    private static string ReadPlayerLogTail(int maxLines)
+    {
+        try
+        {
+            var path = PlayerLog.FilePath;
+            if (!File.Exists(path)) return "(没有 player-debug.txt)";
+
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            const int maxBytes = 32 * 1024;
+            if (fs.Length > maxBytes) fs.Seek(-maxBytes, SeekOrigin.End);
+
+            using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
+            var lines = reader.ReadToEnd().Replace("\r\n", "\n").Split('\n');
+            var count = Math.Min(maxLines, lines.Length);
+            return string.Join(Environment.NewLine, lines.Skip(lines.Length - count));
+        }
+        catch (Exception ex)
+        {
+            return "(读取 player-debug.txt 失败: " + ex.GetType().Name + ")";
         }
     }
 

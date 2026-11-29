@@ -222,15 +222,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 详情栏展开时视频列的宽度。
     ///
-    /// ★ 为什么必须是 **0 且 MinWidth 也必须是 0**(2026-11-28 探针实测):
-    ///   只把 Width 设成 0 的话, XAML 里 `VideoColumn.MinWidth="320"` 会把它顶在 320,
-    ///   视频宿主窗口(HwndHost 的原生 HWND)仍然是 320 宽 —— 它画在所有 WPF 元素**之上**
-    ///   (airspace), 于是左侧 320px 会是一块盖在详情栏上的视频画面。
-    ///   实测(`.probes/bd-probe-infoexpand`): Width=0 但 MinWidth=320 时
-    ///   `Static` 仍是 400×895、命中测试打到浮层窗口; 两样都归 0 之后 `Static` 是 0×895,
-    ///   点击全部落到主窗口(详情栏), 画面/音频继续正常推进。
+    /// ★ 为什么不用 0: 详情栏展开来自 VLC 版的经验(0 宽)，但 mpv 的 --wid 宿主 HWND 被缩到
+    ///   0 宽时 mpv 会忽略 0 尺寸的 WM_SIZE、VO 尺寸与 HWND 失配，D3D11/Vulkan 在还原/重建时
+    ///   做 ResizeBuffers 属于已知的 0-size swapchain 崩溃类。这里取 1px：交换链尺寸合法，
+    ///   同时用 <see cref="VideoView"/>.Visibility=Collapsed 把 HwndHost 隐藏，视觉上不可见。
     /// </summary>
-    private const double InfoExpandVideoColumnWidth = 0;
+    private const double InfoExpandVideoColumnWidth = 1;
 
     /// <summary>详情栏展开时窗口的最小尺寸(此时窗口里只剩详情栏, 840×600 的下限没有意义)。</summary>
     private const double InfoExpandMinWindowWidth = 480;
@@ -241,16 +238,15 @@ public partial class PlayerWindow : FluentWindow
     /// 用来判断这次调用是不是真的改变了布局(见该方法末尾的刷新条件)。
     /// </summary>
     private bool _infoExpandApplied;
+    private bool _applyingInfoPanel;
 
     /// <summary>
     /// 展开态下把手距离窗口左边缘的内缩量(DIP)。
     ///
-    /// ★ 2026-11-28 第二轮改成 **-1**(也就是真的贴边): 第一版为了躲开系统缩放带内缩了 8,
-    ///   用户立刻发现"把手与最左端有一条空隙"。
-    ///   现在不再靠内缩躲, 而是在 <see cref="OnNonClientHitTest"/> 里把把手那一块
-    ///   判回 `HTCLIENT` —— 视觉贴边、点击照常。
+    /// ★ 不再贴边 + WM_NCHITTEST 钩子(那会在原生命中测试回调里重入 WPF 布局, 属原生崩溃风险)。
+    ///   内缩 6 DIP 让开窗口左缘的缩放带, 命中仍稳定, 代价只是左缘一条 6px 的视觉空隙。
     /// </summary>
-    private const double InfoExpandGripEdgeInset = -1;
+    private const double InfoExpandGripEdgeInset = 6;
 
     private void OnInfoExpandClick(object sender, RoutedEventArgs e) => ToggleInfoExpand();
 
@@ -300,10 +296,7 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 箭头指"点下去会往哪边动": 折叠态(详情栏 400)箭头朝左 = 面板将向左铺开;
     ///   展开态箭头朝右 = 面板将缩回右侧。用 ScaleX=-1 翻转同一个几何, 不换 Data ——
     ///   两个字形分别画的话粗细/位置很容易对不上。
-    /// ★ 两种状态的左边距都是 -1(压住那条 1px 分隔线/窗口左缘), **不需要为展开态内缩**:
-    ///   第一版内缩 8 DIP 躲系统缩放带, 结果用户一眼看出"把手与最左端有空隙"。
-    ///   现在改成由 <see cref="OnNonClientHitTest"/> 把把手矩形判回 `HTCLIENT` ——
-    ///   视觉贴边, 点击照常(见那个方法的说明)。
+    /// ★ 折叠/展开两种状态都内缩 6 DIP, 不再依赖 WM_NCHITTEST 钩子把左缘判回 HTCLIENT。
     /// </summary>
     private void UpdateInfoExpandButton()
     {
@@ -411,16 +404,19 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ApplyInfoPanelState()
     {
-        if (_closing) return;
+        if (_closing || _applyingInfoPanel) return;
+        _applyingInfoPanel = true;
+        try
+        {
         // 自动收栏与全屏/铺满/小窗同向(收信息栏); 详情栏展开反方向(收视频、展信息栏)。
         var hide = _isFullscreen || _isFillWindow || _isMiniWindow || _isInfoAutoCollapsed;
         var expand = _isInfoExpand && !hide;
         if (InfoPanel != null)
             InfoPanel.Visibility = hide ? Visibility.Collapsed : Visibility.Visible;
-        // mpv 版: 展开态把 WPF 覆盖层窗口藏掉, 但保留视频 HwndHost/播放链路。
-        // PlayerVideoView 的 SyncOverlayBounds 每次尺寸/移动/显示变化都会遵守 OverlaySuppressed,
-        // 从源头阻止它重新 Show, 不需要 LibVLC 反射或延迟重藏兜底。
+        // mpv 版: 展开态把覆盖层与 HwndHost 隐藏, 但保持视频 HWND 非 0 尺寸、不重建播放链路。
+        // OverlaySuppressed 只影响覆盖层; 真正的 HwndHost 用 Visibility 隐藏(SW_HIDE, 不销毁)。
         VideoView.OverlaySuppressed = expand;
+        VideoView.Visibility = expand ? Visibility.Collapsed : Visibility.Visible;
         // ★ 把手在两种布局里都留着: 展开态它就贴在**整窗最左边**(面板铺满了整窗),
         //   箭头翻成朝右表示"点一下缩回右侧"。收起它的话用户就只能靠 Esc 退出,
         //   而这条把手正是这次需求给的入口。
@@ -432,14 +428,15 @@ public partial class PlayerWindow : FluentWindow
         if (RightColumn != null)
             RightColumn.Width = expand ? new GridLength(1, GridUnitType.Star)
                             : new GridLength(hide ? 0 : 400);
-        // ★★ 视频列收 0 时 MinWidth **也必须**归 0 —— 否则 XAML 里 320 的下限会把列顶住,
-        //   视频宿主窗口(HwndHost 的原生 HWND)仍然是 320 宽, 一块原生画面就压在详情栏上面
-        //   (airspace, 详见 InfoExpandVideoColumnWidth 的实测说明)。
+        // ★★ 展开态视频列给 1px(不能 0: mpv 对 0 宽 WM_SIZE 直接忽略, 0-size swapchain 会崩),
+        //   HwndHost 由上面 VideoView.Visibility=Collapsed 隐藏, 因此 1px 视觉上不可见。
         if (VideoColumn != null)
         {
             VideoColumn.Width = new GridLength(expand ? InfoExpandVideoColumnWidth : 1,
                 expand ? GridUnitType.Pixel : GridUnitType.Star);
-            VideoColumn.MinWidth = (hide || expand) ? 0 : VideoColumnNormalMinWidth;
+            VideoColumn.MinWidth = hide ? 0
+                : expand ? InfoExpandVideoColumnWidth
+                : VideoColumnNormalMinWidth;
         }
 
         // ★ 最小尺寸必须跟着状态走(2026-10-05 修"铺满窗口后缩到某个程度就被卡住"):
@@ -469,6 +466,11 @@ public partial class PlayerWindow : FluentWindow
         {
             _infoExpandApplied = expand;
             if (!hide) QueueInfoPanelLayoutRefresh();
+        }
+        }
+        finally
+        {
+            _applyingInfoPanel = false;
         }
     }
 
@@ -738,8 +740,7 @@ public partial class PlayerWindow : FluentWindow
         // ★ 2026-11-16: 材质开启时 resize 期间临时收掉 backdrop(见 VideoArea.cs 的
         //   "resize 期间临时停用材质"一节)。必须在 placement 逻辑之前 —— 那个分支会提前 return。
         OnPlayerResizedForBackdrop();
-        RefreshInfoPanelAutoCollapse(e.NewSize.Width, e.WidthChanged);
-        ApplyTopBarCompaction(e.NewSize.Width);
+        QueueResponsiveRefresh(e.NewSize.Width, e.WidthChanged);
         if (_placementSettling) { ArmPlacementSettleTimer(); return; }
         CaptureNormalPlacement();
     }
@@ -1006,88 +1007,6 @@ public partial class PlayerWindow : FluentWindow
         if (FullscreenGlyph != null) FullscreenGlyph.Text = _isFullscreen ? "\uE73F" : "\uE740";
         if (BtnFullscreen2 != null) BtnFullscreen2.ToolTip = _isFullscreen ? "退出全屏 (F)" : "全屏 (F)";
     }
-
-    /// <summary>
-    /// 展开态下把手**真的贴边**, 由这里把它的矩形从系统缩放带里要回来。
-    ///
-    /// ★★★ 为什么必须这么做(2026-11-28, 用户连着报了两轮):
-    ///   第一轮: 把手贴 x=0 ⇒ 整条落在 `ResizeBorderThickness` 的缩放带里,
-    ///           `WM_NCHITTEST` 先返回 `HTLEFT`, 按下变成拖窗口边缘, **点击永远不生效**。
-    ///   第二轮: 改成内缩 8 DIP 躲开 ⇒ 点击好了, 但用户一眼看出"把手与最左端有空隙"。
-    ///   第三轮(现在): 视觉贴边(-1), 命中测试在这里判回 `HTCLIENT`。
-    ///
-    /// ★★★ 钩子必须**自己挂一个**, 不能塞进 FluentWindow.WndProc —— 实测踩到:
-    ///   `HwndSource` 的钩子是**后加的先执行**(倒序), 而 WindowChromeWorker 是在窗口
-    ///   初始化早期挂的, 所以 FluentWindow 里那个钩子跑在它**之后**, 返回 HTCLIENT 会被
-    ///   WindowChromeWorker 的 HTLEFT 覆盖(探针里表现成"钩子返回 1, 但 SendMessage 仍是 HTLEFT")。
-    ///   在 Loaded 里再挂一个 = 比 WindowChromeWorker 更晚 ⇒ 真的抢先。
-    ///   `.probes/bd-probe-infoexpand` 实测: 这样挂之后贴边点得到, 且窗口其它边缘仍是缩放带。
-    ///
-    /// ★ 只在**展开态**拦: 折叠态把手在视频/信息栏的分界线上, 离窗口边缘很远,
-    ///   不该为了它去动窗口边缘的缩放带(那会让人拖不动窗口左边)。
-    /// ★ 判据用屏幕物理像素(与 lParam 同单位), 并且**只认把手自己的矩形** ——
-    ///   放宽一点点(四周各 1px)是为了容忍 DPI 取整误差, 不能再大,
-    ///   否则窗口左边缘那条缩放带会被咬掉一块。
-    /// </summary>
-    private void HookNonClientHitTest()
-    {
-        if (_closing || _nonClientHookSource != null) return;
-        try
-        {
-            var hwnd = new WindowInteropHelper(this).Handle;
-            if (hwnd == IntPtr.Zero) return;
-            var src = HwndSource.FromHwnd(hwnd);
-            if (src == null) return;
-            src.AddHook(NonClientHitTestHook);
-            _nonClientHookSource = src;
-        }
-        catch { /* 挂不上就退回"把手内缩"的旧行为(见 UpdateInfoExpandButton 的兜底) */ }
-    }
-
-    /// <summary>见 <see cref="HookNonClientHitTest"/>。</summary>
-    private IntPtr NonClientHitTestHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-    {
-        if (msg != WmNcHitTest) return IntPtr.Zero;
-        if (!_isInfoExpand || _closing) return IntPtr.Zero;
-        if (BtnInfoExpand == null || !BtnInfoExpand.IsVisible) return IntPtr.Zero;
-        if (BtnInfoExpand.ActualWidth <= 0 || BtnInfoExpand.ActualHeight <= 0) return IntPtr.Zero;
-
-        // lParam 低 16 位 = x, 高 16 位 = y; 都是**屏幕物理像素**(有符号, 多屏时可能是负的)。
-        var value = lParam.ToInt64();
-        var x = (short)(value & 0xFFFF);
-        var y = (short)((value >> 16) & 0xFFFF);
-
-        try
-        {
-            // PointToScreen 的两点已包含软件缩放 + 系统 DPI; 不要用 ActualWidth * DpiScaleX,
-            // InfoPanel 不在缩放树里, 但窗口 chrome/DPI 仍可能让手算差一两个像素。
-            var topLeft = BtnInfoExpand.PointToScreen(new Point(0, 0));
-            var bottomRight = BtnInfoExpand.PointToScreen(
-                new Point(BtnInfoExpand.ActualWidth, BtnInfoExpand.ActualHeight));
-            var left = (int)Math.Floor(topLeft.X) - 1;
-            var top = (int)Math.Floor(topLeft.Y) - 1;
-            var right = (int)Math.Ceiling(bottomRight.X) + 1;
-            var bottom = (int)Math.Ceiling(bottomRight.Y) + 1;
-
-            if (x >= left && x <= right && y >= top && y <= bottom)
-            {
-                handled = true;
-                return new IntPtr(HtClient);   // 1 = HTCLIENT
-            }
-        }
-        catch { /* 取不到几何就交回默认判定 */ }
-
-        return IntPtr.Zero;
-    }
-
-    /// <summary>我们挂的 WM_NCHITTEST 钩子所在的 HwndSource(挂过就不再挂)。</summary>
-    private HwndSource? _nonClientHookSource;
-
-    /// <summary>Win32 `HTCLIENT`(客户端区, 鼠标消息正常派发给 WPF)。</summary>
-    private const int HtClient = 1;
-
-    /// <summary>Win32 `WM_NCHITTEST`。</summary>
-    private const int WmNcHitTest = 0x0084;
 
 
 }

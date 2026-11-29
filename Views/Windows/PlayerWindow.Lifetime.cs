@@ -31,6 +31,15 @@ public partial class PlayerWindow : FluentWindow
         //   之后再读几何就变成了还原后的值, 记忆会失效。
         SavePlayerWindowPlacement();
 
+        // ★ 重入闸: 拆解进行中再次收到 Close(连点关闭/系统关机/托盘退出)时,
+        //   绝不能启动第二个 TeardownAndCloseAsync —— 两个任务会并发 Stop/Dispose
+        //   同一个 mpv_handle, 正是原生访问违例的来源。
+        if (Interlocked.Exchange(ref _teardownStarted, 1) != 0)
+        {
+            e.Cancel = true;
+            return;
+        }
+
         // 为什么要"先隐藏 -> 后台拆解 -> 再真正 Close":
         // LibVLC 的 Stop/Dispose 会阻塞等待解复用/解码线程退出(实测约 1 秒),
         // 原先在 UI 线程同步调用, 表现就是"点了关闭要卡一下窗口才消失"。
@@ -153,15 +162,11 @@ public partial class PlayerWindow : FluentWindow
     {
         var mp = _engine;
 
-        // 顺序很关键: **先 Stop, 再解绑 Hwnd**。
+        // 顺序很关键: **先 Stop, 再彻底终止 mpv, 最后才销毁 HwndHost**。
         //
-        // 反过来写(VideoView.MediaPlayer = null 会走到 libvlc_media_player_set_hwnd(NULL))
-        // 有两个问题:
-        //   1. 视频还在播的情况下把 Hwnd 清成 NULL, LibVLC 会另建一个属于它自己的顶层输出窗口,
-        //      关闭瞬间就会闪出一个"多出来的视频窗口";
-        //   2. "边播边换 HWND, 紧接着 Stop" 正是原生层最容易踩访问违例(0xc0000005)的组合 ——
-        //      而这恰好对应用户反馈的"反复打开关闭后偶发 Unexpected parameters"。
-        // Stop 会阻塞等待解码线程退出(约 1 秒), 所以先丢到后台线程。
+        // mpv 的 --wid 让它在宿主窗口线程上挂了钩子、并把画面画进我们的 HWND。
+        // 反过来先销毁 HWND 再 dispose mpv, mpv 仍指向已销毁窗口 → 访问违例。
+        // 所以: Stop(停流) → mp.Dispose(等事件线程退出并释放上下文) → VideoView.Dispose(销毁 HWND)。
         if (mp != null)
         {
             await Task.Run(() =>
@@ -170,12 +175,7 @@ public partial class PlayerWindow : FluentWindow
             });
         }
 
-        // 回到 UI 线程解绑(VideoView 是 DependencyObject, 只能在 UI 线程操作)
-        try { VideoView.OverlayContent = null; } catch { }
-        // 释放 VideoView 自己持有的原生子窗口 + OverlayWindow
-        try { VideoView.Dispose(); } catch { }
-
-        // MediaPlayer 的 Dispose 同样可能有内部等待, 也放后台
+        // MediaPlayer 的 Dispose 可能有内部等待, 同样放后台
         if (mp != null)
         {
             await Task.Run(() =>
@@ -183,6 +183,12 @@ public partial class PlayerWindow : FluentWindow
                 try { mp.Dispose(); } catch { }
             });
         }
+
+        // mpv 已终止、wid 钩子已卸载, 此时销毁 HwndHost 才是安全的。
+        // (VideoView 是 DependencyObject, 只能在 UI 线程操作)
+        try { VideoView.OverlayContent = null; } catch { }
+        // 释放 VideoView 自己持有的原生子窗口 + OverlayWindow
+        try { VideoView.Dispose(); } catch { }
 
         _teardownDone = true;
         try { Close(); } catch { /* 应用可能已在退出 */ }
@@ -209,12 +215,6 @@ public partial class PlayerWindow : FluentWindow
             try { VideoView?.Dispose(); } catch { }
         }
         Svc.Toast.Shown -= OnToast;
-        // 贴边把手的 WM_NCHITTEST 钩子必须摘掉, 否则 HwndSource 会钉住已关闭窗口。
-        if (_nonClientHookSource != null)
-        {
-            try { _nonClientHookSource.RemoveHook(NonClientHitTestHook); } catch { }
-            _nonClientHookSource = null;
-        }
         Svc.Session.Changed -= UpdateButtonState;
         Svc.Session.Changed -= InvalidateFavFolderCache;
         Svc.Settings.DanmakuSettingsChanged -= OnDanmakuSettingsChanged;

@@ -319,8 +319,13 @@ public partial class PlayerWindow : FluentWindow
             var landedElsewhere = farFromBoth && withinEarlyBand &&
                                   _seekElsewhereSeenMs >= 0 && time != _seekElsewhereSeenMs;
             _seekElsewhereSeenMs = farFromBoth ? time : -1;
+            // ★ mpv 的 time-pos 有 250ms 节流, "冻结"判据用 15ms 会误伤正常播放。
+            //   这里用"贴近目标且相较上一拍几乎没动"作为"已到目标刻度但还没出帧"的信号。
+            var prevObserved = _seekObservedMs;
+            var frozenSinceLastBeat = prevObserved >= 0 && Math.Abs(time - prevObserved) <= 15;
             var pinnedNearTarget = SeekLandingPolicy.IsPinnedNearTarget(
-                time, _pendingSeekMs, SeekSettledToleranceMs);
+                time, _pendingSeekMs, SeekConfirmWindowMs);
+            var pinnedAndFrozen = pinnedNearTarget && frozenSinceLastBeat;
 
             // ★★★ "落点弹回起点"的提前重建(2026-10-31 引入, 2026-11-05 修误判):
             //   DASH 双流上远跳偶尔整体失效, 落点直接弹回片子开头(或某个离目标极远的分片)。
@@ -332,7 +337,7 @@ public partial class PlayerWindow : FluentWindow
             //   原来用"连续两次心跳(≈200ms)采样值不同"当判据, 会把 libvlc 受理 seek 后
             //   "先冲过目标、再回退 1.5s 慢慢爬回"的正常过渡误判成弹回 —— 重建 Media 又打断
             //   正在恢复的 input, 表现为用户报的"一直闪正在缓冲, 最后回到开头"。
-            if (!settled && !landedElsewhere && !pinnedNearTarget && farFromBoth && !_seekRebuildTried)
+            if (!settled && !landedElsewhere && !pinnedAndFrozen && farFromBoth && !_seekRebuildTried)
             {
                 if (_seekBounceSeenMs < 0)
                 {
@@ -370,17 +375,17 @@ public partial class PlayerWindow : FluentWindow
                 // (以前是在松手那一刻用受理回执报, 会写出一条从没播放过的进度)。
                 SyncProgressNow(seekConfirmed: true);
             }
-            else if (SeekLandingPolicy.ShouldWaitForLanding(pinnedNearTarget, seekAgeMs))
+            else if (!_isReliableSeekSource &&
+                     SeekLandingPolicy.ShouldWaitForLanding(pinnedAndFrozen, seekAgeMs))
             {
-                // mpv 的 time-pos 可能已经到目标, 但远端 fMP4/DASH 还在抓取关键帧。
-                // 此时反复 exact-seek 只会重新打断解复用, 给它最多 30s 自己恢复画面。
+                // 只有不可靠的远端 DASH 需要耐心窗口: 可靠源/本地一发就位, 等 30s 只是干等。
                 if (LoadingOverlay != null && LoadingText != null &&
                     (LoadingOverlay.Visibility == Visibility.Collapsed || LoadingText.Text != BufferingText))
                     ShowLoading(BufferingText);
                 return;
             }
             else if (SeekLandingPolicy.ShouldRebuildAfterPatience(
-                         pinnedNearTarget, seekAgeMs, _seekRebuildTried,
+                         pinnedAndFrozen, seekAgeMs, _seekRebuildTried,
                          _isReliableSeekSource, _isLive, _isLocalPlayback,
                          !string.IsNullOrEmpty(_lastPlayUrl)))
             {
@@ -394,7 +399,7 @@ public partial class PlayerWindow : FluentWindow
                 RebuildMediaAndSeek(patientTarget);
                 return;
             }
-            else if (pinnedNearTarget && seekAgeMs >= SeekLandingPolicy.PatienceMs)
+            else if (pinnedAndFrozen && seekAgeMs >= SeekLandingPolicy.PatienceMs)
             {
                 // 可靠源/本地/已用过重建预算: 不再发 exact seek, 如实停在目标刻度, 避免越救越回 0。
                 ClearSeekWatchdog();
@@ -451,6 +456,15 @@ public partial class PlayerWindow : FluentWindow
         }
 
         // ---- 播放中途卡顿(网络缓冲)检测: 与"跳转"无关, 纯播放中卡住 ----
+        // ★ 兜底: seek 等待期间若流长变成 0(断流/EOF/重建), 上面那支看门狗不会再进来,
+        //   _pendingSeekMs 会一直 >=0 卡住进度与卡顿自愈。超时后清掉, 让后续路径恢复。
+        if (_pendingSeekMs >= 0 && _engine.Length <= 0 &&
+            Environment.TickCount64 - _seekIssuedAt > SeekLandingPolicy.PatienceMs)
+        {
+            PlayerLog.Write(
+                $"[Seek] 等待期间流长变为 0, 超时清除看门狗 target={_pendingSeekMs}ms\n");
+            ClearSeekWatchdog();
+        }
         UpdateStallDetector(inSeekGrace);
         // ★ seek 后音量写回被 aout 就绪窗口吞掉的延迟补写(没排队时零开销)
         RestoreVolumeWhenReady();

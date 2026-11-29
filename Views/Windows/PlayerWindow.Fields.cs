@@ -555,6 +555,7 @@ public partial class PlayerWindow : FluentWindow
     // _teardownDone: 原生资源拆解完成标记, 让第二次 Close() 能正常放行。
     private volatile bool _closing;
     private bool _teardownDone;
+    private int _teardownStarted;
 
     /// <summary>
     /// 当前 Media input 的代次(每次 <see cref="PlayMedia"/> / 换片 +1)。

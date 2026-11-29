@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using BiliDesk.Views.Controls;
 
 namespace BiliDesk.Playback;
@@ -26,6 +27,7 @@ public sealed class PlayerEngineAdapter : IDisposable
     private float _rate = 1.0f;
     private bool _mute;
     private bool _disposed;
+    private int _disposeStarted;
 
     /// <summary>硬件解码模式(mpv --hwdec), 由 PlayerWindow 在构造时从设置里取。</summary>
     public string Hwdec { get; init; } = "auto";
@@ -159,6 +161,7 @@ public sealed class PlayerEngineAdapter : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposeStarted, 1) != 0) return;
         if (_disposed) return;
         _disposed = true;
         _engine?.Dispose();

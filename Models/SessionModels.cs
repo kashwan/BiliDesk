@@ -512,14 +512,16 @@ public class AppSettings
     public bool NoLogin1080P { get; set; } = true;
 
     /// <summary>
-    /// 是否开启**崩溃转储**(2026-11-28 新增, 默认关)。
+    /// 是否开启**崩溃转储**(2026-11-28 新增, 默认**开**)。
     ///
-    /// 原生层崩溃(libvlc 里的 0xc0000005)不是 .NET 异常, 全局兜底处理器一次都跑不到,
+    /// 原生层崩溃(libmpv 里的 0xc0000005)不是 .NET 异常, 全局兜底处理器一次都跑不到,
     /// errors.txt 里一个字都没有 —— 只能靠 minidump 定位(见 Services/CrashDumpService)。
-    /// 老配置缺这个字段 ⇒ false ⇒ 默认关, 不需要版本兼容。
+    /// ★ 默认开(2026-11-29 改): 这类崩溃往往一次就再也复现不了, 默认关等于用户每次
+    ///   都得先知道"要去设置里打开"才有证据; 转储只有几百 KB, 代价远小于现场丢失。
+    /// 老配置缺这个字段 ⇒ 反序列化保留初始化值 true ⇒ 默认开启, 不需要版本兼容。
     /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
     /// </summary>
-    public bool CrashDumpEnabled { get; set; }
+    public bool CrashDumpEnabled { get; set; } = true;
 
     /// <summary>
     /// 视频线路(CDN)选择策略。默认**跟随服务端** ——

@@ -86,7 +86,7 @@ begin
       if DotPos > 1 then
       begin
         Major := StrToIntDef(Copy(Name, 1, DotPos - 1), 0);
-        if Major >= 8 then Result := True;
+        if Major >= 10 then Result := True;
       end;
     until (not FindNext(Rec)) or Result;
     FindClose(Rec);

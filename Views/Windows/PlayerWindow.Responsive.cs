@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 
 namespace BiliDesk.Views;
 
@@ -23,6 +24,32 @@ public partial class PlayerWindow : FluentWindow
     /// 换片必须保持, 因此登记在 PersistentFields。
     /// </summary>
     private bool _isInfoAutoCollapsed;
+
+    private bool _responsiveQueued;
+    private double _queuedWidth;
+    private bool _queuedWidthShrinking;
+
+    /// <summary>
+    /// 把窄窗自适应合到布局之后执行。SizeChanged 阶段同步改 MinWidth/列宽/可见性会
+    /// 触发窗口 SetWindowPos → 再次 SizeChanged, 在拖拽/退出小窗/全屏的组合下形成重排循环。
+    /// </summary>
+    private void QueueResponsiveRefresh(double width, bool widthShrinking)
+    {
+        _queuedWidth = width;
+        _queuedWidthShrinking |= widthShrinking;
+        if (_responsiveQueued) return;
+        _responsiveQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            _responsiveQueued = false;
+            if (_closing) return;
+            var w = _queuedWidth;
+            var shrink = _queuedWidthShrinking;
+            _queuedWidthShrinking = false;
+            RefreshInfoPanelAutoCollapse(w, shrink);
+            ApplyTopBarCompaction(w);
+        }));
+    }
 
     /// <summary>拖窄到常规下限即收栏。+4 是给 WM_GETMINMAXINFO 的物理像素取整留的余量。</summary>
     private const double InfoAutoCollapseDragWidth = NormalWindowMinWidth + 4;
@@ -88,6 +115,9 @@ public partial class PlayerWindow : FluentWindow
     private const double VolumeHoverAreaCompactMinWidth = 40;
     private const double VolumeHoverAreaNormalMinWidth = 72;
 
+    private bool _controlBarWasMicro;
+    private bool _controlBarWasCompact;
+
     private void OnVideoAreaSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (BtnDanmakuArea == null || VolumeSlider == null) return;
@@ -107,7 +137,7 @@ public partial class PlayerWindow : FluentWindow
 
         BtnDanmakuArea.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         VolumeSlider.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        if (compact && VolumeSliderHost != null)
+        if (compact && VolumeSliderHost != null && !_controlBarWasCompact)
         {
             VolumeSliderHost.BeginAnimation(FrameworkElement.WidthProperty, null);
             VolumeSliderHost.Width = 0;
@@ -117,7 +147,7 @@ public partial class PlayerWindow : FluentWindow
         {
             VolumeHoverArea.MinWidth = compact ? VolumeHoverAreaCompactMinWidth : VolumeHoverAreaNormalMinWidth;
             VolumeHoverArea.Visibility = micro ? Visibility.Collapsed : Visibility.Visible;
-            if (micro)
+            if (micro && !_controlBarWasMicro)
             {
                 AnimateVolumeHost(0);
                 HideVolumePctHint();
@@ -127,5 +157,7 @@ public partial class PlayerWindow : FluentWindow
         if (BtnQuality != null) BtnQuality.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
         if (ControlBarSep1 != null) ControlBarSep1.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
         if (ControlBarSep2 != null) ControlBarSep2.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
+        _controlBarWasCompact = compact;
+        _controlBarWasMicro = micro;
     }
 }

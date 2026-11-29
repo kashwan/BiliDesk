@@ -77,9 +77,10 @@ public sealed class MpvPlayer : IDisposable
     private readonly Thread? _eventThread;
     private readonly Action<string>? _log;
     private volatile bool _disposed;
+    private int _disposeStarted;
 
     /// <summary>下一次 FILE_LOADED 时要挂上去的外部音轨(DASH 双流用 audio-add, 见 AttachExternalAudio)。</summary>
-    private string? _pendingAudioUrl;
+    private volatile string? _pendingAudioUrl;
 
     public MpvPlayer(MpvGlobalOptions options, Action<string>? log = null)
     {
@@ -262,36 +263,48 @@ public sealed class MpvPlayer : IDisposable
             // ★ mpv_wait_event 返回的是指向**内部事件结构**的指针(不是结构体本身),
             //   生命周期只到下一次 wait_event —— 必须立刻拷出来, 不能存引用。
             if (ptr == IntPtr.Zero) continue;
-            var ev = Marshal.PtrToStructure<MpvNative.MpvEvent>(ptr);
-
-            switch (ev.EventId)
+            try
             {
-                case MpvNative.EventNone:
-                    continue;
-                case MpvNative.EventShutdown:
-                    return;
-                case MpvNative.EventFileLoaded:
-                    AttachExternalAudio();
-                    Raise(FileLoaded);
-                    break;
-                case MpvNative.EventPropertyChange when ev.Data != IntPtr.Zero:
-                    RaiseProperty(ev);
-                    break;
-                case MpvNative.EventEndFile when ev.Data != IntPtr.Zero:
+                var ev = Marshal.PtrToStructure<MpvNative.MpvEvent>(ptr);
+
+                switch (ev.EventId)
                 {
-                    var end = Marshal.PtrToStructure<MpvNative.MpvEventEndFile>(ev.Data);
-                    EndFile?.Invoke(this, new MpvEndFileEventArgs(end.Reason, end.Error));
-                    break;
+                    case MpvNative.EventNone:
+                        continue;
+                    case MpvNative.EventShutdown:
+                        return;
+                    case MpvNative.EventFileLoaded:
+                        // ★ 不要占住 mpv 事件线程发同步 audio-add: mpv_command 会阻塞到播放内核
+                        //   就绪(慢 CDN 上可无限长), 若此时 Dispose 在 1.5s 后强拆, 事件线程
+                        //   仍拿着同一 mpv_handle 并发使用 → 原生访问违例。
+                        //   丢到线程池里发, mpv_command 本身是线程安全的。
+                        ThreadPool.QueueUserWorkItem(_ => AttachExternalAudio());
+                        Raise(FileLoaded);
+                        break;
+                    case MpvNative.EventPropertyChange when ev.Data != IntPtr.Zero:
+                        RaiseProperty(ev);
+                        break;
+                    case MpvNative.EventEndFile when ev.Data != IntPtr.Zero:
+                    {
+                        var end = Marshal.PtrToStructure<MpvNative.MpvEventEndFile>(ev.Data);
+                        EndFile?.Invoke(this, new MpvEndFileEventArgs(end.Reason, end.Error));
+                        break;
+                    }
+                    case MpvNative.EventLogMessage when ev.Data != IntPtr.Zero:
+                    {
+                        var msg = Marshal.PtrToStructure<MpvNative.MpvEventLogMessage>(ev.Data);
+                        var text = msg.Text == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(msg.Text) ?? "";
+                        var prefix = msg.Prefix == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(msg.Prefix) ?? "";
+                        _log?.Invoke("[mpv] " + prefix + text);
+                        LogMessage?.Invoke(this, new MpvLogEventArgs(prefix, "", text));
+                        break;
+                    }
                 }
-                case MpvNative.EventLogMessage when ev.Data != IntPtr.Zero:
-                {
-                    var msg = Marshal.PtrToStructure<MpvNative.MpvEventLogMessage>(ev.Data);
-                    var text = msg.Text == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(msg.Text) ?? "";
-                    var prefix = msg.Prefix == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(msg.Prefix) ?? "";
-                    _log?.Invoke("[mpv] " + prefix + text);
-                    LogMessage?.Invoke(this, new MpvLogEventArgs(prefix, "", text));
-                    break;
-                }
+            }
+            catch (Exception ex)
+            {
+                // 订阅方异常绝不能从裸 Thread 逃出(会终止进程且无提示), 只记日志。
+                _log?.Invoke("[mpv] event-loop error: " + ex.Message + "\n");
             }
         }
     }
@@ -305,6 +318,7 @@ public sealed class MpvPlayer : IDisposable
     /// </summary>
     private void AttachExternalAudio()
     {
+        if (_disposed) return;
         var audio = _pendingAudioUrl;
         _pendingAudioUrl = null;
         if (string.IsNullOrEmpty(audio)) return;
@@ -340,10 +354,18 @@ public sealed class MpvPlayer : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        // ★ Interlocked: 两个线程并发 Dispose(快速连续关窗/窗口复用)会 double-free 原生句柄。
+        if (Interlocked.Exchange(ref _disposeStarted, 1) != 0) return;
         _disposed = true;
         try { MpvNative.mpv_command_string(_handle, "quit"); } catch { }
         try { _eventThread?.Join(1500); } catch { }
+        if (_eventThread is { IsAlive: true })
+        {
+            // 事件线程没在 1.5s 内退出: 说明它仍可能在使用同一个 mpv_handle。
+            // mpv_terminate_destroy 与并发调用同时存在会直接崩 —— 宁可泄漏句柄也不能强拆。
+            _log?.Invoke("[mpv] 事件线程未在超时内退出, 放弃 terminate_destroy 以避免并发释放崩溃\n");
+            return;
+        }
         try { MpvNative.mpv_terminate_destroy(_handle); } catch { }
     }
 }

@@ -2064,7 +2064,7 @@ public class SettingsViewModel : ObservableObject
         get
         {
             if (!CrashDumpEnabled)
-                return "默认关闭。遇到「卡死或闪退」且能稳定复现时打开它, 复现一次后再导出报告 —— " +
+                return "已关闭(默认开启)。遇到「卡死或闪退」且能稳定复现时打开它, 复现一次后再导出报告 —— " +
                        "崩溃现场会被存成转储文件, 是定位原生崩溃的唯一手段";
             var dir = CrashDumpService.CurrentDumpDirectory() ?? CrashDumpService.DefaultDumpDirectory;
             var count = CrashDumpService.ListDumpFiles(dir).Length;

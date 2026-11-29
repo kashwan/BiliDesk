@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text;
+using System.Threading;
 using BiliDesk.Mpv;
 
 namespace BiliDesk.Playback;
@@ -37,6 +38,7 @@ public sealed class MpvEngine : IDisposable
     private long _lastDecodeStallAt = -1;
     private PlayerState _state = PlayerState.Idle;
     private bool _disposed;
+    private int _disposeStarted;
 
     public MpvEngine(PlayerEngineOptions options)
     {
@@ -413,6 +415,7 @@ public sealed class MpvEngine : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposeStarted, 1) != 0) return;
         if (_disposed) return;
         _disposed = true;
         _player.Dispose();

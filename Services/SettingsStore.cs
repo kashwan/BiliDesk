@@ -318,21 +318,22 @@ public class SettingsStore
     public bool NoLogin1080P { get; set; } = true;
 
     /// <summary>
-    /// 是否开启**崩溃转储**(2026-11-28 新增)。
+    /// 是否开启**崩溃转储**(2026-11-28 新增, 默认**开**)。
     ///
-    /// ★ 为什么需要它: 用户报的"窗口冻住 → 进程消失"是原生层崩溃(典型是 libvlc 里的
+    /// ★ 为什么需要它: 用户报的"窗口冻住 → 进程消失"是原生层崩溃(典型是 libmpv 里的
     ///   0xc0000005), 那不是 .NET 异常, 我们的兜底处理器一次都不会跑 ——
     ///   errors.txt 里一个字都没有, 事件查看器也只有一句"应用程序错误"。
     ///   开了转储, 原生崩溃时会写出一个 minidump, 拿到它就能直接看到崩在哪条原生调用上
     ///   (见 <see cref="CrashDumpService"/>)。
     ///
-    /// ★ 默认**关**: 崩溃时写转储要占磁盘(约 300KB)也会拖慢崩溃处理,
-    ///   而绝大多数用户不会遇到这类问题。遇到"必现的卡死"时再打开即可。
+    /// ★ 默认**开**(2026-11-29 改): 这类崩溃往往一次就再也复现不了, 默认关等于
+    ///   要求用户在崩溃发生**之前**就先打开开关 —— 现实里没人会这么做。转储只有
+    ///   几百 KB, 代价远小于"现场丢了、只能靠描述猜"。
     /// ★ 这个开关是"用户意图"的记录; 真正落地要装上进程内的异常处理器
     ///   (见 <see cref="ApplyCrashDumpSetting"/>)。
     /// ★ 与 <see cref="Models.AppSettings.CrashDumpEnabled"/> 是读写契约。
     /// </summary>
-    public bool CrashDumpEnabled { get; set; }
+    public bool CrashDumpEnabled { get; set; } = true;
 
     // ----------------- CDN(线路)设置 -----------------
     // 详见 Models/CdnOption.cs 与 Services/CdnService.cs
@@ -975,7 +976,8 @@ public class SettingsStore
             : null;
         NoLogin1080P = s.NoLogin1080P;
 
-        // 崩溃转储(2026-11-28 新增): 老配置没有这个字段 ⇒ false(默认关)。
+        // 崩溃转储(2026-11-28 新增; 2026-11-29 默认改为开): 老配置没有这个字段 ⇒
+        // AppSettings 的初始化值 true(默认开), 显式写过 false 的用户仍保持关闭。
         // ★ 只是"用户意图"的记录, 真正落地靠进程内的异常处理器 —— 启动时会按这个值
         //   重新装一次(见 ApplyCrashDumpSetting)。
         CrashDumpEnabled = s.CrashDumpEnabled;

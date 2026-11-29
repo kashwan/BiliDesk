@@ -1572,8 +1572,6 @@ public partial class PlayerWindow : FluentWindow
         HookOverlayKeyboard();
         // mpv 覆盖层建好后按 OverlaySuppressed 补同步(详情栏展开时保持隐藏)。
         VideoView.RefreshOverlayBounds();
-        // WM_NCHITTEST 钩子: 让展开态的贴边把手不被系统缩放带吃掉。
-        HookNonClientHitTest();
         // ★ 不重复启动: 新窗口第一次打开时 PlayerService 已经先调过 PlayVideo(→LoadVideoAsync),
         //   Loaded 事件随后才到。没有这个闸门就会跑两遍详情/取流/测速, 甚至
         //   "先远端起播、下完再切本地"二次重启(2026-10-30 起播慢的隐藏原因之一)。

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading;
 
 namespace BiliDesk.Services;
 
@@ -26,7 +27,12 @@ public static class PlayerLog
     private static readonly System.Text.StringBuilder Pending = new();
     private static DateTime _pendingAt;
 
-    public static string FilePath { get; } = Path.Combine(AppPaths.DataDir, "player-debug.txt");
+    /// <summary>
+    /// 日志文件路径。**每次读取时按当前 <see cref="AppPaths.DataDir"/> 计算**,
+    /// 不在类型初始化时固定 —— 静态初始化可能发生在 AppPaths.Init() 之前,
+    /// 那时 DataDir 还是空串, 会被永久固化成相对路径(具体落到哪取决于进程当前目录)。
+    /// </summary>
+    public static string FilePath => Path.Combine(AppPaths.DataDir, "player-debug.txt");
 
     /// <summary>写入多行文本; 每行自动加时间戳(App 侧日志与 mpv 日志共用一条时间轴)。</summary>
     public static void Write(string content)
@@ -46,6 +52,35 @@ public static class PlayerLog
     public static void Flush()
     {
         lock (Gate) FlushLocked();
+    }
+
+    /// <summary>
+    /// best-effort flush: 最多等 <paramref name="timeoutMs"/> 毫秒拿锁, 拿不到就放弃。
+    ///
+    /// ★ 专供崩溃处理路径: 那里绝不能为了抢一把可能永远拿不到的锁而把进程挂死 ——
+    ///   崩溃现场本来就可能正是"某个线程卡在写日志上", 用普通 <see cref="Flush"/>
+    ///   等于把最后一份证据一起丢掉。拿到锁后照常落盘; 拿不到就由调用方继续走。
+    /// </summary>
+    public static void TryFlush(int timeoutMs)
+    {
+        if (timeoutMs < 0) timeoutMs = 0;
+        var taken = false;
+        try
+        {
+            Monitor.TryEnter(Gate, timeoutMs, ref taken);
+            if (taken) FlushLocked();
+        }
+        catch
+        {
+            // 崩溃路径: 任何异常都不再向上抛
+        }
+        finally
+        {
+            if (taken)
+            {
+                try { Monitor.Exit(Gate); } catch { /* 忽略 */ }
+            }
+        }
     }
 
     private static void FlushLocked()

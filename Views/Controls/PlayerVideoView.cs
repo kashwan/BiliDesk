@@ -41,13 +41,14 @@ public sealed class PlayerVideoView : HwndHost
     private object? _overlayContent;
     private bool _surfaceReadyRaised;
     private bool _overlaySyncQueued;
+    private bool _detaching;
 
     public PlayerVideoView()
     {
         Loaded += (_, _) => AttachOverlay();
         Unloaded += (_, _) => DetachOverlay();
-        SizeChanged += (_, _) => SyncOverlayBounds();
-        IsVisibleChanged += (_, _) => SyncOverlayBounds();
+        SizeChanged += (_, _) => QueueDeferredOverlaySync();
+        IsVisibleChanged += (_, _) => QueueDeferredOverlaySync();
     }
 
     /// <summary>mpv 宿主自身的覆盖层抑制闸门(详情栏展开时使用), 不改变视频 HWND/播放链路。</summary>
@@ -58,7 +59,8 @@ public sealed class PlayerVideoView : HwndHost
         {
             if (_overlaySuppressed == value) return;
             _overlaySuppressed = value;
-            SyncOverlayBounds();
+            // 延迟到 Render 合并执行: 布局阶段的同步 Show/Hide 可能重入 WM_SIZE/WndProc。
+            QueueDeferredOverlaySync();
         }
     }
 
@@ -132,7 +134,8 @@ public sealed class PlayerVideoView : HwndHost
             Content = _overlayContent,
             Owner = owner,
         };
-        _overlay.Show();
+        try { _overlay.Show(); }
+        catch (InvalidOperationException) { _overlay = null; return; }
 
         // ★ 拖动主窗口时覆盖层必须逐帧跟随: 挂 owner 与宿主 HWND 的窗口消息,
         //   用 GetWindowRect + SetWindowPos 在物理像素上同步, 不经 WPF 的 Left/Top。
@@ -156,37 +159,44 @@ public sealed class PlayerVideoView : HwndHost
 
     private void DetachOverlay()
     {
-        if (_owner != null)
+        _detaching = true;
+        try
         {
-            try
+            if (_owner != null)
             {
-                _owner.LocationChanged -= OnOwnerGeometryChanged;
-                _owner.SizeChanged -= OnOwnerGeometryChanged;
-                _owner.StateChanged -= OnOwnerGeometryChanged;
+                try
+                {
+                    _owner.LocationChanged -= OnOwnerGeometryChanged;
+                    _owner.SizeChanged -= OnOwnerGeometryChanged;
+                    _owner.StateChanged -= OnOwnerGeometryChanged;
+                }
+                catch { }
+                _owner = null;
             }
-            catch { }
-            _owner = null;
-        }
 
-        if (_ownerSource != null)
+            if (_ownerSource != null)
+            {
+                try { _ownerSource.RemoveHook(OwnerWndProc); } catch { }
+                _ownerSource = null;
+            }
+
+            if (_overlay != null)
+            {
+                try { _overlay.Content = null; } catch { }
+                try { _overlay.Close(); } catch { }
+                _overlay = null;
+            }
+
+            _overlayHwnd = IntPtr.Zero;
+        }
+        finally
         {
-            try { _ownerSource.RemoveHook(OwnerWndProc); } catch { }
-            _ownerSource = null;
+            _detaching = false;
         }
-
-        if (_overlay != null)
-        {
-            try { _overlay.Content = null; } catch { }
-            try { _overlay.Close(); } catch { }
-            _overlay = null;
-        }
-
-        _overlayHwnd = IntPtr.Zero;
     }
 
     private void OnOwnerGeometryChanged(object? sender, EventArgs e)
     {
-        SyncOverlayBounds();
         QueueDeferredOverlaySync();
     }
 
@@ -222,7 +232,10 @@ public sealed class PlayerVideoView : HwndHost
             case WmEnterSizeMove:
             case WmExitSizeMove:
             case WmDpiChanged:
-                SyncOverlayBounds();
+                // ★ 在原生窗口过程里直接 Show/Hide 顶层窗口会重入 WM_SIZE/WndProc, 异常则
+                //   变成 0xC000041D(FATAL_USER_CALLBACK_EXCEPTION)直接闪退。这里只排一次
+                //   Render 优先级同步, 让 Show/Hide 在布局之外执行。
+                QueueDeferredOverlaySync();
                 break;
         }
         return IntPtr.Zero;
@@ -235,32 +248,46 @@ public sealed class PlayerVideoView : HwndHost
     /// </summary>
     private void SyncOverlayBounds()
     {
-        if (_overlay == null) return;
+        if (_overlay == null || _detaching) return;
 
-        if (_overlaySuppressed || _owner == null || _owner.WindowState == WindowState.Minimized ||
-            !IsVisible || SurfaceHandle == IntPtr.Zero)
+        try
         {
-            if (_overlay.IsVisible) _overlay.Hide();
-            return;
+            if (_overlaySuppressed || _owner == null || !_owner.IsLoaded ||
+                _owner.WindowState == WindowState.Minimized ||
+                !IsVisible || SurfaceHandle == IntPtr.Zero)
+            {
+                if (_overlay.IsVisible) _overlay.Hide();
+                return;
+            }
+
+            if (!_overlay.IsVisible) _overlay.Show();
+
+            if (_overlayHwnd == IntPtr.Zero)
+                _overlayHwnd = new WindowInteropHelper(_overlay).Handle;
+            if (_overlayHwnd == IntPtr.Zero) return;
+
+            if (!GetWindowRect(SurfaceHandle, out var rect)) return;
+            var width = rect.Right - rect.Left;
+            var height = rect.Bottom - rect.Top;
+            if (width <= 0 || height <= 0)
+            {
+                if (_overlay.IsVisible) _overlay.Hide();
+                return;
+            }
+
+            SetWindowPos(_overlayHwnd, IntPtr.Zero, rect.Left, rect.Top, width, height,
+                SwpNoActivate | SwpNoZOrder);
         }
-
-        if (!_overlay.IsVisible) _overlay.Show();
-
-        if (_overlayHwnd == IntPtr.Zero)
-            _overlayHwnd = new WindowInteropHelper(_overlay).Handle;
-        if (_overlayHwnd == IntPtr.Zero) return;
-
-        if (!GetWindowRect(SurfaceHandle, out var rect)) return;
-        var width = rect.Right - rect.Left;
-        var height = rect.Bottom - rect.Top;
-        if (width <= 0 || height <= 0)
+        catch (InvalidOperationException)
         {
-            if (_overlay.IsVisible) _overlay.Hide();
-            return;
+            // 覆盖层窗口已 Close: 这层已不可用, 放弃引用, 不再反复 Show/Hide。
+            _overlay = null;
+            _overlayHwnd = IntPtr.Zero;
         }
-
-        SetWindowPos(_overlayHwnd, IntPtr.Zero, rect.Left, rect.Top, width, height,
-            SwpNoActivate | SwpNoZOrder);
+        catch
+        {
+            // 覆盖层是装饰层, 绝不能让异常冒进 WndProc / 布局回调变成原生崩溃。
+        }
     }
 
     private const int WmMove = 0x0003;
