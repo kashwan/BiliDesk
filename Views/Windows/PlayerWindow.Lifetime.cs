@@ -215,6 +215,11 @@ public partial class PlayerWindow : FluentWindow
             try { VideoView?.Dispose(); } catch { }
         }
         Svc.Toast.Shown -= OnToast;
+        if (_nonClientResizeHookSource != null)
+        {
+            try { _nonClientResizeHookSource.RemoveHook(NonClientResizeHook); } catch { }
+            _nonClientResizeHookSource = null;
+        }
         Svc.Session.Changed -= UpdateButtonState;
         Svc.Session.Changed -= InvalidateFavFolderCache;
         Svc.Settings.DanmakuSettingsChanged -= OnDanmakuSettingsChanged;

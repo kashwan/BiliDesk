@@ -60,6 +60,27 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>非拖拽路径的收栏阈值: 严格低于 840, 不含 840 本身。</summary>
     private const double InfoAutoCollapseIdleWidth = NormalWindowMinWidth - 4;
 
+    // ------------------------------------------------------------ 拖边缘时临时放低窗口下限
+
+    private bool _edgeResizeMinWidthRelaxed;
+
+    /// <summary>
+    /// 拖边缘缩放启动之前把窗口下限临时放宽到 320, 让"拖到 840 自动收起信息栏"之后
+    /// 能在同一次拖动里继续缩小。Windows 的 modal sizing 循环会在第一次 WM_GETMINMAXINFO
+    /// 缓存 min track, 之后再改 MinWidth 无效。
+    /// </summary>
+    private void RelaxMinWidthForEdgeResize(int hitTest)
+    {
+        if (_closing || !IsLoaded) return;
+        if (hitTest is not (HtLeft or HtRight or HtTopLeft or HtTopRight or HtBottomLeft or HtBottomRight))
+            return;
+        if (_isFullscreen || _isFillWindow || _isMiniWindow || _isInfoExpand) return;
+        if (WindowState != WindowState.Normal) return;
+        if (MinWidth <= FillWindowMinWidth + 0.5) return;
+        MinWidth = FillWindowMinWidth;
+        _edgeResizeMinWidthRelaxed = true;
+    }
+
     /// <summary>
     /// 按窗口宽度重算信息栏自动收起状态。
     /// <paramref name="widthShrinking"/> 必须来自 SizeChangedEventArgs.WidthChanged:

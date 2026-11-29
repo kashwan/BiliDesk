@@ -1018,6 +1018,14 @@ public partial class PlayerWindow : FluentWindow
         ResumeBackdropAfterResize();
         if (_closing || !IsLoaded) return;
 
+        // ★ 拖边缘前把窗口下限临时放宽到了 320(见 RelaxMinWidthForEdgeResize): 松手后按当前状态
+        //   把真实下限还回去。若不还原, 拖宽后的常规布局会一直停在 320, 窗口能被拖得比信息栏还窄。
+        if (_edgeResizeMinWidthRelaxed)
+        {
+            _edgeResizeMinWidthRelaxed = false;
+            ApplyInfoPanelState();
+        }
+
         if (IsNormalStateForPlacement())
         {
             CaptureNormalPlacement();
@@ -1064,5 +1072,33 @@ public partial class PlayerWindow : FluentWindow
         if (BtnFullscreen2 != null) BtnFullscreen2.ToolTip = _isFullscreen ? "退出全屏 (F)" : "全屏 (F)";
     }
 
+    /// <summary>
+    /// 只拦 WM_NCLBUTTONDOWN 的最小原生钩子: 在 WindowChrome 进入缩放循环之前放宽窗口下限。
+    /// 不处理 WM_NCHITTEST / 不做 PointToScreen, 避免重入 WPF 布局(旧的贴边把手钩子已因此移除)。
+    /// </summary>
+    private void HookNonClientResize()
+    {
+        if (_closing || _nonClientResizeHookSource != null) return;
+        try
+        {
+            var hwnd = new WindowInteropHelper(this).Handle;
+            if (hwnd == IntPtr.Zero) return;
+            var src = HwndSource.FromHwnd(hwnd);
+            if (src == null) return;
+            src.AddHook(NonClientResizeHook);
+            _nonClientResizeHookSource = src;
+        }
+        catch { /* 挂不上只影响同一次拖动的下限, 不影响功能 */ }
+    }
+
+    private IntPtr NonClientResizeHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmNcLButtonDown && !_closing)
+            RelaxMinWidthForEdgeResize(wParam.ToInt32() & 0xFFFF);
+        return IntPtr.Zero;
+    }
+
+    private HwndSource? _nonClientResizeHookSource;
+    private const int WmNcLButtonDown = 0x00A1;
 
 }
