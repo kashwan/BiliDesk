@@ -326,14 +326,14 @@ public class SettingsStore
     ///   开了转储, 原生崩溃时会写出一个 minidump, 拿到它就能直接看到崩在哪条原生调用上
     ///   (见 <see cref="CrashDumpService"/>)。
     ///
-    /// ★ 默认**开**(2026-11-29 改): 这类崩溃往往一次就再也复现不了, 默认关等于
-    ///   要求用户在崩溃发生**之前**就先打开开关 —— 现实里没人会这么做。转储只有
-    ///   几百 KB, 代价远小于"现场丢了、只能靠描述猜"。
+    /// ★ 默认**关**: VEH 在 first-chance 异常里同步写 dump 会挂起触发线程, 可能把
+    ///   原本可恢复的 WPF/WebView2 原生异常放大成 CoreCLR fatal error。安装器登记的
+    ///   WER LocalDumps 仍可在进程外生成转储, 不干扰运行。
     /// ★ 这个开关是"用户意图"的记录; 真正落地要装上进程内的异常处理器
     ///   (见 <see cref="ApplyCrashDumpSetting"/>)。
     /// ★ 与 <see cref="Models.AppSettings.CrashDumpEnabled"/> 是读写契约。
     /// </summary>
-    public bool CrashDumpEnabled { get; set; } = true;
+    public bool CrashDumpEnabled { get; set; }
 
     // ----------------- CDN(线路)设置 -----------------
     // 详见 Models/CdnOption.cs 与 Services/CdnService.cs

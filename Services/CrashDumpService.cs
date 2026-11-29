@@ -53,7 +53,7 @@ public static class CrashDumpService
     ///   (用户会以为程序彻底死了, 连强杀都得开任务管理器)。
     /// 30 秒对"写一个几十 MB 的文件"绰绰有余。
     /// </summary>
-    public const int DumpWaitTimeoutMs = 30_000;
+    public const int DumpWaitTimeoutMs = 2_000;
 
     /// <summary>默认转储目录(数据目录下的 dumps 子目录)</summary>
     public static string DefaultDumpDirectory => Path.Combine(AppPaths.DataDir, "dumps");
@@ -106,7 +106,8 @@ public static class CrashDumpService
         0xC0000096 => true,   // PRIVILEGED_INSTRUCTION
         0xC000009A => true,   // INSUFFICIENT_RESOURCES     —— 句柄/系统资源耗尽
         0xC00000FD => true,   // STACK_OVERFLOW             —— 进程内的 VEH 有时接不住, 但接住时值得转储
-        0xC000027B => true,   // STOWED_EXCEPTION           —— WinRT/WebView2 常见的嵌套异常
+        // STOWED_EXCEPTION 不列入: WebView2/WinRT 经常用 first-chance 异常做内部控制,
+        // 在 VEH 里同步 dump 会挂起 UI 线程并放大故障。
         0xC0000374 => true,   // HEAP_CORRUPTION
         0xC0000409 => true,   // STACK_BUFFER_OVERRUN / fail-fast
         0xC000041D => true,   // FATAL_USER_CALLBACK_EXCEPTION —— WPF 的 WndProc 里崩了
@@ -181,7 +182,7 @@ public static class CrashDumpService
     /// 两次转储之间的最小间隔(毫秒)。同一个崩溃的多条通知通常在同一瞬间到达,
     /// 5 秒足够把它们合并; 而一次无害的 first-chance 异常也不该封死整场运行。
     /// </summary>
-    public const int DumpCooldownMs = 5_000;
+    public const int DumpCooldownMs = 60_000;
 
     /// <summary>
     /// 转储按**本程序的文件名**登记 —— WER 是拿 exe 名去匹配 LocalDumps 子键的,

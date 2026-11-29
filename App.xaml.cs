@@ -4,8 +4,6 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Windows;
-using System.Windows.Media;
-using System.Windows.Interop;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Services;
@@ -31,15 +29,6 @@ public partial class App : Application
     static App()
     {
         try { AppPaths.Init(); } catch { /* 目录不可写时后续写日志会各自吞错 */ }
-        // ★ 虚拟显示/远程桌面适配器上 WPF 的 D3D 首次渲染会偶发 CoreCLR
-        //   ExecutionEngineException(0x80131506, 发生在 Dispatcher.DispatchMessage)。
-        //   这类环境强制 WPF 软件渲染; mpv 视频走独立原生窗口, 仍保留硬件解码。
-        try
-        {
-            if (DisplayAdapterInfo.HasVirtualAdapter())
-                RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
-        }
-        catch { /* 探测/设置失败不影响启动 */ }
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             if (args.ExceptionObject is Exception ex) ReportError(ex);
@@ -50,12 +39,6 @@ public partial class App : Application
                 $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] 进程启动, 版本 {AppVersion}\n");
         }
         catch { /* 心跳写失败不阻塞启动 */ }
-        // 尽早装进程内 VEH: 不依赖设置已读盘 —— 设置关掉转储的用户在启动早期崩溃时
-        // 仍能留下 dump(ApplyCrashDumpSetting 稍后会按设置再 disable)。探针/测试宿主不装。
-        if (IsRealAppHost)
-        {
-            try { CrashDumpService.Enable(null); } catch { /* VEH 装不上不能拦启动 */ }
-        }
     }
 
     public static MainViewModel MainVm => _mainVm.Value;

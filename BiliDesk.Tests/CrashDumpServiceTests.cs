@@ -17,7 +17,6 @@ public class CrashDumpServiceTests
     [InlineData(0xC0000017u)]   // NO_MEMORY
     [InlineData(0xC000009Au)]   // INSUFFICIENT_RESOURCES
     [InlineData(0xC00000FDu)]   // STACK_OVERFLOW
-    [InlineData(0xC000027Bu)]   // STOWED_EXCEPTION(WinRT/WebView2)
     [InlineData(0xC0000374u)]   // HEAP_CORRUPTION
     [InlineData(0xC0000409u)]   // STACK_BUFFER_OVERRUN / fail-fast
     [InlineData(0xC000041Du)]   // FATAL_USER_CALLBACK_EXCEPTION
@@ -29,6 +28,7 @@ public class CrashDumpServiceTests
     [InlineData(0x80000003u)]   // 断点
     [InlineData(0xE06D7363u)]   // C++ EH
     [InlineData(0xE0434352u)]   // CLR 托管异常
+    [InlineData(0xC000027Bu)]   // STOWED_EXCEPTION: WebView2/WinRT 首次机会控制流, 不 dump
     [InlineData(0x406D1388u)]   // SetThreadName
     [InlineData(0x00000000u)]   // 无异常
     public void 正常控制流异常不写转储(uint code)

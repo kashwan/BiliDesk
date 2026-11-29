@@ -516,12 +516,13 @@ public class AppSettings
     ///
     /// 原生层崩溃(libmpv 里的 0xc0000005)不是 .NET 异常, 全局兜底处理器一次都跑不到,
     /// errors.txt 里一个字都没有 —— 只能靠 minidump 定位(见 Services/CrashDumpService)。
-    /// ★ 默认开(2026-11-29 改): 这类崩溃往往一次就再也复现不了, 默认关等于用户每次
-    ///   都得先知道"要去设置里打开"才有证据; 转储只有几百 KB, 代价远小于现场丢失。
-    /// 老配置缺这个字段 ⇒ 反序列化保留初始化值 true ⇒ 默认开启, 不需要版本兼容。
+    /// ★ 默认关: VEH 在 first-chance 异常里同步写 dump 会挂起触发线程, 可能把原本
+    ///   可恢复的 WPF/WebView2 原生异常放大成 CoreCLR fatal error。安装器的 WER
+    ///   LocalDumps 仍会在进程外生成转储, 不干扰运行。
+    /// 老配置缺这个字段 ⇒ 反序列化保留初始化值 false ⇒ 默认关闭, 不需要版本兼容。
     /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
     /// </summary>
-    public bool CrashDumpEnabled { get; set; } = true;
+    public bool CrashDumpEnabled { get; set; }
 
     /// <summary>
     /// 视频线路(CDN)选择策略。默认**跟随服务端** ——

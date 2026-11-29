@@ -2064,8 +2064,8 @@ public class SettingsViewModel : ObservableObject
         get
         {
             if (!CrashDumpEnabled)
-                return "已关闭(默认开启)。遇到「卡死或闪退」且能稳定复现时打开它, 复现一次后再导出报告 —— " +
-                       "崩溃现场会被存成转储文件, 是定位原生崩溃的唯一手段";
+                return "已关闭(默认关闭)。安装器登记的 WER 仍会尝试生成转储; 若需更详细的进程内现场, " +
+                       "可在稳定复现时手动打开它, 复现一次后再导出报告";
             var dir = CrashDumpService.CurrentDumpDirectory() ?? CrashDumpService.DefaultDumpDirectory;
             var count = CrashDumpService.ListDumpFiles(dir).Length;
             return $"已开启。转储文件保存在 {dir}(当前 {count} 个); 崩溃后导出报告时会一并打包";
