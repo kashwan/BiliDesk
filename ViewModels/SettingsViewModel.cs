@@ -2182,6 +2182,7 @@ public class SettingsViewModel : ObservableObject
 
     public SettingsViewModel()
     {
+        using var operation = DiagnosticsState.BeginUiOperation("SettingsViewModel 构造");
         ThemeSystemCommand = new RelayCommand(() => ThemeMode = AppTheme.System);
         ThemeLightCommand = new RelayCommand(() => ThemeMode = AppTheme.Light);
         ThemeDarkCommand = new RelayCommand(() => ThemeMode = AppTheme.Dark);

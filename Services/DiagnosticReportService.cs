@@ -164,24 +164,34 @@ public static class DiagnosticReportService
     /// <summary>收崩溃转储文件。</summary>
     private static void AddDumpFiles(ZipArchive zip, string? dumpDirectory)
     {
-        var files = CrashDumpService.ListDumpFiles(dumpDirectory);
-        foreach (var f in files)
+        var dirs = new[]
         {
-            try
+            dumpDirectory ?? CrashDumpService.DefaultDumpDirectory,
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps"),
+        };
+        var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dir in dirs)
+        {
+            foreach (var f in CrashDumpService.ListDumpFiles(dir))
             {
-                var info = new FileInfo(f);
-                // 单个转储上限 50MB: 正常情况只有几百 KB(见 CrashDumpService 的实测),
-                // 超过这个数说明是"全量转储"那类大文件 —— 用户发不出去, 收进来只是
-                // 让整个 zip 变成一个发不出去的附件。
-                if (info.Length > 50 * 1024 * 1024) continue;
-                var entry = zip.CreateEntry("dumps/" + Path.GetFileName(f), CompressionLevel.Optimal);
-                using var src = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var dst = entry.Open();
-                src.CopyTo(dst);
-            }
-            catch
-            {
-                // 跳过
+                var name = Path.GetFileName(f);
+                if (!added.Add(name)) continue;
+                try
+                {
+                    var info = new FileInfo(f);
+                    // 单个转储上限 50MB: 正常情况只有几百 KB(见 CrashDumpService 的实测),
+                    // 超过这个数说明是"全量转储"那类大文件 —— 用户发不出去, 收进来只是
+                    // 让整个 zip 变成一个发不出去的附件。
+                    if (info.Length > 50 * 1024 * 1024) continue;
+                    var entry = zip.CreateEntry("dumps/" + name, CompressionLevel.Optimal);
+                    using var src = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    using var dst = entry.Open();
+                    src.CopyTo(dst);
+                }
+                catch
+                {
+                    // 跳过
+                }
             }
         }
     }

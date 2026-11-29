@@ -63,6 +63,13 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "立即运行 {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
+[Registry]
+; WER 的 LocalDumps 只支持 HKLM(进程内 VEH 接不到 CoreCLR 内部错误 0x80131506)。
+; 安装器有管理员权限, 在这里登记; DumpType=1 是 minidump, DumpCount=10 防止磁盘被占满。
+Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\BiliDesk.exe"; ValueType: expandsz; ValueName: "DumpFolder"; ValueData: "%LOCALAPPDATA%\CrashDumps"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\BiliDesk.exe"; ValueType: dword; ValueName: "DumpType"; ValueData: "1"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\BiliDesk.exe"; ValueType: dword; ValueName: "DumpCount"; ValueData: "10"; Flags: uninsdeletekey
+
 [Code]
 // ---- 检测 .NET 桌面运行时(Microsoft.WindowsDesktop.App 主版本 >= 10) ----
 // 运行时安装在 {pf}\dotnet\shared\Microsoft.WindowsDesktop.App\<主版本>.x.y。

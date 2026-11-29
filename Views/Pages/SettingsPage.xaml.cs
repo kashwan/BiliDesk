@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
+using BiliDesk.Services;
 using BiliDesk.ViewModels;
 
 namespace BiliDesk.Views.Pages;
@@ -50,6 +51,7 @@ public partial class SettingsPage : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        using var operation = DiagnosticsState.BeginUiOperation("SettingsPage OnLoaded");
         _vm = DataContext as SettingsViewModel;
         if (_vm == null) return;
 

@@ -79,6 +79,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        ReportNote("OnStartup begin");
 
         // ★★★ 全局异常兜底必须放在**最前面**。
         //   2026-11-07 修: 原来它注册在 Svc.Settings.Load()/Session.Load()/VlcCore.Prewarm()
@@ -144,6 +145,7 @@ public partial class App : Application
         // 初始化数据目录与各项服务
         AppPaths.Init();
         Svc.Settings.Load();
+        ReportNote("settings loaded");
         // 快捷键覆盖项存在 settings.json 里, 读盘后要立刻建好生效映射 ——
         // 漏了这一步的表现是"设置里明明改过键, 重启后又全变回默认"。
         Svc.Shortcuts.Reload();
@@ -226,6 +228,7 @@ public partial class App : Application
         }
 
         var main = new MainWindow();
+        ReportNote("MainWindow constructed");
         SvcWindow.Main = main;
         Svc.Navigate = new NavigationDispatcher(main);
         // 显式指定主窗口, 并把关窗即退出这条规则挂到它身上
@@ -233,6 +236,7 @@ public partial class App : Application
         MainWindow = main;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
         main.Show();
+        ReportNote("MainWindow shown");
 
 #if DEBUG
         // 开发/验证用(mpv 迁移): BILIDESK_DEV_LOCAL=<本地视频路径> 时直接打开播放器。
@@ -268,6 +272,7 @@ public partial class App : Application
         // UP 主动态新消息: 应用级轮询, 不依赖动态页是否打开。
         // 启动后立刻拉一次, 之后每 60 秒一次; 导航栏红点与动态页左栏共用这份状态。
         DynamicNotifyService.Instance.Start();
+        ReportNote("startup services started");
 
         // ★ 补齐写操作风控 Cookie(2026-11-12 修"换了扫码登录之后点赞报风控"):
         //   用户的 session.json 是上一版登录流程写的, 里面没有 b_nut/sid 这几项,
