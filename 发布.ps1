@@ -11,11 +11,11 @@
 # (2026-10-03 由 "Pulish" 更正为 "Publish" —— 这是拼写错误, 目录、脚本、.gitignore、.iss 一起改。)
 #
 # 用法(在仓库根目录):
-#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.9.0]
+#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.8.9]
 #
 # 注意: 这里的默认版本号要跟 App.AppVersion / csproj 的 <Version> / installer.iss 的
 # MyAppVersion 一起改 —— 它只用于版本一致性检查, 不再参与 zip 文件名。
-param([string]$Version = "1.9.0", [switch]$FixIntegrity)
+param([string]$Version = "1.8.9", [switch]$FixIntegrity)
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
