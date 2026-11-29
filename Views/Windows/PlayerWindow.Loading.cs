@@ -836,6 +836,7 @@ public partial class PlayerWindow : FluentWindow
         _listenAudioUrl = null;
         _listenResumeMs = 0;
         _listenWaveTick = 0;
+        _listenUsable = false;      // 新片源类型尚未确定, UpdateListenButtonState 会重算
         _coverUrl = "";
         // ★ 每个片源开始时都把"要请求的清晰度"快照成设置里的「默认画质」(2026-10-04)。
         //   放在这里而不是只放构造函数里, 是为了让"设置页改完 → 点开下一个视频"立刻生效,
@@ -1134,6 +1135,7 @@ public partial class PlayerWindow : FluentWindow
         nameof(_likeCount), nameof(_coinCount), nameof(_favCount), nameof(_cacheDownloaded),
         // 播放源标识
         nameof(_isLocalPlayback), nameof(_isLive), nameof(_liveRoomId), nameof(_liveQn), nameof(_currentCid),
+        nameof(_listenUsable),       // 当前片源是否支持「听视频」, 换片时由 UpdateListenButtonState 重算
         nameof(_aid), nameof(_ownerMid), nameof(_ownerName), nameof(_ownerFace),
         nameof(_videoTitle), nameof(_currentQn), nameof(_currentBvid),
         nameof(_coverUrl),           // 封面属于"这一片"(聆听态的画面锚点)
@@ -1305,6 +1307,7 @@ public partial class PlayerWindow : FluentWindow
         //   清了第二集就变成"普通视频", 选集面板与连播链一起消失。
         nameof(_bangumi),
         nameof(_isFillWindow),       // 「铺满窗口」是窗口级的显示模式(同 _isFullscreen), 换片不该把它弹回去
+        nameof(_isInfoAutoCollapsed), // 窄窗自动收栏同样是窗口级布局状态, 换片保持
         nameof(_isMiniWindow),       // 「小窗」同理: 窗口级的显示模式, 换片/连播下一集仍留在小窗里
         nameof(_commentSort),        // 评论排序是用户看评论的习惯(同 _seasonOpen): 选过一次就一直是那个顺序
         nameof(_isListenMode),       // 「听视频」是窗口级的播放模式(同 _isFullscreen): 换片不该把它弹回视频

@@ -130,6 +130,7 @@ public partial class PlayerWindow : FluentWindow
         //   (实测: 退出后窗口停在 840×600 而不是进入前的 1100×720)。
         BeginPlacementTransition();
         _isMiniWindow = false;
+        _isInfoAutoCollapsed = false;
         // 拖到一半按 Esc 退出小窗: 拖动定时器立刻停(不停的话它下一拍也会自己停, 这里只是不等多一拍)
         StopMiniWindowDrag();
 
