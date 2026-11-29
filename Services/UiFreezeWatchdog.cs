@@ -172,7 +172,7 @@ public sealed class UiFreezeWatchdog
         var ops = DiagnosticsState.ActiveUiOperations;
 
         var state = DiagnosticsState.Describe();
-        App.ReportNote(
+        App.TryReportNote(
             $"[冻结] {summary}\n" +
             $"UI 线程当时正在做: {currentOp}\n" +
             (ops.Count > 1 ? $"进行中的操作: {string.Join(" → ", ops)}\n" : "") +

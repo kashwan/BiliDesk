@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
@@ -20,7 +21,34 @@ public partial class App : Application
     /// </summary>
     public const string AppVersion = "1.8.9";
 
-    public static MainViewModel MainVm { get; } = new();
+    /// <summary>
+    /// 静态构造: 在任何实例/资源加载之前就初始化数据目录与后台线程异常兜底。
+    /// App.xaml 的 InitializeComponent / 静态字段初始化都发生在 OnStartup 之前,
+    /// 那段一旦抛异常, 处理器没注册、AppPaths 没初始化, errors.txt 会写成相对路径而丢失。
+    /// </summary>
+    static App()
+    {
+        try { AppPaths.Init(); } catch { /* 目录不可写时后续写日志会各自吞错 */ }
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex) ReportError(ex);
+        };
+        try
+        {
+            File.AppendAllText(AppPaths.LogFile,
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] 进程启动, 版本 {AppVersion}\n");
+        }
+        catch { /* 心跳写失败不阻塞启动 */ }
+        // 尽早装进程内 VEH: 不依赖设置已读盘 —— 设置关掉转储的用户在启动早期崩溃时
+        // 仍能留下 dump(ApplyCrashDumpSetting 稍后会按设置再 disable)。探针/测试宿主不装。
+        if (IsRealAppHost)
+        {
+            try { CrashDumpService.Enable(null); } catch { /* VEH 装不上不能拦启动 */ }
+        }
+    }
+
+    public static MainViewModel MainVm => _mainVm.Value;
+    private static readonly Lazy<MainViewModel> _mainVm = new(() => new MainViewModel());
 
     /// <summary>
     /// "程序真的要退出了"。
@@ -75,10 +103,6 @@ public partial class App : Application
                     "程序遇到一个错误, 已记录到\n" + AppPaths.LogFile + "\n\n" + args.Exception.Message,
                     "BiliDesk 出错了", MessageBoxButton.OK, MessageBoxImage.Warning);
             args.Handled = true;
-        };
-        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-        {
-            if (args.ExceptionObject is Exception ex) ReportError(ex);
         };
 
         // 悬停提示默认要等 1000ms(系统 MouseHoverTime), 用户要求"出现得快一点"(2026-11-27)。
@@ -386,6 +410,29 @@ public partial class App : Application
     private static readonly object LogGate = new();
 
     /// <summary>
+    /// 带超时的诊断写入(给 UI 冻结看门狗用)。拿不到 LogGate 就放弃, 绝不阻塞看门狗线程:
+    /// 若 UI 线程恰好卡在写日志上、正持有 LogGate, 普通 ReportNote 会一起卡死, 连冻结报告都写不出来。
+    /// </summary>
+    public static bool TryReportNote(string note, int timeoutMs = 500)
+    {
+        if (!Monitor.TryEnter(LogGate, timeoutMs)) return false;
+        try
+        {
+            File.AppendAllText(AppPaths.LogFile,
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] {note}\n\n");
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            Monitor.Exit(LogGate);
+        }
+    }
+
+    /// <summary>
     /// 记一条**非异常**的诊断信息(2026-11-20, issue #98: 视频输出模块 / NVIDIA overlay 是否注入)。
     /// ★ 只在排查开关(如 BILIDESK_MPV_DEBUG=1)下调用, 普通运行不写;
     ///   因此不做单独的轮转 —— 它会追加到与错误日志同一个文件, 轮转由 <see cref="ReportError"/> 负责。
@@ -424,6 +471,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         IsExiting = true;
+        ReportNote("正常退出");
         DynamicNotifyService.Instance.Stop();
         // 播放进度: 退出前把内存里的最后一次位置落盘(播放器关窗时通常已经写过, 这里是兜底)。
         Svc.PlaybackProgress.Flush();
