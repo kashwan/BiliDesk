@@ -20,15 +20,17 @@ public class DisplayAdapterInfoTests
         => Assert.Equal(expected, DisplayAdapterInfo.IsVirtualAdapterName(name));
 
     [Fact]
-    public void 主屏为物理显卡时_副屏虚拟适配器不再拖累整个进程软件渲染()
+    public void 主屏物理显卡加已连接虚拟副屏时仍使用软件渲染()
     {
+        // 2026-12-02 回归: 只按主屏判断会让这类机器重新闪退。WPF D3D 仍会碰到
+        // 已连接的虚拟副屏, 所以必须保守降级。
         var adapters = new[]
         {
             new DisplayAdapterInfo.DisplayAdapter("AMD Radeon RX 6750 GRE", IsPrimary: true, IsAttached: true),
             new DisplayAdapterInfo.DisplayAdapter("GameViewer Virtual Display Adapter", IsPrimary: false, IsAttached: true),
         };
 
-        Assert.False(DisplayAdapterInfo.ShouldUseSoftwareRendering(adapters));
+        Assert.True(DisplayAdapterInfo.ShouldUseSoftwareRendering(adapters));
     }
 
     [Fact]

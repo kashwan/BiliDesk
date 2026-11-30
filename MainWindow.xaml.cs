@@ -729,13 +729,38 @@ public partial class MainWindow : FluentWindow
         // 目标就是当前页: 直接返回, 免得"点当前导航项"白播一段动画。
         if (ReferenceEquals(_currentPage, target)) return;
 
+        // ★ 软件渲染下不做切页淡入淡出(2026-12-02): 大卡片墙在 CPU 合成时,
+        //   290ms 的透明度动画本身就是额外负担, 观感也更像"卡住"。直接无缝换页。
+        if (App.IsSoftwareRendering)
+        {
+            NavTransition.Cancel();
+            ShowImmediately(target);
+            return;
+        }
+
         ShowAnimated(target);
     }
 
-    /// <summary>不播过渡、立即显示某一页(首次显示 / 过渡被打断时的兜底)。</summary>
+    /// <summary>不播过渡、立即显示某一页(首次显示 / 软件渲染切页 / 过渡被打断时的兜底)。</summary>
     private void ShowImmediately(FrameworkElement page)
     {
         AttachPage(page);
+
+        // ★ 新页先在旧页仍完整可见时完成布局, 再收起旧页(2026-12-02):
+        //   软件渲染路径直接走这里, 如果不先布局, 旧页一收起、新页还没排好,
+        //   会闪一帧页面底色。旧页在上层遮挡时付掉布局, 用户看不到任何空白。
+        var previous = _currentPage;
+        if (previous != null && !ReferenceEquals(previous, page))
+        {
+            Panel.SetZIndex(page, 1);
+            Panel.SetZIndex(previous, 2);
+            PageTransition.ResetVisual(page);
+            page.Visibility = Visibility.Visible;
+            page.IsHitTestVisible = false;
+            FilterService.Instance.RefreshPendingVisible();
+            page.UpdateLayout();
+        }
+
         foreach (var child in PageLayer.Children.OfType<FrameworkElement>())
         {
             if (!ReferenceEquals(child, page) && child.Visibility != Visibility.Collapsed)

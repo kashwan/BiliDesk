@@ -57,12 +57,12 @@ public static class DisplayAdapterInfo
     /// <summary>
     /// 是否应让整个 WPF 进程走软件渲染。
     ///
-    /// ★ 2026-12-01: 旧策略只要机器上装了虚拟适配器就强制软件渲染 —— 用户的
-    ///   GameViewer 虚拟显示器装在 AMD 独显旁边, 即使窗口在实际 AMD 显示器上,
-    ///   整个进程也被降成软件渲染, 首页大卡片墙切页/滚动因此明显变慢。
-    ///   现在只看**主显示器**所属的适配器: 主屏是虚拟/远程适配器才降级;
-    ///   主屏是真实 GPU 时使用 WPF 默认(硬件)渲染, 即使还存在副屏虚拟适配器。
-    ///   没有主屏标志的异常环境退回"任一已连接虚拟适配器即降级"的保守策略。
+    /// ★ 2026-12-01: 曾把策略收窄为“只看主显示器”, 想让“装了虚拟副屏但实际用独显”
+    ///   的机器恢复硬件渲染。结果这类机器上 WPF 的 D3D 仍会碰到已连接的虚拟适配器,
+    ///   又出现 CoreCLR ExecutionEngineException 闪退 —— 性能不能拿稳定性换。
+    ///   现在只要存在**已连接到桌面**的虚拟/远程适配器就降级; 只有驱动装了但没接桌面
+    ///   (显示器禁用/拔掉)时才不触发, 避免完全无关的残留驱动拖慢整个进程。
+    ///   没有主屏标志、或适配器 enumeration 为空时退回旧的“任一虚拟适配器即降级”。
     /// </summary>
     public static bool ShouldUseSoftwareRendering()
     {
@@ -79,23 +79,20 @@ public static class DisplayAdapterInfo
         }
     }
 
-    /// <summary>纯策略判定, 便于单测覆盖主屏为独显 + 副屏虚拟适配器等组合。</summary>
+    /// <summary>纯策略判定, 便于单测覆盖“物理主屏 + 虚拟副屏”“虚拟适配器未接桌面”等组合。</summary>
     public static bool ShouldUseSoftwareRendering(IReadOnlyList<DisplayAdapter> adapters)
     {
-        DisplayAdapter? primary = null;
-        var attachedVirtual = false;
         var attachedCount = 0;
+        var attachedVirtual = false;
         for (var i = 0; i < adapters.Count; i++)
         {
             var adapter = adapters[i];
             if (!adapter.IsAttached) continue;
             attachedCount++;
-            if (adapter.IsPrimary) primary = adapter;
             if (IsVirtualAdapterName(adapter.Name)) attachedVirtual = true;
         }
 
         if (attachedCount == 0) return false;
-        if (primary is { } p) return IsVirtualAdapterName(p.Name);
         return attachedVirtual;
     }
 
@@ -113,6 +110,26 @@ public static class DisplayAdapterInfo
         }
         catch { /* 诊断失败不影响启动 */ }
         return null;
+    }
+
+    /// <summary>启动诊断日志用: 列出所有适配器及连接/主屏标记, 方便用户回报闪退现场。</summary>
+    public static string GetAdapterSummary()
+    {
+        try
+        {
+            var adapters = EnumerateDisplayAdapters();
+            if (adapters.Count == 0) return "未枚举到";
+            var parts = new List<string>(adapters.Count);
+            for (var i = 0; i < adapters.Count; i++)
+            {
+                var adapter = adapters[i];
+                var flags = adapter.IsAttached ? "已连接" : "未连接";
+                if (adapter.IsPrimary) flags += "/主屏";
+                parts.Add($"{adapter.Name ?? "未知"} [{flags}]");
+            }
+            return string.Join("; ", parts);
+        }
+        catch { return "枚举失败"; }
     }
 
     private static List<DisplayAdapter> EnumerateDisplayAdapters()

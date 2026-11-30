@@ -24,6 +24,12 @@ public partial class App : Application
     public const string AppVersion = "1.9.0";
 
     /// <summary>
+    /// 本进程是否已降级为 WPF 软件渲染。页面切换等软件渲染下代价高的动画会走无动画路径
+    /// (见 MainWindow.ShowPage), 避免大卡片墙在 CPU 合成时还要付淡入淡出。
+    /// </summary>
+    public static bool IsSoftwareRendering { get; private set; }
+
+    /// <summary>
     /// 静态构造: 在任何实例/资源加载之前就初始化数据目录与后台线程异常兜底。
     /// App.xaml 的 InitializeComponent / 静态字段初始化都发生在 OnStartup 之前,
     /// 那段一旦抛异常, 处理器没注册、AppPaths 没初始化, errors.txt 会写成相对路径而丢失。
@@ -32,10 +38,12 @@ public partial class App : Application
     {
         try { AppPaths.Init(); } catch { /* 目录不可写时后续写日志会各自吞错 */ }
         // ★ 虚拟显示/远程桌面适配器上 WPF 的 D3D 合成会偶发丢帧/整窗闪烁, 甚至触发
-        //   CoreCLR ExecutionEngineException(0x80131506)。主显示器是这类适配器时强制
-        //   WPF 软件渲染; mpv 视频走独立原生窗口, 仍保留硬件解码。进程内 VEH 保持默认关闭。
-        //   2026-12-01: 只按主显示器判断, 避免"装了虚拟副屏但实际在用独显"时整个进程
-        //   被降成软件渲染, 导致首页/切页明显变慢。可用环境变量强制软件渲染作兜底。
+        //   CoreCLR ExecutionEngineException(0x80131506)。**只要虚拟适配器已连接桌面**
+        //   就强制 WPF 软件渲染; mpv 视频走独立原生窗口, 仍保留硬件解码。
+        //   进程内 VEH 保持默认关闭。
+        //   2026-12-01 曾只按主显示器判断, 结果“物理主屏 + 虚拟副屏”的机器重新出现闪退;
+        //   2026-12-02 回退为保守策略, 并在软件渲染下跳过切页淡入淡出补偿速度。
+        //   可用环境变量 BILIDESK_FORCE_SOFTWARE_RENDER=1 强制软件渲染作兜底。
         var useSoftwareRendering = false;
         try
         {
@@ -47,6 +55,7 @@ public partial class App : Application
                 RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         }
         catch { /* 探测/设置失败不影响启动 */ }
+        IsSoftwareRendering = useSoftwareRendering;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             if (args.ExceptionObject is Exception ex) ReportError(ex);
@@ -59,6 +68,9 @@ public partial class App : Application
                 $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] WPF 渲染模式: " +
                 $"{(useSoftwareRendering ? "软件" : "默认/硬件")}, 主适配器: " +
                 $"{DisplayAdapterInfo.GetPrimaryAdapterName() ?? "未知"}\n");
+            File.AppendAllText(AppPaths.LogFile,
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] 显示适配器: " +
+                $"{DisplayAdapterInfo.GetAdapterSummary()}\n");
         }
         catch { /* 心跳写失败不阻塞启动 */ }
     }
