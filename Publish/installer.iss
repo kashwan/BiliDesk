@@ -10,7 +10,7 @@
 ; 用 Inno Setup 打开本文件编译即可。
 ; ============================================================
 #define MyAppName "BiliDesk"
-#define MyAppVersion "1.8.9"
+#define MyAppVersion "1.9.0"
 #define MyAppPublisher "ABing"
 #define MyAppExeName "BiliDesk.exe"
 ; 指向发布脚本生成的框架依赖目录(相对本 .iss 所在目录)
@@ -60,11 +60,10 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务:"
 
-; 安装完成后**不**自动运行程序。勾选「运行」后的首次启动在虚拟显示/远程桌面环境下
-; 偶发 WPF DispatchMessage 阶段的 ExecutionEngineException(0x80131506), 而手动启动正常。
-; 让用户从开始菜单/桌面快捷方式启动, 规避安装器拉起与 WPF 首次渲染的竞态。
-; [Run]
-; Filename: "{app}\{#MyAppExeName}"; Description: "立即运行 {#MyAppName}"; Flags: nowait postinstall skipifsilent
+; 安装完成后允许用户勾选立即运行。软件渲染兜底 + 进程内 VEH 默认关闭后,
+; 安装器拉起不再触发此前的 WPF DispatchMessage 崩溃; 保留 postinstall 便捷入口。
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "立即运行 {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
 [Registry]
 ; WER 的 LocalDumps 只支持 HKLM(进程内 VEH 接不到 CoreCLR 内部错误 0x80131506)。

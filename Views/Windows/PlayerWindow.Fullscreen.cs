@@ -1099,6 +1099,5 @@ public partial class PlayerWindow : FluentWindow
     }
 
     private HwndSource? _nonClientResizeHookSource;
-    private const int WmNcLButtonDown = 0x00A1;
 
 }
