@@ -4,6 +4,8 @@ using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Windows;
+using System.Windows.Media;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Services;
@@ -29,6 +31,15 @@ public partial class App : Application
     static App()
     {
         try { AppPaths.Init(); } catch { /* 目录不可写时后续写日志会各自吞错 */ }
+        // ★ 虚拟显示/远程桌面适配器上 WPF 的 D3D 合成会偶发丢帧/整窗闪烁, 甚至触发
+        //   CoreCLR ExecutionEngineException(0x80131506)。这类环境强制 WPF 软件渲染;
+        //   mpv 视频走独立原生窗口, 仍保留硬件解码。进程内 VEH 保持默认关闭。
+        try
+        {
+            if (DisplayAdapterInfo.HasVirtualAdapter())
+                RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        }
+        catch { /* 探测/设置失败不影响启动 */ }
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
         {
             if (args.ExceptionObject is Exception ex) ReportError(ex);
