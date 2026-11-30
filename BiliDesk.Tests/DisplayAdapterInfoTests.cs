@@ -18,4 +18,70 @@ public class DisplayAdapterInfoTests
     [InlineData(null, false)]
     public void 虚拟显示适配器名称判定(string? name, bool expected)
         => Assert.Equal(expected, DisplayAdapterInfo.IsVirtualAdapterName(name));
+
+    [Fact]
+    public void 主屏为物理显卡时_副屏虚拟适配器不再拖累整个进程软件渲染()
+    {
+        var adapters = new[]
+        {
+            new DisplayAdapterInfo.DisplayAdapter("AMD Radeon RX 6750 GRE", IsPrimary: true, IsAttached: true),
+            new DisplayAdapterInfo.DisplayAdapter("GameViewer Virtual Display Adapter", IsPrimary: false, IsAttached: true),
+        };
+
+        Assert.False(DisplayAdapterInfo.ShouldUseSoftwareRendering(adapters));
+    }
+
+    [Fact]
+    public void 主屏为虚拟适配器时使用软件渲染()
+    {
+        var adapters = new[]
+        {
+            new DisplayAdapterInfo.DisplayAdapter("Microsoft Remote Display Adapter", IsPrimary: true, IsAttached: true),
+            new DisplayAdapterInfo.DisplayAdapter("NVIDIA GeForce RTX 4070", IsPrimary: false, IsAttached: true),
+        };
+
+        Assert.True(DisplayAdapterInfo.ShouldUseSoftwareRendering(adapters));
+    }
+
+    [Fact]
+    public void 未接桌面的虚拟适配器不触发软件渲染()
+    {
+        var adapters = new[]
+        {
+            new DisplayAdapterInfo.DisplayAdapter("AMD Radeon RX 6750 GRE", IsPrimary: true, IsAttached: true),
+            new DisplayAdapterInfo.DisplayAdapter("GameViewer Virtual Display Adapter", IsPrimary: false, IsAttached: false),
+        };
+
+        Assert.False(DisplayAdapterInfo.ShouldUseSoftwareRendering(adapters));
+    }
+
+    [Fact]
+    public void 无主屏标志时_已连接虚拟适配器走保守软件渲染()
+    {
+        var adapters = new[]
+        {
+            new DisplayAdapterInfo.DisplayAdapter("NVIDIA GeForce RTX 4070", IsPrimary: false, IsAttached: true),
+            new DisplayAdapterInfo.DisplayAdapter("Parsec Virtual Display", IsPrimary: false, IsAttached: true),
+        };
+
+        Assert.True(DisplayAdapterInfo.ShouldUseSoftwareRendering(adapters));
+    }
+
+    [Fact]
+    public void 全部为物理适配器时不使用软件渲染()
+    {
+        var adapters = new[]
+        {
+            new DisplayAdapterInfo.DisplayAdapter("Intel(R) Iris(R) Xe Graphics", IsPrimary: true, IsAttached: true),
+            new DisplayAdapterInfo.DisplayAdapter("NVIDIA GeForce RTX 4070", IsPrimary: false, IsAttached: true),
+        };
+
+        Assert.False(DisplayAdapterInfo.ShouldUseSoftwareRendering(adapters));
+    }
+
+    [Fact]
+    public void 枚举不到适配器时保持硬件渲染默认值()
+    {
+        Assert.False(DisplayAdapterInfo.ShouldUseSoftwareRendering(Array.Empty<DisplayAdapterInfo.DisplayAdapter>()));
+    }
 }

@@ -32,11 +32,18 @@ public partial class App : Application
     {
         try { AppPaths.Init(); } catch { /* 目录不可写时后续写日志会各自吞错 */ }
         // ★ 虚拟显示/远程桌面适配器上 WPF 的 D3D 合成会偶发丢帧/整窗闪烁, 甚至触发
-        //   CoreCLR ExecutionEngineException(0x80131506)。这类环境强制 WPF 软件渲染;
-        //   mpv 视频走独立原生窗口, 仍保留硬件解码。进程内 VEH 保持默认关闭。
+        //   CoreCLR ExecutionEngineException(0x80131506)。主显示器是这类适配器时强制
+        //   WPF 软件渲染; mpv 视频走独立原生窗口, 仍保留硬件解码。进程内 VEH 保持默认关闭。
+        //   2026-12-01: 只按主显示器判断, 避免"装了虚拟副屏但实际在用独显"时整个进程
+        //   被降成软件渲染, 导致首页/切页明显变慢。可用环境变量强制软件渲染作兜底。
+        var useSoftwareRendering = false;
         try
         {
-            if (DisplayAdapterInfo.HasVirtualAdapter())
+            var forced = string.Equals(
+                Environment.GetEnvironmentVariable("BILIDESK_FORCE_SOFTWARE_RENDER"),
+                "1", StringComparison.Ordinal);
+            useSoftwareRendering = forced || DisplayAdapterInfo.ShouldUseSoftwareRendering();
+            if (useSoftwareRendering)
                 RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         }
         catch { /* 探测/设置失败不影响启动 */ }
@@ -48,6 +55,10 @@ public partial class App : Application
         {
             File.AppendAllText(AppPaths.LogFile,
                 $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] 进程启动, 版本 {AppVersion}\n");
+            File.AppendAllText(AppPaths.LogFile,
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] WPF 渲染模式: " +
+                $"{(useSoftwareRendering ? "软件" : "默认/硬件")}, 主适配器: " +
+                $"{DisplayAdapterInfo.GetPrimaryAdapterName() ?? "未知"}\n");
         }
         catch { /* 心跳写失败不阻塞启动 */ }
     }
