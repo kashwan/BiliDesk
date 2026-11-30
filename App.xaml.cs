@@ -19,9 +19,10 @@ public partial class App : Application
     /// <summary>
     /// 程序版本号 —— **单一来源**, 改版本只动这一处。
     /// 同步点(漏一个就会出现"关于页写 1.2.3、安装包文件名还是 1.2.2"这种不一致):
-    ///   BiliDesk.csproj 的 &lt;Version&gt;、Publish\installer.iss 的 MyAppVersion、发布.ps1 的默认 $Version。
+    ///   BiliDesk.csproj 的 &lt;Version&gt;、Publish\installer.iss 的 MyAppVersion、发布.ps1 的默认 $Version,
+    ///   以及 release tag(去掉 v 前缀)必须完全一致; CI 会校验。
     /// </summary>
-    public const string AppVersion = "1.9.0";
+    public const string AppVersion = "1.9.1";
 
     /// <summary>
     /// 本进程是否已降级为 WPF 软件渲染。页面切换等软件渲染下代价高的动画会走无动画路径
@@ -37,12 +38,13 @@ public partial class App : Application
     static App()
     {
         try { AppPaths.Init(); } catch { /* 目录不可写时后续写日志会各自吞错 */ }
-        // ★ 虚拟显示/远程桌面适配器上 WPF 的 D3D 合成会偶发丢帧/整窗闪烁, 甚至触发
-        //   CoreCLR ExecutionEngineException(0x80131506)。**只要虚拟适配器已连接桌面**
-        //   就强制 WPF 软件渲染; mpv 视频走独立原生窗口, 仍保留硬件解码。
+        // ★ 虚拟显示/远程桌面适配器上 WPF 的 D3D 合成会偶发丢帧/整窗闪烁, 也可能
+        //   放大 .NET 10 的 CoreCLR ExecutionEngineException(0x80131506)。连接桌面时
+        //   降级软件渲染只是缓解, 不能单独保证消除 0x80131506; 该运行时崩溃的显式规避
+        //   是 csproj 里的 CetCompat=false。mpv 视频走独立原生窗口, 仍保留硬件解码。
         //   进程内 VEH 保持默认关闭。
         //   2026-12-01 曾只按主显示器判断, 结果“物理主屏 + 虚拟副屏”的机器重新出现闪退;
-        //   2026-12-02 回退为保守策略, 并在软件渲染下跳过切页淡入淡出补偿速度。
+        //   随后回退为保守策略, 并在软件渲染下跳过切页淡入淡出补偿速度。
         //   可用环境变量 BILIDESK_FORCE_SOFTWARE_RENDER=1 强制软件渲染作兜底。
         var useSoftwareRendering = false;
         try

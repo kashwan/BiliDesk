@@ -11,16 +11,31 @@
 # (2026-10-03 由 "Pulish" 更正为 "Publish" —— 这是拼写错误, 目录、脚本、.gitignore、.iss 一起改。)
 #
 # 用法(在仓库根目录):
-#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.9.0]
+#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.9.1]
 #
 # 注意: 这里的默认版本号要跟 App.AppVersion / csproj 的 <Version> / installer.iss 的
-# MyAppVersion 一起改 —— 它只用于版本一致性检查, 不再参与 zip 文件名。
-param([string]$Version = "1.9.0", [switch]$FixIntegrity)
+# MyAppVersion 一起改 —— 它只用于版本一致性检查, 不参与文件名。
+param([string]$Version = "1.9.1", [switch]$FixIntegrity)
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Out = Join-Path $Root "Publish"
 $InstallerDir = Join-Path $Out "BiliDesk-安装器-files"
+
+# 版本号单一来源校验: 发布前就把 tag/程序/安装器/脚本四处不一致挡下来。
+$appSource = Get-Content (Join-Path $Root "App.xaml.cs") -Raw
+if ($appSource -notmatch 'AppVersion\s*=\s*"([^"]+)"') { throw "无法从 App.xaml.cs 读取 AppVersion" }
+$appVersion = $Matches[1]
+$csprojXml = [xml](Get-Content (Join-Path $Root "BiliDesk.csproj") -Raw)
+$csprojVersion = @($csprojXml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
+$issSource = Get-Content (Join-Path $Root "Publish\installer.iss") -Raw
+if ($issSource -notmatch '#define\s+MyAppVersion\s+"([^"]+)"') { throw "无法从 installer.iss 读取 MyAppVersion" }
+$issVersion = $Matches[1]
+if ($Version -ne $appVersion -or $Version -ne $csprojVersion -or $Version -ne $issVersion) {
+    throw "版本号不一致: 脚本=$Version, App=$appVersion, csproj=$csprojVersion, 安装器=$issVersion"
+}
+Write-Host "  版本号校验通过: $Version"
+
 # libmpv 是必需载荷: 缺失或哈希不符时直接失败, 避免打出"没有播放内核"的包。
 $LibMpvPath = Join-Path $Root "libmpv\win-x64\libmpv-2.dll"
 $LibMpvSha256 = "fd80c3f48015a6956b8b13c05fa1599a8e3df2d3c76e1d58ee19ccc2cdb56ce4"

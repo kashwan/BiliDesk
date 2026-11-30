@@ -21,6 +21,7 @@ public class CrashDumpServiceTests
     [InlineData(0xC0000409u)]   // STACK_BUFFER_OVERRUN / fail-fast
     [InlineData(0xC000041Du)]   // FATAL_USER_CALLBACK_EXCEPTION
     [InlineData(0xC0000602u)]   // FAIL_FAST_EXCEPTION
+    [InlineData(0x80131506u)]   // CLR ExecutionEngineException (CoreCLR fail-fast)
     public void 致命异常码会写转储(uint code)
         => Assert.True(CrashDumpService.IsFatalExceptionCode(code));
 

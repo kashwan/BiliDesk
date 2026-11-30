@@ -6,8 +6,10 @@ namespace BiliDesk.Helpers;
 
 /// <summary>
 /// 显示适配器探测。虚拟显示/远程桌面适配器(GameViewer、Parsec、RDP、ToDesk 等)
-/// 上的 WPF D3D 首次渲染偶发 CoreCLR ExecutionEngineException(0x80131506),
-/// 此时让 WPF 走软件渲染即可规避; mpv 视频窗口是独立的原生 HWND, 不受影响。
+/// 上的 WPF D3D 合成容易丢帧/闪烁, 也可能放大 .NET 10 的 CoreCLR
+/// ExecutionEngineException(0x80131506)。连接桌面时降级软件渲染是缓解项,
+/// 但不能保证消除该运行时崩溃; 真正的规避见 csproj 的 CetCompat=false。
+/// mpv 视频窗口是独立的原生 HWND, 不受 WPF 渲染模式影响。
 /// </summary>
 public static class DisplayAdapterInfo
 {

@@ -113,6 +113,7 @@ public static class CrashDumpService
         0xC000041D => true,   // FATAL_USER_CALLBACK_EXCEPTION —— WPF 的 WndProc 里崩了
         0xC0000420 => true,   // ASSERTION_FAILURE
         0xC0000602 => true,   // FAIL_FAST_EXCEPTION
+        0x80131506 => true,   // CLR ExecutionEngineException —— CoreCLR fail-fast, 常见于 WPF 消息泵
         _ => false,
     };
 

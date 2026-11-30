@@ -10,7 +10,7 @@
 ; 用 Inno Setup 打开本文件编译即可。
 ; ============================================================
 #define MyAppName "BiliDesk"
-#define MyAppVersion "1.9.0"
+#define MyAppVersion "1.9.1"
 #define MyAppPublisher "ABing"
 #define MyAppExeName "BiliDesk.exe"
 ; 指向发布脚本生成的框架依赖目录(相对本 .iss 所在目录)
@@ -60,14 +60,15 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务:"
 
-; 安装完成后允许用户勾选立即运行。软件渲染兜底 + 进程内 VEH 默认关闭后,
-; 安装器拉起不再触发此前的 WPF DispatchMessage 崩溃; 保留 postinstall 便捷入口。
+; 安装完成后允许用户勾选立即运行。软件渲染/VEH 都只是缓解与诊断手段,
+; 不再假设安装器拉起一定不会碰到 WPF/CoreCLR 崩溃; 保留 postinstall 便捷入口。
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "立即运行 {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
 [Registry]
-; WER 的 LocalDumps 只支持 HKLM(进程内 VEH 接不到 CoreCLR 内部错误 0x80131506)。
-; 安装器有管理员权限, 在这里登记; DumpType=1 是 minidump, DumpCount=10 防止磁盘被占满。
+; WER 的 LocalDumps 仍保留作兜底: 进程内 VEH 现在把 0x80131506 纳入白名单, 但 CoreCLR
+; fail-fast 路径不一定给 VEH 机会。安装器有管理员权限, 在这里登记; DumpType=1 是 minidump,
+; DumpCount=10 防止磁盘被占满。
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\BiliDesk.exe"; ValueType: expandsz; ValueName: "DumpFolder"; ValueData: "%LOCALAPPDATA%\CrashDumps"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\BiliDesk.exe"; ValueType: dword; ValueName: "DumpType"; ValueData: "1"; Flags: uninsdeletekey
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\BiliDesk.exe"; ValueType: dword; ValueName: "DumpCount"; ValueData: "10"; Flags: uninsdeletekey
