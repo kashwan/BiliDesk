@@ -155,9 +155,13 @@ public partial class PlayerWindow : FluentWindow
         _eofResumeCount = 0;
         _lastEofResumeMs = 0;
         _eofFallbackToStartTried = false;
+        // 重播是新 input: ":start-time 没定位"的补救预算与"当前 input 是怎么造的"都作废
+        _startTimeRebuildRetried = false;
+        _rebuiltViaStartTime = false;
         // 重播本来就是从头播: 任何残留的"起播后恢复进度"都必须作废。
         _resumeAfterSwitchMs = 0;
         _resumeByStartTime = false;
+        _resumeIsSeekTarget = false;
         // "播完后的跳转"那个闸一并清掉: 重播之后用户又能正常拖进度条了。
         // (不清的话, 上一次"播完后点进度条"留下的闸会挡住之后的正常跳转。)
         _seekAfterEndedGuard = false;
@@ -281,6 +285,10 @@ public partial class PlayerWindow : FluentWindow
         //   policy(它会走“不合格 → 清冻结窗口”的分支), 否则暂停时间会被算进 4 秒冻结。
         UpdateVoutFreezeDetector(inSeekGrace);
 
+        // ---- 音频卡顿 / 掉线检测(2026-11-29): 视频在走、音频却卡/没了 ----
+        // 同样必须在跳转看门狗的 `return` 之前: 拖动的拍子要喂给 policy 清窗口。
+        UpdateAudioHealthDetector(inSeekGrace);
+
         // ---- 跳转看门狗: 目标迟迟没到位就重发 seek, 等待久了给缓冲提示 ----
         if (_pendingSeekMs >= 0 && !_isSeeking && !_ended && _mp.Length > 0)
         {
@@ -363,7 +371,78 @@ public partial class PlayerWindow : FluentWindow
                 _seekBounceAt = -1;
             }
 
+            var prevObserved = _seekObservedMs;
             _seekObservedMs = time;
+
+            // ★★★ 2026-11-29 (一): :start-time 重建"起播后位置一直停在片头"的就地纠正。
+            //   真实片源实测(BV1pB15zkET9, LibVLC 3.0.24): 带 input-slave 音轨的远端 fMP4 上,
+            //   :start-time 起播后位置仍停在 0、要 ~10.5s 才真正跳到目标; 而**在同一个 input 上
+            //   补一次 Time=目标**, 位置会立刻 ACK 到目标, 画面恢复也提前到 ~2~7s。
+            //   与其干等到超时再整条重建(还可能先被判"没落地"而反复重建), 不如在这里直接补一次。
+            //   预算一次(复用 _startTimeRebuildRetried), 防"补了还不动"时每个心跳都补。
+            if (!settled && !landedElsewhere &&
+                StartTimeLocatePolicy.ShouldApplyFallbackWhileSeeking(
+                    rebuiltViaStartTime: _rebuiltViaStartTime,
+                    alreadyRetried: _startTimeRebuildRetried,
+                    seekTargetMs: _pendingSeekMs,
+                    positionMs: time,
+                    seekAgeMs: now - _seekIssuedAt,
+                    isLive: _isLive,
+                    isLocal: _isLocalPlayback,
+                    hasSource: !string.IsNullOrEmpty(_lastPlayUrl)))
+            {
+                _startTimeRebuildRetried = true;
+                WriteLibVLCDebug(
+                    $"[Seek] :start-time 定位未生效(位置停在 {time}ms, 目标 {_pendingSeekMs}ms) → 就地补发 Time=目标\n");
+                try { _mp.Time = _pendingSeekMs; } catch { }
+                MarkSeekIssued(_pendingSeekMs);
+                return;
+            }
+
+            // ★★★ 2026-11-29 (二): "seek 已受理、位置已 ACK 到目标, 只是画面还没恢复"要耐心等。
+            //   ★ 这条必须放在重发/重建分支之前: 位置钉在目标附近时 farFromBoth 恒为 false,
+            //     旧代码会一路落到"超时 → 重发 → 重建", 而重建把位置打回 0 —— 正是用户报的
+            //     "长视频拖进度条回到初始位置"。实测远端 fMP4 一次深跳要 6~10s 甚至更久才出帧,
+            //     期间 Time 会原地不动; 只要它没离开目标附近, 就只亮"正在缓冲"、绝不动 input。
+            var pinnedNearTarget = Math.Abs(time - _pendingSeekMs) <= SeekSettledToleranceMs;
+            // "没有真正前进": 只看几十毫秒内的原生读数抖动。★ 不能放宽到 100ms —— 等待期心跳是
+            // 100ms 一跳, 正常 1x 播放恰好每拍前进 ~100ms, 放宽会把"已经在正常播放"误判成冻结。
+            var frozenSinceLastBeat = prevObserved >= 0 && Math.Abs(time - prevObserved) <= 15;
+            if (!settled && !landedElsewhere && pinnedNearTarget && frozenSinceLastBeat)
+            {
+                var landingWait = now - _seekIssuedAt;
+                if (landingWait <= SeekLandingPatienceMs)
+                {
+                    // 超过 900ms 还没恢复才亮缓冲提示; 等待期间不重发 seek、不重建 Media ——
+                    // 重发会把已经开始的 Range 抓取打回, 重建会让整条 input 从 0 重来。
+                    if (landingWait > SeekBufferingDelayMs &&
+                        LoadingOverlay != null && LoadingText != null &&
+                        LoadingOverlay.Visibility == Visibility.Collapsed &&
+                        !_isLive && !_isLocalPlayback)
+                    {
+                        ShowLoading(BufferingText);
+                    }
+                    return;
+                }
+
+                // 耐心耗尽仍无画面: 只允许"正常起播 + 设 Time"重建一次(不再用 :start-time),
+                // 仍不行就如实放弃(停在目标刻度), 绝不把用户送回片头。
+                var patienceTarget = _pendingSeekMs;
+                if (!_seekRebuildTried && !_isReliableSeekSource && !string.IsNullOrEmpty(_lastPlayUrl))
+                {
+                    _seekRebuildTried = true;
+                    WriteLibVLCDebug(
+                        $"[Seek] 目标处等待 {landingWait}ms 仍无画面(time={time}ms target={patienceTarget}ms) → 正常起播重建\n");
+                    ShowLoading("正在跳转…");
+                    ClearSeekWatchdog(hideBuffering: false);
+                    RebuildMediaAndSeek(patienceTarget, startTimeLocate: false);
+                }
+                else
+                {
+                    ClearSeekWatchdog();
+                }
+                return;
+            }
 
             if (settled || landedElsewhere)
             {
@@ -1087,6 +1166,197 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>本片是否已经记录过“拿不到画面统计”(只记一次, 免得日志每秒一行)</summary>
     private bool _voutStatsUnavailableLogged;
 
+    // ------------------------------------------------------------ 音频卡顿 / 掉线的自愈
+
+    /// <summary>
+    /// 每个心跳(降频到 1 秒)采样一次音频 MediaStats, 交给 <see cref="AudioHealthPolicy"/> 判定。
+    ///
+    /// ★ 为什么放在心跳里而不是用 LibVLC 的音频事件: `MediaStats` 是**累计计数**,
+    ///   只有按固定节奏比对差值才能看出"还在不在推进 / 有没有在丢", 事件里拿不到这种趋势。
+    /// </summary>
+    private void UpdateAudioHealthDetector(bool inSeekGrace)
+    {
+        if (_closing || _mp == null) return;
+
+        var now = Environment.TickCount64;
+        if (_lastAudioSampleAt >= 0 && now - _lastAudioSampleAt < AudioSampleIntervalMs) return;
+        _lastAudioSampleAt = now;
+
+        // 顺带补一次"音轨被丢回 -1"的心跳检查: 以前只在 seek 落地 / 长按快进结束时查,
+        // 若播放中途偶发掉轨(库内部竞态), 用户会一直没声音直到下一次拖动。
+        // HealAudioIfDead 自身带 1.5s 宽限与"只在播放态查"的闸, 每秒调一次零开销。
+        HealAudioIfDead("heartbeat");
+
+        // 直播是单流、缓冲语义不同, 不纳入(直播卡顿由直播重连负责)。
+        if (_isLive)
+        {
+            _audioPolicy.OnCannotSample();
+            return;
+        }
+
+        var hasAudio = false;
+        try { hasAudio = _mp.AudioTrackCount > 0 && _mp.AudioTrack != -1; }
+        catch { /* 原生对象可能正在拆解 */ }
+
+        // 允许判定的条件: 正在播 + 不在任何"过渡/别的自愈"里 + 正常速率。
+        // ★ SetRate 会让 libvlc 丢掉整个音频输出缓冲(见 Playback 里倍速那段的实测),
+        //   长按倍速/非 1x 期间必然出现 LostAudioBuffers 增长 —— 不排除会天天误判。
+        var eligible = false;
+        if (hasAudio)
+        {
+            try
+            {
+                eligible = _mp.IsPlaying
+                           && !_isSeeking && _pendingSeekMs < 0 && !inSeekGrace
+                           && !_switchingQuality && !_stallRecoveryInFlight && !_voutRecoveryInFlight
+                           && !_audioRecoveryInFlight && !_isFastForwarding
+                           && Math.Abs(_mp.Rate - 1.0f) < 0.01f
+                           && !_ended;
+            }
+            catch { eligible = false; }
+        }
+
+        var stats = ReadAudioStats();
+        if (stats == null)
+        {
+            _audioPolicy.OnCannotSample();
+            return;
+        }
+
+        var s = stats.Value;
+        var action = _audioPolicy.Tick(now, eligible, hasAudio,
+            s.DecodedAudio, s.PlayedBuffers, s.LostBuffers, s.MediaMs);
+
+        // 统计拿不到时只记一次日志(多半是 input-slave 的音频不进 Media 统计): 事后能确认
+        // "看门狗不是没发现问题, 而是根本没有数据", 不会误以为它失灵。
+        if (_audioPolicy.StatsUnavailable && !_audioStatsUnavailableLogged)
+        {
+            _audioStatsUnavailableLogged = true;
+            WriteLibVLCDebug(
+                $"[AudioHealth] 未收到音频计数增长, 统计可能不可用, 暂不自动恢复 " +
+                $"pos={s.MediaMs}ms decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers}\n");
+        }
+
+        switch (action)
+        {
+            case AudioHealthAction.SoftReset:
+                WriteLibVLCDebug(
+                    $"[AudioHealth] 检出音频异常({_audioPolicy.LastProblem}): " +
+                    $"第{_audioPolicy.SoftResets}次重选音轨 pos={s.MediaMs}ms " +
+                    $"decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers} " +
+                    $"rate={SafeRate()} listen={_isListenMode} " +
+                    $"{AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
+                DiagnosticsState.Note($"音频自愈: 重选音轨(第 {_audioPolicy.SoftResets} 次)");
+                PerformAudioSoftReset();
+                break;
+
+            case AudioHealthAction.Rebuild:
+                WriteLibVLCDebug(
+                    $"[AudioHealth] 音频异常未恢复: 第{_audioPolicy.Rebuilds}次重建 input " +
+                    $"pos={s.MediaMs}ms decoded={s.DecodedAudio} played={s.PlayedBuffers} " +
+                    $"lost={s.LostBuffers} listen={_isListenMode} url={HostOf(CurrentMediaUrl)} " +
+                    $"{AudioOutputProfile.Describe(VlcCore.CurrentAudioResampler())}\n");
+                DiagnosticsState.Note($"音频自愈: 重建 input(第 {_audioPolicy.Rebuilds} 次)");
+                _ = RecoverFromAudioAsync(s.MediaMs);
+                break;
+
+            case AudioHealthAction.GiveUp:
+                if (_audioGiveUpToasted) break;
+                _audioGiveUpToasted = true;
+                WriteLibVLCDebug(
+                    $"[AudioHealth] 自动恢复放弃(已重建 {_audioPolicy.Rebuilds} 次) pos={s.MediaMs}ms " +
+                    $"decoded={s.DecodedAudio} played={s.PlayedBuffers} lost={s.LostBuffers}\n");
+                DiagnosticsState.Note("音频自愈放弃");
+                // 兼容模式 = 不强制 speex。speex 同时兼作 VLC 的时钟漂移补偿器, 在蓝牙/HDMI/USB
+                // 这类独立时钟端点上一卡一卡(见 VlcCore.BuildCoreArguments 的长注释)。给用户一条可操作的出路。
+                Svc.Toast.Show("音频持续卡顿，可在 设置 → 音频重采样 改为「兼容模式」后重新打开视频");
+                break;
+        }
+    }
+
+    /// <summary>读音频相关 MediaStats; 拿不到返回 null(原生对象可能正在拆解 / 没有媒体)。</summary>
+    private (int DecodedAudio, int PlayedBuffers, int LostBuffers, long MediaMs)? ReadAudioStats()
+    {
+        try
+        {
+            using var media = _mp?.Media;
+            if (media == null) return null;
+            var st = media.Statistics;
+            long mediaMs;
+            try { mediaMs = _mp!.Time; } catch { mediaMs = _lastKnownMs; }
+            if (mediaMs < 0 || mediaMs >= 24L * 3600 * 1000) mediaMs = _lastKnownMs;
+            return (st.DecodedAudio, st.PlayedAudioBuffers, st.LostAudioBuffers, mediaMs);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>当前播放速率(读不到按 1.0; 只用于日志)。</summary>
+    private float SafeRate()
+    {
+        try { return _mp?.Rate ?? 1.0f; } catch { return 1.0f; }
+    }
+
+    /// <summary>
+    /// 廉价音频重建: 重新选择音轨。`libvlc_audio_set_track` 对**同一个** id 是空操作,
+    /// 所以先取消选择(-1)再选回 0 —— 这会重建 aout 的协商, 相当于用户"拖一下进度条"
+    /// 触发的那次音频重同步, 但不动 input、不动播放位置。
+    ///
+    /// ★ 失败一律忽略: 这只是"先试试便宜的办法", 不行还有 Rebuild 兜底。
+    /// </summary>
+    private void PerformAudioSoftReset()
+    {
+        try
+        {
+            if (_mp == null) return;
+            if (_mp.AudioTrackCount <= 0) return;
+            try { _mp.SetAudioTrack(-1); } catch { }
+            // 选回第一条(单音轨片源恒正确; 多音轨片源 libvlc 本来就默认选 0)
+            _mp.SetAudioTrack(0);
+        }
+        catch { /* 播放器已失效就算了 */ }
+    }
+
+    /// <summary>
+    /// 音频自愈: 重建一条全新 input, 从当前位置接上 —— 等价于用户「退出视频重新进入」。
+    /// 复用 <see cref="RebuildMediaAndSeek"/> 那条最成熟的重建路径(含地址保鲜、Stop 规则、
+    /// 聆听态选音轨)。不能走 stallRecovery=true: 那会把失败文案说成"网络卡顿", 会误导用户。
+    /// </summary>
+    private async Task RecoverFromAudioAsync(long posMs)
+    {
+        if (_closing || _mp == null || _audioRecoveryInFlight) return;
+        var gen = _loadGen;
+        _audioRecoveryInFlight = true;
+        try
+        {
+            ShowLoading(AudioRecoveringText);
+            ClearSeekWatchdog(hideBuffering: false);
+
+            // 地址过期时重建必 403 —— 与卡顿自愈/画面冻结自愈同一套保鲜逻辑。
+            if (ShouldRefreshUrlBeforeRebuild())
+            {
+                await RefreshPlayUrlAsync();
+                if (_closing || gen != _loadGen) return;
+                if (_isSeeking || _pendingSeekMs >= 0) return;
+            }
+
+            var resume = posMs > 0 ? posMs : (_lastKnownMs > 0 ? _lastKnownMs : 0);
+            RebuildMediaAndSeek(resume, loadingText: AudioRecoveringText, retryOnFailure: true);
+            // 新 input 的统计从 0 开始, 下一拍立即重新取基线。
+            _lastAudioSampleAt = -1;
+        }
+        catch (Exception ex)
+        {
+            WriteLibVLCDebug($"[AudioHealth] 自愈异常: {ex}\n");
+        }
+        finally
+        {
+            _audioRecoveryInFlight = false;
+        }
+    }
+
     /// <summary>把一次跳转记下来: 打上宽限期, 并立刻把进度条/时间钉到目标位置</summary>
     private void MarkSeekIssued(long targetMs)
     {
@@ -1169,6 +1439,12 @@ public partial class PlayerWindow : FluentWindow
         _seekRebuildTried = false;
         _eofSeekRebuildTried = false;
         _eofFallbackToStartTried = false;
+        // ★★★ 2026-11-29: `:start-time` 失败的补救预算也必须**按每次用户跳转**复位。
+        //   它原来只在换片时清 —— 于是同一条长视频里第一次拖动能靠它救回来, 第二次拖动
+        //   预算已经用掉, 就只能走到 RestartFromStart(表现为"又回到开头")。
+        //   这是"修了好几轮仍不彻底"的直接原因之一: 预算按片而非按次。
+        _startTimeRebuildRetried = false;
+        _rebuiltViaStartTime = false;
 
         // ★★★ 2026-11-05 修「播完 → 点进度条 → 画面全黑、重播按钮消失、没有画面」。
         //   已结束的 input 上发 seek 是**无效操作**: libvlc 只把 Time 改成目标值当回执,
@@ -1308,10 +1584,13 @@ public partial class PlayerWindow : FluentWindow
             _resumeAfterSwitchMs = targetMs;
             _resumeByStartTime = false;   // 本地文件走原来的"起播后设 Time"
             _rebuiltViaStartTime = false;
+            // 这是用户明确的跳转目标: Playing 里不要按"续播"规则把它归零(见 _resumeIsSeekTarget)
+            _resumeIsSeekTarget = true;
             try { _mp.Stop(); } catch { }   // 同上: 不 Stop 则 play() 被忽略
             if (!PlayMedia(new Media(_libVLC, path, FromType.FromPath)))
             {
                 _resumeAfterSwitchMs = 0;
+                _resumeIsSeekTarget = false;
                 WriteLibVLCDebug("[Seek] 重建后 play() 未被接受(本地文件)\n");
                 if (retryOnFailure) ShowFail("播放中断，请点击重试");
                 else RestoreEndedOverlay();
@@ -1352,6 +1631,8 @@ public partial class PlayerWindow : FluentWindow
         // ★ 2026-11-20: 记下"这条 input 是靠 :start-time 定位的"。它没生效时
         //   (见 _startTimeRebuildRetried) 下一次自救必须换策略, 不能再走同一条路。
         _rebuiltViaStartTime = startTimeLocate;
+        // 这是用户明确的跳转目标: Playing 里不要按"续播"规则把它归零(见 _resumeIsSeekTarget)
+        _resumeIsSeekTarget = true;
         // ★★ 必须先 Stop: LibVLC 3 里已有 input 在播时 play() 会被**直接忽略**
         //    —— 漏掉这一步就是"黑屏 + 恢复进度丢失"(见方法说明)。
         // ★ 2026-11-05: 播完之后那条 input 已经停在 ENDED(EOF 时刻意不 Stop),
@@ -1371,6 +1652,7 @@ public partial class PlayerWindow : FluentWindow
         {
             _resumeAfterSwitchMs = 0;
             _resumeByStartTime = false;
+            _resumeIsSeekTarget = false;
             WriteLibVLCDebug("[Seek] 重建后 play() 未被接受(远端流)\n");
             // 起播没被接受 ⇒ 屏幕上不会有画面。此时必须把"重播"入口还回去,
             // 否则用户面对的是"遮罩收掉了但什么都没有"(这正是本次要修的那个症状)。
@@ -1460,6 +1742,9 @@ public partial class PlayerWindow : FluentWindow
             // 总时长变了 ⇒ 章节刻度的比例要重算(2026-11-21)。真实流长常与接口给的
             // timelength 差几毫秒到几秒, 刻度必须按**同一个** total 画才不会与气泡/进度条错位。
             RenderChapterMarks();
+            // 视频加载完成、真实时长已知: 若光标正停在进度条上, 立刻按新时长重画气泡+缩略图。
+            // 否则"加载中就把指针放到进度条"的情形会停在旧的/空的状态, 要再动一下鼠标才恢复。
+            RefreshProgressHintAtPointerIfHovering();
         }));
     }
 

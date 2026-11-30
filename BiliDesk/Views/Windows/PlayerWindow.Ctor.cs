@@ -171,6 +171,8 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.RelatedVideosChanged += OnRelatedVideosSettingChanged;
         // 自动连播(2026-11-19): 开关一变, 已打开的播放器立刻收掉/补上连播队列
         Svc.Settings.AutoPlayNextChanged += OnAutoPlayNextSettingChanged;
+        // 详情栏展开把手(2026-11-28): 开关一变, 已打开的播放器立刻显示/隐藏那条把手
+        Svc.Settings.InfoExpandGripChanged += OnInfoExpandGripSettingChanged;
         if (DanmakuAreaSlider != null) DanmakuAreaSlider.Value = Svc.Settings.DanmakuAreaPercent;
         // ★ 到这里四个滑杆都已经同步成"用户的真实设置", 才打开回灌闸门。
         //   在这之前的所有 ValueChanged 都只刷文字、不落库 —— 否则 XAML 里的初始
@@ -256,8 +258,10 @@ public partial class PlayerWindow : FluentWindow
             //   用户看到的就是"打开长视频直接已播完""拖动进度条又已播完"。
             var resumeTarget = _resumeAfterSwitchMs;
             var resumeByStartTime = _resumeByStartTime;
+            var resumeIsSeekTarget = _resumeIsSeekTarget;
             _resumeAfterSwitchMs = 0;
             _resumeByStartTime = false;
+            _resumeIsSeekTarget = false;
             var effectiveLength = 0L;
             try { effectiveLength = _mp.Length; } catch { /* 原生对象可能已失效 */ }
             if (effectiveLength <= 0) effectiveLength = _totalMs;
@@ -268,6 +272,19 @@ public partial class PlayerWindow : FluentWindow
                 // (那里一旦是流尾, 就会立刻假 EOF, 正好复现"一打开就提示已播完")。
                 WriteLibVLCDebug($"[Resume] 时长未知, 跳过续播 pos={resumeTarget}ms\n");
                 resumeTarget = 0;
+            }
+            else if (resumeTarget > 0 && resumeIsSeekTarget &&
+                     resumeTarget > Math.Max(0, effectiveLength - ResumePolicy.TailGuardMs))
+            {
+                // ★★★ 2026-11-29: **用户明确的跳转目标**落在片尾静默区(或超过 98%) ——
+                //   绝不能像"续播"那样改成从头播(那正是"拖到后面又回到初始位置")。
+                //   只夹到离结尾 500ms 的安全上界(与 SeekTo 的上界一致), 让用户看到他要去的位置。
+                var seekUpper = Math.Max(0, effectiveLength - 500);
+                var clampedSeek = Math.Min(resumeTarget, seekUpper);
+                WriteLibVLCDebug(
+                    $"[Seek] 跳转目标在片尾附近 {resumeTarget}→{clampedSeek}ms " +
+                    $"length={effectiveLength}ms → 只夹取, 不从头播\n");
+                resumeTarget = clampedSeek;
             }
             else if (resumeTarget > 0 && !ResumePolicy.IsResumable(resumeTarget, effectiveLength))
             {
@@ -364,6 +381,9 @@ public partial class PlayerWindow : FluentWindow
             // 诊断: 把出错时正在播的 URL 也写进 debug 文件
             WriteLibVLCDebug(
                 $"\n[EncounteredError] bvid={_currentBvid} cid={_currentCid} lastUrl={_lastPlayUrl}\n");
+            // ★ 诊断: 播放出错也记进事件流水 —— 冻结现场里"刚才出过什么错"很关键
+            //   (原生崩溃前的最后一个错误常常就是元凶)。
+            DiagnosticsState.Note($"播放出错 bvid={_currentBvid}");
             // ★ 2026-11-14(issue #81): 地址过期导致的重连 403 —— 手里有新地址就先自救一次,
             //   救不了(或与过期无关)再弹失败遮罩, 不打断几个小时的连续播放。
             if (TryAutoRecoverFromError()) return;

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -177,8 +178,8 @@ public class SettingsViewModel : ObservableObject
 
     private int _tabIndex;
 
-    /// <summary>当前选中 Tab 的序号(0=通用 1=播放 2=数据管理 3=关于)。
-    /// 页面用它切内容; 四个 bool 属性是给 XAML 胶囊 Tab 双向绑定的投影。</summary>
+    /// <summary>当前选中 Tab 的序号(0=通用 1=播放 2=快捷键 3=数据管理 4=关于)。
+    /// 页面用它切内容; 五个 bool 属性是给 XAML 胶囊 Tab 双向绑定的投影。</summary>
     public int TabIndex
     {
         get => _tabIndex;
@@ -187,6 +188,7 @@ public class SettingsViewModel : ObservableObject
             if (!SetProperty(ref _tabIndex, value)) return;
             OnPropertyChanged(nameof(IsGeneralTab));
             OnPropertyChanged(nameof(IsPlaybackTab));
+            OnPropertyChanged(nameof(IsShortcutTab));
             OnPropertyChanged(nameof(IsDataTab));
             OnPropertyChanged(nameof(IsAboutTab));
         }
@@ -195,13 +197,97 @@ public class SettingsViewModel : ObservableObject
     /// <summary>
     /// Tab 投影。★ **只写 true**: RadioButton 组里的一个被勾上时, WPF 会先把**上一个**
     /// Radio 的 IsChecked 置 false —— TwoWay 绑定把 false 也写进来, 如果无条件执行
-    /// TabIndex = 0, 刚切到的 Tab 会被立刻盖回去, 表现就是"四个 Tab 都点不动"。
+    /// TabIndex = 0, 刚切到的 Tab 会被立刻盖回去, 表现就是"五个 Tab 都点不动"。
     /// false 只来自"取消勾选", 目标 Tab 自己的 true 会跟着来, 忽略即可。
     /// </summary>
     public bool IsGeneralTab  { get => TabIndex == 0; set { if (value) TabIndex = 0; } }
     public bool IsPlaybackTab { get => TabIndex == 1; set { if (value) TabIndex = 1; } }
-    public bool IsDataTab     { get => TabIndex == 2; set { if (value) TabIndex = 2; } }
-    public bool IsAboutTab    { get => TabIndex == 3; set { if (value) TabIndex = 3; } }
+    public bool IsShortcutTab { get => TabIndex == 2; set { if (value) TabIndex = 2; } }
+    public bool IsDataTab     { get => TabIndex == 3; set { if (value) TabIndex = 3; } }
+    public bool IsAboutTab    { get => TabIndex == 4; set { if (value) TabIndex = 4; } }
+
+    // ----------------- 设置项搜索(2026-11-28) -----------------
+    //
+    // 用户要求"设置页增加搜索功能, 按钮放在胶囊的右边默认收缩态"。
+    // 形态与收藏页/历史页的吸顶搜索完全一致(Views/Controls/TabSearchBox),
+    // 这里只管**搜什么、命中哪些**; "切 Tab + 滚到那一行 + 高亮"是页面的活
+    // (它才拿得到可视树, 见 SettingsPage.OnLocateRequested)。
+    //
+    // ★ 索引在 Models/SettingsSearchCatalog 里: 纯静态、无网络, 52 条行 + 快捷键目录投影。
+    //   每次输入遍历一遍即可, 不需要防抖 —— 也不该防抖: 本地几十条, 延迟只会让人觉得卡。
+
+    private string _searchText = "";
+    private readonly System.Collections.ObjectModel.ObservableCollection<SettingsSearchEntry> _searchHits = new();
+
+    /// <summary>搜索框里的关键词(双向绑到 TabSearchBox)。</summary>
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (!SetProperty(ref _searchText, value ?? "")) return;
+            RebuildSearchHits();
+        }
+    }
+
+    /// <summary>当前命中的设置项(右上角悬浮卡片的列表源)</summary>
+    public System.Collections.ObjectModel.ObservableCollection<SettingsSearchEntry> SearchHits => _searchHits;
+
+    /// <summary>有没有关键词(决定结果卡片显不显示)</summary>
+    public bool HasSearch => SearchText.Trim().Length > 0;
+
+    /// <summary>关键词有没有命中任何设置项</summary>
+    public bool HasSearchHits => _searchHits.Count > 0;
+
+    /// <summary>有词但零命中: 结果卡片里显示一句提示, 而不是整块消失(用户会以为没响应)</summary>
+    public bool ShowSearchEmpty => HasSearch && _searchHits.Count == 0;
+
+    /// <summary>结果卡片的标题行(只在有命中时显示)</summary>
+    public string SearchSummaryText => $"找到 {_searchHits.Count} 项设置";
+
+    /// <summary>点结果卡片里的一行</summary>
+    public ICommand ActivateSearchHitCommand { get; }
+
+    /// <summary>
+    /// 请求页面把某条设置项滚到视野里并高亮。
+    /// ★ 走事件而不是让 VM 直接碰可视树: VM 在设置页长期缓存、且完全没有 UI 引用;
+    ///   页面在 OnLoaded 里订阅(见 SettingsPage)。
+    /// </summary>
+    public event Action<SettingsSearchEntry>? LocateRequested;
+
+    private void RebuildSearchHits()
+    {
+        _searchHits.Clear();
+        foreach (var hit in SettingsSearchCatalog.Search(_searchText))
+            _searchHits.Add(hit);
+
+        OnPropertyChanged(nameof(HasSearch));
+        OnPropertyChanged(nameof(HasSearchHits));
+        OnPropertyChanged(nameof(ShowSearchEmpty));
+        OnPropertyChanged(nameof(SearchSummaryText));
+    }
+
+    /// <summary>
+    /// 跳到一条命中项: 先清空关键词(结果卡片随之收起、搜索框收回圆), 再切 Tab 并请求定位。
+    /// ★ 必须**先**清空: 否则结果卡片会盖在刚跳过去的那一行上, 用户看不到高亮。
+    /// ★ 清空后 TabSearchBox 不会自己收回(它只在失焦/Esc/点外面时收), 由页面补一次
+    ///   CollapseIfEmpty。
+    /// </summary>
+    public void ActivateSearchHit(SettingsSearchEntry? hit)
+    {
+        if (hit == null) return;
+        SearchText = "";
+        TabIndex = hit.TabIndex;
+        LocateRequested?.Invoke(hit);
+    }
+
+    /// <summary>回车 = 跳到第一条命中项(没有命中就什么都不做, 让事件继续往下走)。</summary>
+    public bool ActivateFirstSearchHit()
+    {
+        if (_searchHits.Count == 0) return false;
+        ActivateSearchHit(_searchHits[0]);
+        return true;
+    }
 
     // ----------------- 主题色 -----------------
 
@@ -615,15 +701,96 @@ public class SettingsViewModel : ObservableObject
         _resetFontCommand?.RaiseCanExecuteChanged();
     }
 
-    // ---------------- 软件缩放(2026-10-06) ----------------
+    // ---------------- 快捷键自定义(2026-11-28) ----------------
+    //
+    // 目录(哪些操作、默认键、分组、说明)全部来自 Models/ShortcutCatalog, 这里只负责把它
+    // 投影成设置页可绑定的分组列表。改绑/校验/落盘/重建映射都在 Services/ShortcutService 里;
+    // 本 VM 的职责是"改完之后把每一行的显示都刷新一遍" —— 否则让出默认键的那一行会停在旧值。
+
+    private readonly System.Collections.ObjectModel.ObservableCollection<ShortcutGroupViewModel> _shortcutGroups = new();
+    private bool _shortcutGroupsBuilt;
+    private RelayCommand? _resetAllShortcutsCommand;
+
+    /// <summary>快捷键 Tab 的分组数据(首次访问时构建, 与字体下拉同一套懒加载思路)</summary>
+    public System.Collections.ObjectModel.ObservableCollection<ShortcutGroupViewModel> ShortcutGroups
+    {
+        get { EnsureShortcutGroups(); return _shortcutGroups; }
+    }
+
+    /// <summary>全部恢复默认(只在有覆盖项时可点)</summary>
+    public ICommand ResetAllShortcutsCommand { get; }
+
+    private void EnsureShortcutGroups()
+    {
+        if (_shortcutGroupsBuilt) return;
+        _shortcutGroupsBuilt = true;
+        RebuildShortcutGroups();
+    }
+
+    private void RebuildShortcutGroups()
+    {
+        _shortcutGroups.Clear();
+        foreach (var groupTitle in ShortcutCatalog.Groups)
+        {
+            var items = ShortcutCatalog.All
+                .Where(d => d.Group == groupTitle)
+                .Select((d, index) => new ShortcutItemViewModel(this, d, index == 0))
+                .ToList();
+            if (items.Count > 0)
+                _shortcutGroups.Add(new ShortcutGroupViewModel(groupTitle, items));
+        }
+    }
+
+    /// <summary>改绑一项(空串 = 清空)。失败原因交给行 VM 弹 Toast。</summary>
+    internal bool TryAssignShortcut(ShortcutItemViewModel item, string? raw, out string error)
+    {
+        if (!Svc.Shortcuts.TryAssign(item.Action, raw, out error)) return false;
+        RefreshShortcutRows();
+        return true;
+    }
+
+    /// <summary>单项恢复默认</summary>
+    internal void ResetShortcut(ShortcutItemViewModel item)
+    {
+        Svc.Shortcuts.Reset(item.Action);
+        RefreshShortcutRows();
+    }
+
+    private void ResetAllShortcuts()
+    {
+        Svc.Shortcuts.ResetAll();
+        RefreshShortcutRows();
+        Svc.Toast.Show("已恢复默认快捷键");
+    }
+
+    /// <summary>
+    /// 改绑/重置后刷新所有行。★ 不能只刷当前行: 一条覆盖项可能让出/占用另一个默认键
+    /// (例如把「静音」改成 K 后, 原本用 K 的自定义项会被校验拦下, 但显示必须一致)。
+    /// </summary>
+    private void RefreshShortcutRows()
+    {
+        foreach (var group in _shortcutGroups)
+            foreach (var item in group.Items)
+                item.RaiseGestureChanged();
+        _resetAllShortcutsCommand?.RaiseCanExecuteChanged();
+    }
+
+    // ---------------- 软件缩放(2026-10-06; 2026-11-29 改拖动提交模型) ----------------
     //
     // ★ 与"系统 DPI 缩放"是两件事: 那个由 Windows 管、作用于所有程序; 这个是本程序自己缩界面。
     // ★★ 播放器的缩放范围: **只有右侧信息栏(含评论区)跟着缩, 视频画面与顶栏保持原尺寸**。
     //    不能连视频区一起缩 —— LibVLCSharp.WPF 3.8.0 把控制栏/弹幕层放在一棵独立浮层窗口里,
     //    那层按局部坐标定尺寸、不认祖先缩放, 实测会与视频区错开 195×186px(整窗缩放实测数据见
     //    .probes/bd-probe-uiscale-player)。说明文案要把这条讲清楚, 否则用户会以为"视频没缩放"是 bug。
+    //
+    // ★★★ 为什么滑杆绑的是"草稿值"而不是 UiScalePercent(2026-11-29 修"拖动时精度难控"):
+    //   软件缩放作用于**整窗内容(含设置页自身)**。旧写法每改一档就 SetUiScalePercent → ApplyAll,
+    //   整页重排、滑杆随缩放不断长大/位移, 鼠标下的滑块一路跑开, 根本没法微调到某个百分比。
+    //   现在: 拖动只更新 <see cref="UiScaleDraft"/> 与说明文字, **不碰布局**; 松手(DragCompleted)、
+    //   点轨道、键盘方向键时由 <see cref="CommitUiScaleDrag"/> 一次性提交并落盘。
+    //   提交判定走 <see cref="Helpers.UiScale.NeedsApply"/>: 与已生效值相同就 no-op, 不 Save 不重排。
 
-    /// <summary>软件缩放百分比(80~150, 默认 100)</summary>
+    /// <summary>软件缩放百分比(已生效值, 80~150, 默认 100)。UI 滑杆不直接绑它, 见 UiScaleDraft。</summary>
     public int UiScalePercent
     {
         get => Svc.Settings.UiScalePercent;
@@ -631,15 +798,86 @@ public class SettingsViewModel : ObservableObject
         {
             if (value == Svc.Settings.UiScalePercent) return;
             Svc.Settings.SetUiScalePercent(value);
+            // 外部改值(测试/命令)时把草稿也拉齐, 免得滑杆还停在旧草稿上。
+            _uiScaleDraft = Svc.Settings.UiScalePercent;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(UiScaleDraft));
+            OnPropertyChanged(nameof(UiScaleText));
+        }
+    }
+
+    /// <summary>
+    /// 缩放滑杆双向绑定的**草稿值**: 拖动中只更新它和文字, 不触发全局缩放(见类注释)。
+    /// get 在未初始化(-1)时回落到已生效值; set 一律夹到合法范围。
+    /// </summary>
+    public int UiScaleDraft
+    {
+        get => _uiScaleDraft >= 0 ? _uiScaleDraft : Svc.Settings.UiScalePercent;
+        set
+        {
+            var v = Helpers.UiScale.ClampPercent(value);
+            if (_uiScaleDraft == v) return;
+            _uiScaleDraft = v;
             OnPropertyChanged();
             OnPropertyChanged(nameof(UiScaleText));
         }
     }
 
-    /// <summary>缩放滑杆下方那行说明</summary>
-    public string UiScaleText => UiScalePercent == 100
-        ? "界面缩放 100%（默认）"
-        : $"界面缩放 {UiScalePercent}%";
+    /// <summary>是否正在拖动缩放滑杆(决定说明文字是否带"松开鼠标生效")</summary>
+    private bool _uiScaleDragging;
+
+    /// <summary>草稿值; -1 = 尚未与已生效值同步(首次读取时回落)</summary>
+    private int _uiScaleDraft = -1;
+
+    /// <summary>缩放滑杆下方那行说明(拖动中显示"松开鼠标生效")</summary>
+    public string UiScaleText
+    {
+        get
+        {
+            var pct = UiScaleDraft;
+            if (_uiScaleDragging && pct != Svc.Settings.UiScalePercent)
+                return $"界面缩放 {pct}%（松开鼠标生效）";
+            return pct == 100
+                ? "界面缩放 100%（默认）"
+                : $"界面缩放 {pct}%";
+        }
+    }
+
+    /// <summary>滑杆开始拖动: 只改说明文字, 不动布局。</summary>
+    public void BeginUiScaleDrag()
+    {
+        if (_uiScaleDragging) return;
+        _uiScaleDragging = true;
+        OnPropertyChanged(nameof(UiScaleText));
+    }
+
+    /// <summary>
+    /// 提交草稿: 结束拖动并真正应用缩放。松手 / 点轨道 / 键盘改变都走这里。
+    /// ★ 与已生效值相同则 no-op(不 Save、不 ApplyAll), 避免初始化同步时白重排一次。
+    /// </summary>
+    public void CommitUiScaleDrag()
+    {
+        var wasDragging = _uiScaleDragging;
+        _uiScaleDragging = false;
+
+        var draft = UiScaleDraft;
+        if (Helpers.UiScale.NeedsApply(draft, Svc.Settings.UiScalePercent))
+            Svc.Settings.SetUiScalePercent(draft);
+
+        // 回读已生效值(夹取后), 让滑杆/文字与存储一致。
+        _uiScaleDraft = Svc.Settings.UiScalePercent;
+        OnPropertyChanged(nameof(UiScaleDraft));
+        OnPropertyChanged(nameof(UiScalePercent));
+        if (wasDragging) OnPropertyChanged(nameof(UiScaleText));
+    }
+
+    /// <summary>把草稿同步成已生效值(进入设置页 / 外部改值后调)。</summary>
+    public void SyncUiScaleDraft()
+    {
+        _uiScaleDraft = Svc.Settings.UiScalePercent;
+        OnPropertyChanged(nameof(UiScaleDraft));
+        OnPropertyChanged(nameof(UiScaleText));
+    }
 
     /// <summary>缩放滑杆下限(取自 Helpers.UiScale, 单一来源)</summary>
     public double UiScaleMin => Helpers.UiScale.MinPercent;
@@ -1153,6 +1391,33 @@ public class SettingsViewModel : ObservableObject
         ? "播放器右侧简介下方显示相关推荐; 关闭后不再加载相关视频, 简介也不再折叠"
         : "已关闭, 播放器不再请求与显示相关视频, 简介整段展开";
 
+    // ----------------- 详情栏展开把手(2026-11-28) -----------------
+
+    /// <summary>
+    /// 播放器详情栏左缘那条「展开/收起」把手是否显示(默认开)。
+    /// 关掉之后那条窄条不再出现, 右栏保持常规的 400 宽。
+    /// </summary>
+    public bool ShowInfoExpandGrip
+    {
+        get => Svc.Settings.ShowInfoExpandGrip;
+        set
+        {
+            if (value == Svc.Settings.ShowInfoExpandGrip) return;
+            Svc.Settings.SetShowInfoExpandGrip(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowInfoExpandGripHint));
+        }
+    }
+
+    /// <summary>
+    /// 副标题: 说清这个把手干什么、关掉之后怎么用, 以及立即生效。
+    /// ★ 必须写明"关掉只是没有入口, 已展开的仍能按 Esc 收回" —— 否则用户会担心
+    ///   关掉开关时万一正处于展开态, 就再也回不到视频了。
+    /// </summary>
+    public string ShowInfoExpandGripHint => Svc.Settings.ShowInfoExpandGrip
+        ? "详情栏左缘显示一条展开把手, 点一下让详情栏(含评论区)铺满整个窗口"
+        : "已隐藏该把手; 详情栏保持常规宽度, 已展开的窗口仍可按 Esc 收回";
+
     // ----------------- 自动连播(2026-11-19) -----------------
 
     /// <summary>
@@ -1415,6 +1680,59 @@ public class SettingsViewModel : ObservableObject
     public string AutoCheckUpdateHint => Svc.Settings.AutoCheckUpdate
         ? "启动后在后台检查一次, 有新版本或网络异常时弹窗提醒(网络异常每天最多提示一次)"
         : "已关闭, 仍可随时点「检查更新」手动检查";
+
+    public string[] UpdateMirrorOptions { get; } = { "gh-proxy", "自定义" };
+
+    /// <summary>使用更新镜像(关闭 = 直连 GitHub)</summary>
+    public bool UseUpdateMirror
+    {
+        get => Svc.Settings.UpdateMirrorEnabled;
+        set
+        {
+            if (value == Svc.Settings.UpdateMirrorEnabled) return;
+            Svc.Settings.SetUpdateMirror(value, Svc.Settings.UpdateMirrorPreset, Svc.Settings.UpdateMirrorCustom);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsCustomUpdateMirror));
+            OnPropertyChanged(nameof(UpdateMirrorHint));
+        }
+    }
+
+    /// <summary>镜像预设(gh-proxy / 自定义)</summary>
+    public string UpdateMirrorPreset
+    {
+        get => Svc.Settings.UpdateMirrorPreset;
+        set
+        {
+            var next = value is "gh-proxy" or "自定义" ? value : "gh-proxy";
+            if (next == Svc.Settings.UpdateMirrorPreset) return;
+            Svc.Settings.SetUpdateMirror(Svc.Settings.UpdateMirrorEnabled, next, Svc.Settings.UpdateMirrorCustom);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IsCustomUpdateMirror));
+            OnPropertyChanged(nameof(UpdateMirrorHint));
+        }
+    }
+
+    public bool IsCustomUpdateMirror => Svc.Settings.UpdateMirrorEnabled && Svc.Settings.UpdateMirrorPreset == "自定义";
+
+    /// <summary>自定义镜像地址(前缀或含 {url} 的模板); 仅预设=自定义且开关打开时生效</summary>
+    public string UpdateMirrorCustom
+    {
+        get => Svc.Settings.UpdateMirrorCustom;
+        set
+        {
+            var next = (value ?? "").Trim();
+            if (next == Svc.Settings.UpdateMirrorCustom) return;
+            Svc.Settings.SetUpdateMirror(Svc.Settings.UpdateMirrorEnabled, Svc.Settings.UpdateMirrorPreset, next);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(UpdateMirrorHint));
+        }
+    }
+
+    public string UpdateMirrorHint => !Svc.Settings.UpdateMirrorEnabled
+        ? "未开启，直连 GitHub"
+        : string.IsNullOrEmpty(Svc.Settings.UpdateMirror)
+            ? "地址为空或无效，直连 GitHub"
+            : $"当前走镜像：{Svc.Settings.UpdateMirror}";
 
     /// <summary>最近一次检查的结果(手动检查的反馈就落在这里, 让用户确认按钮点下去有反应)</summary>
     private string _updateStatusText = "";
@@ -1762,6 +2080,149 @@ public class SettingsViewModel : ObservableObject
     /// <summary>打开 GitHub Issues(反馈入口)。</summary>
     public ICommand OpenFeedbackCommand { get; }
 
+    // ----------------- 问题诊断(2026-11-28 新增) -----------------
+
+    /// <summary>是否开启崩溃转储(见 <see cref="CrashDumpService"/>)。</summary>
+    public bool CrashDumpEnabled
+    {
+        get => Svc.Settings.CrashDumpEnabled;
+        set
+        {
+            if (value == Svc.Settings.CrashDumpEnabled) return;
+            var ok = Svc.Settings.SetCrashDumpEnabled(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CrashDumpHint));
+            // ★ 能力没落地必须告诉用户 —— 否则界面显示"已开启"、崩了却没有转储,
+            //   是最难排查的那种"看起来生效了"。关不掉也要说(说明处理器还装着)。
+            if (!ok)
+                Svc.Toast.Show(value
+                    ? "崩溃转储没能开启(转储目录不可写), 详情已记入日志"
+                    : "崩溃转储没能关闭, 详情已记入日志");
+        }
+    }
+
+    /// <summary>崩溃转储那一行的说明。写清楚"什么时候开、开了会发生什么"。</summary>
+    public string CrashDumpHint
+    {
+        get
+        {
+            if (!CrashDumpEnabled)
+                return "默认关闭。遇到「卡死或闪退」且能稳定复现时打开它, 复现一次后再导出报告 —— " +
+                       "崩溃现场会被存成转储文件, 是定位原生崩溃的唯一手段";
+            var dir = CrashDumpService.CurrentDumpDirectory() ?? CrashDumpService.DefaultDumpDirectory;
+            var count = CrashDumpService.ListDumpFiles(dir).Length;
+            return $"已开启。转储文件保存在 {dir}(当前 {count} 个); 崩溃后导出报告时会一并打包";
+        }
+    }
+
+    /// <summary>导出诊断报告(zip)。</summary>
+    public ICommand ExportDiagnosticReportCommand { get; }
+
+    /// <summary>在资源管理器里打开报告所在目录。</summary>
+    public ICommand OpenReportFolderCommand { get; }
+
+    /// <summary>
+    /// 最近一次导出的报告路径(空 = 还没导过)。
+    /// ★ 只给「打开目录」用: 没导过时它落到下载目录, 导过之后落到报告所在的目录 ——
+    ///   用户点完"导出"紧接着去"打开目录", 期望看到的就是刚生成的那个文件。
+    /// </summary>
+    private string _lastReportPath = "";
+
+    /// <summary>导出诊断报告的说明文字。</summary>
+    public string ExportReportHint =>
+        "把运行日志、播放诊断、崩溃记录和系统信息打包成一个 zip, 存到「下载」文件夹。" +
+        "反馈问题时把这个文件一起发出来, 定位会快很多(不含登录凭据与个人信息)";
+
+    /// <summary>
+    /// 本次运行的"界面卡住"统计。
+    ///
+    /// ★ 为什么把它显示给用户看: 用户报"卡住了"时, 最难的是分不清"真卡了"还是"我以为卡了"。
+    ///   看门狗是**客观**测出来的(从另一个线程问 UI 线程), 显示出来用户就能自己确认 ——
+    ///   顺便也让人知道"这功能一直在跑, 卡了会被记下来"。
+    /// </summary>
+    public string FreezeStatsText
+    {
+        get
+        {
+            var watchdog = Svc.FreezeWatchdog;
+            if (watchdog == null) return "界面卡住检测: 未启动";
+            var count = watchdog.FreezeCount;
+            return count == 0
+                ? "界面卡住检测: 本次运行未检测到卡住"
+                : $"界面卡住检测: 本次运行检测到 {count} 次卡住(最近一次: {watchdog.LastFreezeSummary})";
+        }
+    }
+
+    /// <summary>
+    /// 导出诊断报告。
+    ///
+    /// ★ 打包要读几个日志文件 + 事件日志, 都是磁盘 IO ⇒ 放后台线程,
+    ///   免得点了按钮界面卡住(日志动辄几百 KB, 事件日志还要解码)。
+    /// ★ 导出完**在资源管理器里选中那个文件** —— 用户下一步就是把它发出去,
+    ///   直接把文件摆在他眼前比只弹一句"导出成功"有用得多。
+    /// </summary>
+    private async Task ExportDiagnosticReportAsync()
+    {
+        try
+        {
+            var path = await System.Threading.Tasks.Task.Run(() =>
+                DiagnosticReportService.Export());
+            _lastReportPath = path;
+            Svc.Toast.Show("诊断报告已导出: " + path);
+            RevealInExplorer(path);
+        }
+        catch (Exception ex)
+        {
+            App.ReportError(ex);
+            Svc.Toast.Show("导出诊断报告失败: " + ex.Message);
+        }
+    }
+
+    /// <summary>在资源管理器里选中文件(失败就退化成打开所在目录)。</summary>
+    private static void RevealInExplorer(string path)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe")
+            {
+                Arguments = "/select,\"" + path + "\"",
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    Path.GetDirectoryName(path) ?? AppPaths.DownloadDir)
+                {
+                    UseShellExecute = true
+                });
+            }
+            catch { /* 打开不了就算了, 路径已经显示给用户了 */ }
+        }
+    }
+
+    /// <summary>打开上次导出的报告所在目录。</summary>
+    private void OpenReportFolder()
+    {
+        try
+        {
+            var dir = string.IsNullOrEmpty(_lastReportPath)
+                ? AppPaths.DownloadDir
+                : Path.GetDirectoryName(_lastReportPath) ?? AppPaths.DownloadDir;
+            System.IO.Directory.CreateDirectory(dir);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Svc.Toast.Show("打开目录失败: " + ex.Message);
+        }
+    }
+
     public SettingsViewModel()
     {
         ThemeSystemCommand = new RelayCommand(() => ThemeMode = AppTheme.System);
@@ -1770,6 +2231,10 @@ public class SettingsViewModel : ObservableObject
 
         // 恢复默认 = 落回空串(存"没自定义过", 而不是存 "#FB7299" —— 这样默认色以后调了会跟着变)
         ResetAccentCommand = new RelayCommand(() => AccentColor = "");
+
+        // 设置项搜索(2026-11-28): 结果卡片里每一行带自己的 entry 当 CommandParameter
+        ActivateSearchHitCommand = new RelayCommand(
+            p => ActivateSearchHit(p as SettingsSearchEntry));
 
         // 界面字体(2026-11-14): 导入文件 / 恢复默认。下拉选择走 FontSelected(TwoWay)。
         ImportFontCommand = new RelayCommand(ImportFont);
@@ -1810,8 +2275,18 @@ public class SettingsViewModel : ObservableObject
         OpenRepoCommand = new RelayCommand(() => OpenAboutLink(UpdateChecker.RepoPageUrl));
         OpenFeedbackCommand = new RelayCommand(() => OpenAboutLink(UpdateChecker.IssuesPageUrl));
 
+        // 问题诊断(2026-11-28 新增): 一键导出诊断报告 + 打开报告所在目录
+        ExportDiagnosticReportCommand = new AsyncRelayCommand(ExportDiagnosticReportAsync);
+        OpenReportFolderCommand = new RelayCommand(OpenReportFolder);
+
         // 立即收进托盘(按钮点一下就能验证"关闭到托盘"是什么效果, 不用真的去点关闭键)
         MinimizeToTrayCommand = new RelayCommand(() => TrayService.Instance.MinimizeToTray());
+
+        // 快捷键: 全部恢复默认(没有覆盖项时按钮置灰)
+        _resetAllShortcutsCommand = new RelayCommand(
+            ResetAllShortcuts,
+            canExecute: () => Svc.Settings.Shortcuts.Count > 0);
+        ResetAllShortcutsCommand = _resetAllShortcutsCommand;
 
         // 原来这里还有"清空本机观看历史" —— 本机历史已整体移除(历史统一走云端), 一并删掉。
 
@@ -1875,11 +2350,18 @@ public class SettingsViewModel : ObservableObject
     {
         // 下载位置可能被外部改过(设置页长期缓存着, 不会重建 ViewModel), 进来先同步一次路径。
         RefreshCacheLocation();
+        // 软件缩放的草稿同理: 进来先与已生效值对齐, 免得滑杆停在旧草稿上(见 UiScaleDraft)。
+        SyncUiScaleDraft();
         // 两块内部缓存的占用也重新量一次: 播放过程中会新增封面/短视频合流缓存,
         // 而这个 ViewModel 是长期存活的, 只在构造时量一次的话隔天再看就是旧数字。
         UpdateCacheSizeText();
         UpdateVideoCacheSizeText();
         _ = RefreshUserAsync();
+        // 快捷键 Tab: 若已经建过列表, 进来时同步一次(覆盖项可能被手改配置或未来别的入口改过)
+        if (_shortcutGroupsBuilt) RefreshShortcutRows();
+        // 冻结统计与崩溃转储状态都会随运行变化, 进来时同步一次
+        OnPropertyChanged(nameof(FreezeStatsText));
+        OnPropertyChanged(nameof(CrashDumpHint));
     }
 
     private void UpdateVideoCacheSizeText()

@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="clr-namespace:BiliDesk.Views.Controls">
     <!--
-        设置页四个 Tab 的内容模板(2026-10-03 重做)。
+        设置页五个 Tab 的内容模板(2026-10-03 重做; 2026-11-28 新增「快捷键」)。
         由 SettingsPage.xaml 的 ContentControl 按 TabIndex 切换。
 
         行的写法约定(全部页面保持一致):
@@ -31,7 +31,7 @@
           · 删掉了「按类型过滤」后面那条**重复的分隔线**(原来连着两条)。
     -->
 
-    <!-- 区块标题: 竖条 + 加粗文字。四个模板都用 -->
+    <!-- 区块标题: 竖条 + 加粗文字。五个模板都用 -->
     <DataTemplate x:Key="SectionHeaderTemplate">
         <StackPanel Style="{StaticResource SettingsSectionHeaderStyle}">
             <Border Width="3.5" Height="15" CornerRadius="2"
@@ -42,6 +42,60 @@
                        Foreground="{DynamicResource TextPrimaryBrush}" />
         </StackPanel>
     </DataTemplate>
+
+    <!-- 快捷键录制框(2026-11-28): 常态是带边框的按键键帽, 录制中变成强调色边框 + 提示文字。
+         ★ 为什么模板写成本地资源而不是进 Themes/Styles.xaml: 只有设置页用得到;
+           控件本身在 Views/Controls/ShortcutBox.cs, 录制逻辑与样式各自独立维护。 -->
+    <Style x:Key="ShortcutBoxStyle" TargetType="{x:Type controls:ShortcutBox}">
+        <Setter Property="MinWidth" Value="118" />
+        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="Background" Value="{DynamicResource InputBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type controls:ShortcutBox}">
+                    <Border x:Name="Bd" CornerRadius="7"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          TextElement.Foreground="{TemplateBinding Foreground}">
+                            <!-- 全局隐式 TextBlock 样式带 Foreground setter, 会吃掉这里下去的前景色
+                                 (录制态的强调色就看不出来了)。与 SettingsTabStyle 同一段补丁。 -->
+                            <ContentPresenter.Resources>
+                                <Style TargetType="TextBlock" BasedOn="{x:Null}">
+                                    <Setter Property="Foreground"
+                                            Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=controls:ShortcutBox}}" />
+                                    <Setter Property="TextOptions.TextFormattingMode" Value="Ideal" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background"
+                                    Value="{DynamicResource ControlFillHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsCapturing" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush"
+                                    Value="{DynamicResource AccentBrush}" />
+                            <Setter Property="Foreground"
+                                    Value="{DynamicResource AccentTextBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 
     <!-- 行标题+描述的公共 StackPanel 写法, 只是为了少重复; 控件列各处不同 -->
     <!-- ==================== 通用 ==================== -->
@@ -341,7 +395,11 @@
                          ★★ 说明文案必须点明播放器的缩放范围 —— 只有右侧信息栏(含评论区)跟着缩,
                             视频画面与顶栏保持原尺寸。不能连视频区一起缩: LibVLCSharp.WPF 3.8.0 把
                             控制栏/弹幕层放在独立浮层窗口里, 那层不认祖先缩放, 会与视频区错开
-                            195×186px(实测见 .probes/bd-probe-uiscale-player)。不讲清楚用户会当 bug。 -->
+                            195×186px(实测见 .probes/bd-probe-uiscale-player)。不讲清楚用户会当 bug。
+                         ★★★ 2026-11-29: 滑杆绑的是**草稿值 UiScaleDraft**, 拖动只改文字不重排,
+                            松手(DragCompleted)/点轨道/键盘才真正应用 —— 否则整页随缩放重排,
+                            滑块被一路推着跑, 没法微调(事件接线见 SettingsPage.HookUiScaleSlider)。
+                            步进 1% 以便精确定位。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -349,16 +407,21 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="软件缩放" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <!-- ★ 这行文字在拖动中会临时加上「（松开鼠标生效）」后缀。为保证拖动时
+                                 行高不因多几个字换行而变(那会把右侧滑杆上下推、又破坏精度), 这里
+                                 局部固定 NoWrap 并省略号收尾 —— 值在前半段, 不影响阅读。 -->
                             <TextBlock Text="{Binding UiScaleText}"
+                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                        Style="{StaticResource SettingsRowDescStyle}" />
                             <TextBlock Text="放大界面文字与控件；播放器只缩放右侧信息栏"
                                        Style="{StaticResource SettingsRowDescStyle}" />
                         </StackPanel>
-                        <Slider Grid.Column="1" Style="{StaticResource SettingsSliderStyle}"
+                        <Slider x:Name="UiScaleSlider"
+                                Grid.Column="1" Style="{StaticResource SettingsSliderStyle}"
                                 Width="240" VerticalAlignment="Center"
                                 Minimum="{Binding UiScaleMin}" Maximum="{Binding UiScaleMax}"
-                                IsSnapToTickEnabled="True" TickFrequency="5"
-                                Value="{Binding UiScalePercent, Mode=TwoWay}" />
+                                IsSnapToTickEnabled="True" TickFrequency="1"
+                                Value="{Binding UiScaleDraft, Mode=TwoWay}" />
                     </Grid>
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
@@ -714,6 +777,29 @@
                         <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
                                   VerticalAlignment="Center"
                                   IsChecked="{Binding AutoPlayNext, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 详情栏展开把手(2026-11-28): 控制播放器右栏左缘那条窄把手的显隐。
+                         ★ 默认开(用户要求): 这是"把详情栏铺满整窗看评论/简介"的入口,
+                           不需要的人可以在里关掉, 右栏就只剩常规的 400 宽。
+                         ★ 关闭只影响**入口**: 已经展开的窗口保持原状, 仍可按 Esc 收回 ——
+                           不这样的话用户会在"展开态 + 把手消失"时找不到出口。
+                         ★ 已打开的播放器会立即生效(见 SettingsStore.InfoExpandGripChanged)。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="详情栏展开把手" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding ShowInfoExpandGripHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding ShowInfoExpandGrip, Mode=TwoWay}" />
                     </Grid>
 
                     <!-- ★ 组五: 字幕(2026-11-15)
@@ -1325,6 +1411,55 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
                     <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="使用更新镜像源" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="开启后检查更新与下载通过镜像访问 GitHub，关闭则直连"
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding UseUpdateMirror, Mode=TwoWay}" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="镜像源" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding UpdateMirrorHint}" Style="{StaticResource SettingsRowDescStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Width="260" VerticalAlignment="Center"
+                                  Style="{StaticResource SettingsComboStyle}"
+                                  ItemsSource="{Binding UpdateMirrorOptions}"
+                                  SelectedItem="{Binding UpdateMirrorPreset, Mode=TwoWay}"
+                                  IsEnabled="{Binding UseUpdateMirror}" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}"
+                            Visibility="{Binding IsCustomUpdateMirror, Converter={StaticResource BoolToVis}}" />
+                    <Grid Style="{StaticResource SettingsRowStyle}"
+                          Visibility="{Binding IsCustomUpdateMirror, Converter={StaticResource BoolToVis}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="自定义镜像地址" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="支持前缀（https://gh-proxy.com/）或含 {url} 的模板"
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBox Grid.Column="1" Width="260" VerticalAlignment="Center"
+                                 Style="{StaticResource FluentTextBoxStyle}"
+                                 Text="{Binding UpdateMirrorCustom, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+                    <Grid Style="{StaticResource SettingsRowStyle}">
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="版本号" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="当前使用中的程序版本"
@@ -1416,6 +1551,71 @@
                 </StackPanel>
             </Border>
 
+            <!-- ============ 问题诊断(2026-11-28 新增) ============
+                 放在「开源与反馈」之后、「声明」之前: 这一段是"给开发者取材"的入口,
+                 与它上面的"问题反馈"入口是连着的(反馈时把导出的报告一起发上来)。 -->
+            <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
+                            Content="问题诊断" />
+
+            <Border Style="{StaticResource SettingsCardStyle}">
+                <StackPanel>
+                    <!-- 一键导出诊断报告 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="导出诊断报告" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding ExportReportHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="打开目录" Style="{StaticResource SubtleButtonStyle}"
+                                    Padding="12,5" Margin="0,0,8,0"
+                                    Command="{Binding OpenReportFolderCommand}"
+                                    ToolTip="打开报告所在的文件夹" />
+                            <Button Content="导出报告" Style="{StaticResource SubtleButtonStyle}"
+                                    Padding="12,5"
+                                    Command="{Binding ExportDiagnosticReportCommand}"
+                                    ToolTip="把日志与系统信息打包成一个 zip, 存到「下载」文件夹" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 冻结统计: 客观测出来的"这次运行卡过几次" -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="界面卡住检测" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding FreezeStatsText}"
+                                       Style="{StaticResource SettingsRowDescStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 崩溃转储开关 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="崩溃转储" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding CrashDumpHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding CrashDumpEnabled, Mode=TwoWay}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="声明" />
 
@@ -1431,6 +1631,100 @@
                             Command="{Binding ShowDisclaimerCommand}" />
                 </Grid>
             </Border>
+        </StackPanel>
+    </DataTemplate>
+    <!-- ==================== 快捷键(2026-11-28) ==================== -->
+    <!-- 数据来自 Models/ShortcutCatalog + ViewModels/SettingsViewModel.ShortcutGroups。
+         ★ 本模板只负责"怎么显示": 改绑逻辑在 Services/ShortcutService,
+           录制交互在 Views/Controls/ShortcutBox。 -->
+    <DataTemplate x:Key="ShortcutTabTemplate">
+        <StackPanel>
+
+            <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
+                            Content="快捷键" />
+
+            <Border Style="{StaticResource SettingsCardStyle}">
+                <Grid Style="{StaticResource SettingsRowStyle}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                        <TextBlock Text="自定义按键" Style="{StaticResource SettingsRowTitleStyle}" />
+                        <TextBlock Text="点击右侧按键框后按下新的组合键; Esc 取消, Backspace / Delete 清空绑定"
+                                   Style="{StaticResource SettingsRowDescStyle}" />
+                        <TextBlock Text="长按快进、Shift 加速等手势会跟随新按键; 鼠标手势(中键自动滚动、侧键返回等)保持固定"
+                                   Style="{StaticResource SettingsRowDescStyle}"
+                                   Foreground="{DynamicResource TextTertiaryBrush}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="全部恢复默认"
+                            Style="{StaticResource SubtleButtonStyle}"
+                            Padding="12,5" VerticalAlignment="Center"
+                            Command="{Binding ResetAllShortcutsCommand}" />
+                </Grid>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding ShortcutGroups}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel>
+                            <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
+                                            Content="{Binding Title}" />
+
+                            <Border Style="{StaticResource SettingsCardStyle}">
+                                <ItemsControl ItemsSource="{Binding Items}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <!-- 组内第一行不画顶部线: 卡片 Padding 已经留了留白 -->
+                                                <Border Style="{StaticResource SettingsRowDivider}"
+                                                        Visibility="{Binding IsFirst, Converter={StaticResource InvBoolToVis}}" />
+
+                                                <Grid Style="{StaticResource SettingsRowStyle}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                                                        <TextBlock Text="{Binding Title}"
+                                                                   Style="{StaticResource SettingsRowTitleStyle}" />
+                                                        <TextBlock Text="{Binding Description}"
+                                                                   Style="{StaticResource SettingsRowDescStyle}"
+                                                                   TextWrapping="Wrap" />
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                                VerticalAlignment="Center">
+                                                        <!-- 改过的行才有"恢复默认"; 默认行不显示, 免得满屏小按钮 -->
+                                                        <Button Style="{StaticResource BareIconButtonStyle}"
+                                                                Width="30" Height="30" Margin="0,0,4,0"
+                                                                Command="{Binding ResetCommand}"
+                                                                Visibility="{Binding IsDefault, Converter={StaticResource InvBoolToVis}}"
+                                                                ToolTip="恢复这一项的默认按键"
+                                                                AutomationProperties.Name="恢复默认按键">
+                                                            <Path Data="{StaticResource RefreshIconGeometry}"
+                                                                  Width="14" Height="14" Stretch="Uniform"
+                                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                  StrokeThickness="1.4"
+                                                                  StrokeLineJoin="Round"
+                                                                  StrokeStartLineCap="Round"
+                                                                  StrokeEndLineCap="Round" />
+                                                        </Button>
+
+                                                        <controls:ShortcutBox Style="{StaticResource ShortcutBoxStyle}"
+                                                                              Gesture="{Binding Gesture, Mode=TwoWay}"
+                                                                              ToolTip="点击后按下新的组合键; Backspace / Delete 清空" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

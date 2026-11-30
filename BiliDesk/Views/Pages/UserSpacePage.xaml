@@ -27,7 +27,12 @@
                一起搬到了应用级 —— 样式进 Themes/Styles.xaml, 控件是 Views/Controls/PagerBar。
                收藏页现在用同一套页码栏, 这里再保留一份局部样式就会变成两份会走歪的副本。 -->
 
-        <!-- 空间页 Tab(投稿 / 图文): 底部强调色下划线, 选中态由 code-behind 写 Tag="on" 驱动。 -->
+        <!-- 空间页 Tab(投稿 / 图文): 选中态由 code-behind 写 Tag="on" 驱动。
+             ★ 2026-11-28 用户要求"tab 切换底下的横线加上动画":
+               下划线不再由每个按钮模板各画一条(那是瞬间换位的, 会硬切),
+               改成 TabRow 里一条共享的 Border(TabIndicator), 由 code-behind 从旧位置
+               滑到新位置 —— 与首页 / 播放器简介评论 Tab 同一套观感。
+               所以这里的模板**不再带 Underline**, 只保留文字与悬停/选中颜色。 -->
         <Style x:Key="SpaceTabStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
@@ -37,20 +42,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <StackPanel>
-                            <Border Padding="6,8" Background="{TemplateBinding Background}">
-                                <ContentPresenter HorizontalAlignment="Center"
-                                                  TextElement.Foreground="{TemplateBinding Foreground}" />
-                            </Border>
-                            <Border x:Name="Underline" Height="2" CornerRadius="1" Margin="6,2,6,0"
-                                    Background="Transparent" />
-                        </StackPanel>
+                        <Border Padding="6,8" Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Tag" Value="on">
                                 <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
                                 <Setter Property="FontWeight" Value="SemiBold" />
-                                <Setter TargetName="Underline" Property="Background"
-                                        Value="{DynamicResource AccentBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -98,14 +97,28 @@
              2026-11-14 用户要求"往下滑自动隐藏 UP 信息, 往顶上滑再显示":
              把信息区和 Tab 一起放进 HeaderHost, 由 code-behind 按滚动方向动画它的 Height
              (0 ↔ 自然高度), 这样列表能真正多出一块显示空间, 而不只是把内容淡掉。 -->
-        <Border x:Name="HeaderHost" Grid.Row="0" ClipToBounds="True"
-                Background="{DynamicResource PanelBackgroundBrush}">
+        <Border x:Name="HeaderHost" Grid.Row="0" ClipToBounds="True">
             <StackPanel>
                 <!-- ======== 顶部 UP 主信息区(2026-11-08 按参考图重排) ========
-                     从左到右: 头像(带 LV) / 昵称 + 大会员 + UID + 简介 / 关注·粉丝·获赞 / 关注按钮 -->
-                <Border Background="{DynamicResource PanelBackgroundBrush}"
-                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
-                    <Grid Margin="36,22,36,16">
+                     从左到右: 头像(带 LV) / 昵称 + 大会员 + UID + 简介 / 关注·粉丝·获赞 / 关注按钮
+                     ★ 2026-11-28(用户要求"信息栏背景改为圆角矩形"): 卡片化 ——
+                       圆角 16 + CardBackgroundBrush + 1px CardBorderBrush, 与「我的」页的
+                       HeaderCard 同一套基准: 卡片左缘落在页面对齐线 36(外边距 36),
+                       内容再统一内缩 24, 内容线落在 60。
+                       ★ Tab 行**不进卡片**(用户确认只要信息区), 留在卡片外坐页面底上。
+                       ★ 原来的 0,0,0,1 分隔线已删: 圆角描边本身就把这块与下方 Tab 分开了,
+                         两条线并存会显脏。
+                       ★ 底色用 CardBackgroundBrush 而不是 PanelBackgroundBrush:
+                         亚克力下卡片要比面板再实一档(ThemeService 的 alpha+38),
+                         那是"内容主体"该有的档; 写死颜色也会穿帮。
+                       ★ HeaderHost 的底色已去掉: 浅色主题下它与卡片底同为 #FFFFFF,
+                         通栏白底会把圆角吃掉, 只剩一条描边可辨。 -->
+                <Border Margin="36,20,36,0"
+                        Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="16">
+                    <Grid Margin="24,20,24,16">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -171,10 +184,27 @@
                         <controls:LinkTextBlock SourceText="{Binding Sign}"
                                    Style="{StaticResource SpaceSignStyle}"
                                    MaxWidth="620" HorizontalAlignment="Left" />
-                        <Button Content="{Binding SignDetailText}" Command="{Binding ToggleSignCommand}"
+                        <!-- 展开/收起(2026-11-28 与播放器简介统一):
+                             箭头与文案的写法与播放器一致 —— 同一份 FoldChevronStyle 的矢量
+                             chevron + 「展开简介 / 收起简介」文案(原来是纯文字「详情 / 收起」,
+                             既没有箭头、说法也和播放器不一样)。
+                             ★ Tag 直接绑 IsSignExpanded: 翻转由样式里的 DataTrigger 完成,
+                               VM 只管状态, 不必再暴露一个"箭头字形"属性。
+                             ★ 颜色用普通主文字色(2026-11-28 用户要求"去除主题色"):
+                               与播放器简介那处保持一致。 -->
+                        <Button Command="{Binding ToggleSignCommand}"
                                 Style="{StaticResource LinkButtonStyle}" FontSize="12" Padding="0,2"
                                 HorizontalAlignment="Left" Margin="0,2,0,0"
-                                Visibility="{Binding CanExpandSign, Converter={StaticResource BoolToVis}}" />
+                                ToolTip="{Binding SignDetailTip}"
+                                Visibility="{Binding CanExpandSign, Converter={StaticResource BoolToVis}}">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Style="{StaticResource FoldChevronStyle}"
+                                      Tag="{Binding IsSignExpanded}" Margin="0,0,4,0" />
+                                <TextBlock Text="{Binding SignDetailText}" FontSize="12"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </StackPanel>
 
@@ -234,9 +264,35 @@
             </Grid>
         </Border>
 
-        <!-- ======== Tab: 投稿 / 图文 / 合集和系列 ======== -->
-        <Grid Margin="36,6,36,0">
-            <StackPanel Orientation="Horizontal">
+        <!-- ======== Tab: 投稿 / 图文 / 合集和系列 + 右侧工具组 ========
+             ★ 2026-11-28: 下划线改成一条共享的 TabIndicator, 切 Tab 时滑过去
+               (见 code-behind 的 MoveTabIndicator)。静止时它与原来各按钮自带的
+               2px 下划线完全同款: 左右各内缩 6px、贴齐 Tab 行底部。
+             ★★ 2026-11-28(用户要求"搜索 + 三枚排序按钮与投稿/图文 Tab 齐平"):
+               这一组(放大镜 + 最新发布/最多播放/最多收藏)**搬回 Tab 行右侧**,
+               与 Tab 文字同一条水平线、右对齐。所以这一行是两列: 左 * 放 Tab,
+               右 Auto 放工具组。
+               ★ Tab 按钮高 35(Padding 6,8 + 14px 文字), 工具组高 34 —— 差 1px,
+                 两者都 VerticalAlignment=Center 落在同一中线上, 视觉就是齐平的。
+               ★ 工具组按 Tab 显隐(ShowTabTools / ShowSortChips): 合集和系列既不支持
+                 搜索也不支持排序, 整组收起; 图文只保留搜索, 三枚排序 chip 收起 ——
+                 排序是服务端 order 参数, 图文走的是动态接口, 点了没有反应。
+               ★ 下划线仍在第 0 列、按 TabRow 内的实测坐标算, 右边多一列不影响它。
+               ★★ 2026-11-28(用户要求"下边缘再延长一点点, 不要让按钮与底边相切"):
+                 这一行补了 8px 下外边距。原来 Grid 的下外边距是 0, 工具组(34 高)几乎
+                 贴住 HeaderHost 的底缘 —— 收起/展开后就是"按钮与底边相切"的观感。
+                 补出来的 8px 属于 HeaderHost, 所以卡片底 → Tab → 卡片外底缘的间距
+                 与上方 8px 对称; 下划线仍贴 Tab 文字, 只是离下方视频卡片多了一口气。 -->
+        <Grid Margin="36,8,36,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel x:Name="TabRow" Grid.Column="0" Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Loaded="OnTabRowLoaded" IsVisibleChanged="OnTabRowIsVisibleChanged"
+                        SizeChanged="OnTabRowSizeChanged">
                 <Button x:Name="TabVideos" Content="投稿" Style="{StaticResource SpaceTabStyle}"
                         Click="OnVideosTabClick" />
                 <Button x:Name="TabImages" Content="图文" Style="{StaticResource SpaceTabStyle}"
@@ -244,6 +300,50 @@
                 <Button x:Name="TabCollections" Content="合集和系列" Style="{StaticResource SpaceTabStyle}"
                         Margin="18,0,0,0" Click="OnCollectionsTabClick" />
             </StackPanel>
+
+            <!-- 右侧工具组: 页内搜索 + 排序 chip(2026-11-28 从内容区搬回来)。
+                 ★ 搜索框与 chip 同一视觉: 高 34、圆角 8(圆角矩形)。
+                 ★ 搜索框 Collapsible: 默认一枚 34×34 的圆角方块, 点击向左展开成 240;
+                   右边是 Auto 列, 所以展开时**向左生长**, 不会把 Tab 行挤动。
+                 ★ 2026-11-29(用户要求"做成直播页那种矩形圆角按钮"): 三枚排序按钮改用
+                   RectChipStyle —— 直播页分区按钮同款: 圆角 8、未选中透明、选中浅强调底 +
+                   强调色字。选中态仍由 code-behind 写 Tag="on" 驱动。 -->
+            <StackPanel Grid.Column="1" Orientation="Horizontal"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding ShowTabTools, Converter={StaticResource BoolToVis}}">
+                <controls:SearchBox x:Name="SpaceSearchBox"
+                                    Collapsible="True" Margin="0,0,10,0"
+                                    VerticalAlignment="Center"
+                                    ShapeRadius="8"
+                                    PlaceholderText="{Binding SearchPlaceholder}"
+                                    Text="{Binding SearchText, Mode=TwoWay}" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                            Visibility="{Binding ShowSortChips, Converter={StaticResource BoolToVis}}">
+                    <Button x:Name="BtnSortLatest" Content="最新发布"
+                            Style="{StaticResource RectChipStyle}"
+                            Height="34" Padding="14,0"
+                            Click="OnSortLatestClick" ToolTip="按发布时间排序" />
+                    <Button x:Name="BtnSortPlayed" Content="最多播放"
+                            Style="{StaticResource RectChipStyle}" Margin="8,0,0,0"
+                            Height="34" Padding="14,0"
+                            Click="OnSortPlayedClick" ToolTip="按播放量排序" />
+                    <Button x:Name="BtnSortFavorited" Content="最多收藏"
+                            Style="{StaticResource RectChipStyle}" Margin="8,0,0,0"
+                            Height="34" Padding="14,0"
+                            Click="OnSortFavoritedClick" ToolTip="按收藏数排序" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 共享下划线: 宽度/位置全由代码按标签实测几何写入。
+                 IsHitTestVisible=False —— 它只是指示器, 不能挡住标签的点击。 -->
+            <Border x:Name="TabIndicator" Height="2" CornerRadius="1"
+                    Background="{DynamicResource AccentBrush}"
+                    HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                    IsHitTestVisible="False">
+                <Border.RenderTransform>
+                    <TranslateTransform x:Name="TabIndicatorShift" />
+                </Border.RenderTransform>
+            </Border>
         </Grid>
             </StackPanel>
         </Border>
@@ -274,9 +374,25 @@
             <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto"
                           ScrollChanged="OnListScrollChanged">
                 <StackPanel Margin="36,16,36,24">
-                    <!-- 投稿区标题: 让页码栏的"共 N 页"有对照 -->
-                    <TextBlock Text="{Binding PageSummary}" FontSize="15" FontWeight="SemiBold"
-                               Margin="8,0,0,2" />
+                    <!-- 投稿区标题(2026-11-28 调整)
+                         ★ 搜索框与三枚排序 chip 已按用户要求搬到 Tab 行右侧与 Tab 齐平,
+                           所以这里只剩「共 N 个视频 / 搜索命中 N 个」这行标题。
+                         ★ 排序仍走服务端(order=pubdate/click/stow): 投稿是分页的,
+                           本地排序只能排到当前这一页的 30 条, 翻页顺序就崩了。
+                           风控降级时(接口没有 order 参数)才对当前页本地兜底, 并显示下面的提示。
+                         ★ 三枚 chip 的选中态由 code-behind 按 VM.SortOrder 写 Tag="on"/"off"
+                           (与播放页评论排序、关注页排版切换同一套约定)。 -->
+                    <TextBlock Text="{Binding PageSummary}"
+                               FontSize="15" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="8,0,0,2" VerticalAlignment="Center" />
+
+                    <!-- 降级排序提示: 只在风控降级时出现(详见 SpaceVideoSort 的说明) -->
+                    <TextBlock x:Name="SortFallbackNoticeText"
+                               Text="{Binding SortFallbackNotice}" FontSize="11.5"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="8,2,0,6"
+                               Visibility="{Binding ShowSortFallbackNotice, Converter={StaticResource BoolToVis}}" />
 
                     <!-- 视频网格 -->
                     <ItemsControl ItemsSource="{Binding Videos}">
@@ -302,15 +418,22 @@
             </ScrollViewer>
         </Grid>
 
-        <!-- ======== 图文 Tab: 该 UP 发的图文动态 ======== -->
+        <!-- ======== 图文 Tab: 该 UP 发的图文/专栏动态 ======== -->
         <Grid Grid.Row="1" Visibility="{Binding IsImagesTab, Converter={StaticResource BoolToVis}}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0" Text="{Binding ImageSummary}" FontSize="15" FontWeight="SemiBold"
-                       Margin="36,16,36,8" />
+            <!-- 图文 Tab 的标题行(2026-11-28)
+                 ★ 搜索框已按用户要求随「四个功能按钮」一起搬回 Tab 行右侧 ——
+                   那里一个框管当前 Tab(投稿/图文共用同一个 SearchText, 占位文案跟着 Tab 走),
+                   所以这里不再放第二个框, 否则同屏出现两个入口。
+                 ★ 图文的搜索是**本地筛选**(动态接口不支持关键词): 只筛已加载的图文,
+                   筛空时页面会继续往后加载(见 VM 的 ShowImageSearchEmpty / 「继续查找」)。 -->
+            <TextBlock Grid.Row="0" Margin="36,16,36,8"
+                       Text="{Binding ImageSummary}" FontSize="15" FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
 
             <Grid Grid.Row="1">
                 <ListBox x:Name="ImageList" Style="{StaticResource SpaceDynamicListStyle}"
@@ -339,6 +462,28 @@
                     <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
                             HorizontalAlignment="Center" Margin="0,14,0,0" Padding="22,7"
                             Click="OnImagesRetryClick" />
+                </StackPanel>
+
+                <!-- 图文搜索空态(2026-11-28): 动态接口没有关键词参数, 只能对已加载的
+                     图文本地筛选。一条没命中时给一句解释 + 一个「继续查找」——
+                     否则用户看着空列表会以为这个 UP 真没发过相关内容。 -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Panel.ZIndex="5"
+                            Visibility="{Binding ShowImageSearchEmpty, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="26" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                    <TextBlock Text="已加载的图文/专栏里没有匹配的动态" FontSize="13" Margin="0,10,0,0"
+                               HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <TextBlock Text="继续往后加载更早的动态可能会找到" FontSize="11.5"
+                               Margin="0,6,0,0" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextTertiaryBrush}"
+                               Visibility="{Binding ImagesHasMore, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="继续查找" Style="{StaticResource AccentButtonStyle}"
+                            HorizontalAlignment="Center" Margin="0,14,0,0" Padding="22,7"
+                            Click="OnImageSearchLoadMoreClick"
+                            Visibility="{Binding ImagesHasMore, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
 
                 <!-- 自动续载的轻量反馈: 浮在列表底部, **不占一行、不带背景板**

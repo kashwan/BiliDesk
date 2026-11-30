@@ -172,6 +172,10 @@ public partial class PlayerWindow : FluentWindow
         if (_closing || ProgressHint == null || ProgressHintLayer == null) return;
         if (_mp == null || _mp.Length <= 0) return;   // 直播/本地文件没有总时长, 没什么可提示
 
+        // 记住这一次的目标值: 快照异步到达时用它补画(见 PlayerWindow.Thumbnail.cs 的
+        // RefreshThumbnailIfVisible), 这样即使用户把指针停住不动, 图也能自己出来。
+        _thumbPreview.LastHintValue = sliderValue;
+
         // 目标时间与真正 seek 的换算**必须一致** —— 否则气泡显示的时间和实际落点对不上,
         // 用户会以为跳错了。公式见 SeekTo / FinishProgressScrub。
         var targetMs = (long)Math.Round(sliderValue / 1000.0 * _mp.Length);
@@ -186,6 +190,26 @@ public partial class PlayerWindow : FluentWindow
             ProgressHintChapter.Text = chapter;
             ProgressHintChapter.Visibility =
                 chapter.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // 画面预览(2026-11-29): 按同一个 targetMs 取该时刻的雪碧图帧。
+        // ★ 必须在 Measure 之前调用: 有预览时气泡会多出 160×90 的图框, 先定好尺寸,
+        //   下面的 Measure/定位才会把气泡摆在正确的高度与位置(否则图一上屏就压到轨道上)。
+        UpdateProgressThumbnail(targetMs);
+
+        // ★★★ 2026-11-29 修「鼠标移上去, 气泡/预览图先闪到右下角再归位」:
+        //   根因是 **Collapsed 的 FrameworkElement 调 Measure() 得到的是 0×0**
+        //   (WPF 对不可见元素不做测量)。原顺序是先 Measure 再 Visibility=Visible,
+        //   于是第一帧拿 w=0/h=0 去算位置 → x=centerX、y=-6, 气泡从指针的右下角冒出来;
+        //   直到下一次 MouseMove(元素已可见、Measure 正常)才用真实尺寸纠正, 肉眼就是"闪一下再归位"。
+        //   修法: 先让它**可见但透明**(opacity=0), 此时 Measure 拿到真实尺寸并算准位置,
+        //   落位后再点亮 opacity —— 定位在同一帧内完成, 中间态看不到。
+        //   老的「时长气泡」一直是同一处代码, 所以这个 bug 之前也有。
+        var wasHidden = ProgressHint.Visibility != Visibility.Visible;
+        if (wasHidden)
+        {
+            ProgressHint.Opacity = 0;
+            ProgressHint.Visibility = Visibility.Visible;
         }
 
         // 量一次气泡的尺寸才能把它摆准(居中于滑块、且不超出轨道两端)。
@@ -214,7 +238,8 @@ public partial class PlayerWindow : FluentWindow
         Canvas.SetTop(ProgressHint, y);
 
         // 不做淡入: 拖动时气泡每帧都在动, 动画只会让位置与透明度不同步, 反而晃眼。
-        ProgressHint.Visibility = Visibility.Visible;
+        // 上一帧若因 wasHidden 被压成 0, 这里同一帧恢复, 不会看到闪烁。
+        ProgressHint.Opacity = 1;
     }
 
     /// <summary>隐藏"进度条时间气泡"(松手 / 鼠标离开 / 换片 / 关闭时调用)。</summary>
@@ -225,6 +250,25 @@ public partial class PlayerWindow : FluentWindow
         //   恰好滑出了轨道边界"这条交叉路径 —— 拖动未结束气泡必须留着。
         if (_isSeeking) return;
         ProgressHint.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// 时长刚变为有效(视频加载完成)时, 若指针正压在进度条上, 立刻按**真实时长**重画气泡+缩略图。
+    ///
+    /// ★ 治的病:"刚点开视频、还在缓冲时就把光标移到进度条" —— 那时 <c>_mp.Length</c> 还是 0,
+    ///   <see cref="UpdateProgressDragHint"/> 会早退, 悬停等于没发生; 视频加载完成后如果用户不再动鼠标,
+    ///   气泡要么不出现、要么停在旧时长上, 缩略图也没有机会补画 —— 表现为"时间气泡有了、缩略图没有"。
+    ///   在 <see cref="OnLengthChanged"/> 里补这一下: 加载完成那一刻主动按指针位置重算, 图也就跟着出来。
+    /// </summary>
+    private void RefreshProgressHintAtPointerIfHovering()
+    {
+        if (_closing || ProgressSlider == null) return;
+        if (!ProgressSlider.IsMouseOver) return;
+        var (offset, usable) = TrackMetrics();
+        if (usable <= 0) return;
+        var p = System.Windows.Input.Mouse.GetPosition(ProgressSlider);
+        var ratio = Math.Clamp((p.X - offset) / usable, 0, 1);
+        UpdateProgressDragHint(ratio * 1000);
     }
 
     // ------------------------------------------------------------ 进度条悬停提示(2026-11-07)
@@ -643,6 +687,10 @@ public partial class PlayerWindow : FluentWindow
         if (Math.Abs(next - _fastForwardTarget) > 0.001f)
         {
             _fastForwardTarget = next;
+            // ★ 2026-11-28(issue #131): 切档**当场**写回配置(内存 + 异步落盘)。
+            //   不放在 StopFastForward 收尾里写: 关窗/换片/失焦这些路径可能根本不走完整收尾,
+            //   用户"切到 3x 然后 Alt+Tab"就会白切一次。Save 是异步合并写, 滚轮连切三档也只落一次。
+            Svc.Settings.SetFastForwardRate(next);
             // 与 StartFastForward 同序: 先让弹幕时钟按新倍速落定, 再真正 SetRate
             SyncDanmakuClockRate(next);
             try { _mp.SetRate(next); } catch { /* 播放器可能刚好失效 */ }

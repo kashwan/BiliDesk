@@ -30,6 +30,12 @@ namespace BiliDesk.Helpers;
 /// 窗口会被反复创建/销毁(播放器、图片预览、各种对话框), 靠遍历拿不到"刚创建还没显示"的窗口,
 /// 也容易漏。改成: 每个窗口在自己的 SourceInitialized/Loaded 里 <see cref="Register"/> 一次,
 /// 集合用**弱引用**保存(窗口关掉后不该被这里钉住)。
+///
+/// ## 设置页滑杆: 拖动只预览, 松手才应用(2026-11-29)
+/// 软件缩放作用于**整窗内容**(含设置页自身), 若拖动滑杆时每档都 <see cref="ApplyAll"/>,
+/// 页面会不断重排、滑块随缩放位移, 精度无法控制。因此设置页滑杆绑定的是草稿值, 拖动中
+/// 只用 <see cref="SetPercent"/> 之外的文字预览; 松手/点轨道/键盘才真正提交(见
+/// SettingsViewModel.CommitUiScaleDrag)。判断是否需要真正应用由 <see cref="NeedsApply"/> 统一。
 /// </summary>
 public static class UiScale
 {
@@ -49,6 +55,32 @@ public static class UiScale
 
     /// <summary>把百分比夹到合法范围</summary>
     public static int ClampPercent(int percent) => Math.Clamp(percent, MinPercent, MaxPercent);
+
+    /// <summary>
+    /// 草稿值是否需要真正应用(与已生效值不同才落盘)。
+    ///
+    /// ★ 供设置页「软件缩放」滑杆的提交逻辑复用: 拖动中只更新草稿与文字, 松手/点轨道/键盘
+    ///   才走这里判断一次, 相同就不 Save、不 <see cref="ApplyAll"/>(见 SettingsViewModel.UiScaleDraft)。
+    /// ★ 两侧都先夹到合法范围再比较: 越界草稿(如手改配置/夹取后)与边界值相等时不该白白重排。
+    /// </summary>
+    public static bool NeedsApply(int draftPercent, int appliedPercent)
+        => ClampPercent(draftPercent) != ClampPercent(appliedPercent);
+
+    /// <summary>
+    /// 设置页缩放滑杆的一次 ValueChanged 是否应当视为"用户直接操作"而提交。
+    ///
+    /// ★ 为什么需要这个判据(2026-11-29 修"点任意 Tab 缩放变 80%"):
+    ///   切换 Tab 时 ContentControl 会整个换掉模板, 旧滑杆被卸载。卸载过程中 WPF 先拆掉
+    ///   Minimum/Maximum 绑定, 把 Value 强制归零(实测 100→10→0)。此时页面上的事件处理器
+    ///   还没摘除(摘除动作排在 Loaded 优先级, 晚于模板卸载), 于是 ValueChanged 会被当成
+    ///   "用户操作" → 草稿 10 被 <see cref="ClampPercent"/> 夹到 80 并提交, 就是那个 bug。
+    ///   卸载/初始化产生的变化既没有鼠标悬停也没有键盘焦点, 用它们把非用户变化挡掉。
+    ///
+    /// 参数对应滑杆状态: 拖动中(由 DragCompleted 单独提交)、鼠标是否在滑杆上(点轨道)、
+    /// 键盘焦点是否在滑杆内(方向键)。
+    /// </summary>
+    public static bool IsSliderValueChangeFromUser(bool isDragging, bool isMouseOver, bool isKeyboardFocusWithin)
+        => !isDragging && (isMouseOver || isKeyboardFocusWithin);
 
     /// <summary>设置缩放(按百分比)。越界会被夹到 <see cref="MinPercent"/>~<see cref="MaxPercent"/>。</summary>
     public static void SetPercent(int percent)

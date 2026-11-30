@@ -366,6 +366,48 @@
             </Setter>
         </Style>
 
+        <!-- ============ 详情栏展开把手(2026-11-28) ============
+             贴在信息栏左缘正中的一条窄"拉手": 常态一层极淡的底, 悬停/按下加深。
+             ★ 为什么常态要给底(而不是全透明): 全透明的话用户根本不知道这里有个入口 ——
+               它是这次需求新增的可点击区域, 必须"看得见"。底取 ControlFillDefaultBrush
+               (10% 黑白), 在信息栏底色上只是一层很淡的灰, 不抢内容。
+             ★ 为什么放在信息栏**里面**、而不是压在视频区上: 视频是 LibVLC 的 HwndHost,
+               任何 WPF 元素压在它上面都会被原生窗口盖住(airspace)。用负边距让它"骑"在
+               视频与信息栏的交界上, 左半截会直接消失。贴在信息栏内侧则整条都在 WPF 里。
+             ★ 颜色跟主题走(ControlFill*): 它坐在信息栏底色上, 不是压在视频画面上 ——
+               与字幕/控制栏那种"必须写死深色"的浮层不是一类。
+             ★ 圆角只给右边两角(0,8,8,0): 左边贴着信息栏那条 1px 分隔线, 做成拉手的形状。 -->
+        <Style x:Key="InfoExpandGripStyle" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource ControlFillDefaultBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                CornerRadius="0,8,8,0">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background"
+                                        Value="{DynamicResource ControlFillHoverBrush}" />
+                                <!-- 悬停时图标也提亮一档: 只有一个箭头, 颜色变化是最直接的反馈 -->
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background"
+                                        Value="{DynamicResource ControlFillPressedBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- 播放进度条(2026-11-14): 3px 细线, 悬停整条加粗到 5px 并浮出白色圆点。
              ★ 为什么不复用 PlayerSlider: 那个还被音量条 + 弹层里的三条滑杆共用,
                把它改细会连弹层里的滑杆一起变样 —— 进度条单独一份, 互不影响。
@@ -704,6 +746,19 @@
                                    FontSize="12" VerticalAlignment="Center"
                                    Foreground="{DynamicResource TextTertiaryBrush}" />
                     </Button>
+                    <!-- ★ 删除评论(2026-11-28): 图标形式, 紧跟在**回复键右边**(IP 属地之前)。
+                         显隐由 CommentItem.CanDelete 决定: 自己发的评论, 或自己是本视频 UP 主
+                         (UP 主可以删自己视频下任何人的评论)。未登录时 SelfMid=0, 整块不显示。
+                         IsEnabled 绑 CanDeleteNow: 删除请求在途时暂时不可点, 防连点。 -->
+                    <Button Style="{StaticResource CommentActionButtonStyle}" Margin="4,0,0,0"
+                            Click="OnCommentDeleteClick"
+                            IsEnabled="{Binding CanDeleteNow}"
+                            ToolTip="删除这条评论"
+                            Visibility="{Binding CanDelete, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="&#xE74D;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextTertiaryBrush}" />
+                    </Button>
                     <!-- ★ IP 属地摆在**回复键右边**(2026-11-12 用户要求)。
                          接口给的 Location 已自带 "IP属地：" 前缀, 直接显示即可;
                          没有就整块不显示(用户可在 B 站设置里关掉 / 未登录时接口不下发)。 -->
@@ -858,6 +913,16 @@
                 <ContentControl Content="{Binding}" Margin="0,6,0,0" HorizontalAlignment="Left"
                                 ContentTemplate="{StaticResource CommentPicturesTemplate}"
                                 Visibility="{Binding HasPictures, Converter={StaticResource BoolToVis}}" />
+                <!-- UP 主觉得很赞: 正文/图片之后、操作行之前; 与正文左对齐。
+                          ★ 文案取自接口(card_label.text_content), 不写死。
+                          ★ 实心强调色底 + 白字的圆角方框(UpLikedBadgeStyle, 应用级共享样式);
+                            文字色用 TextOnAccentBrush —— 淡底白字只有 1.22:1 看不见,
+                            且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
+                <Border Style="{StaticResource UpLikedBadgeStyle}"
+                        Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                               Foreground="{DynamicResource TextOnAccentBrush}" />
+                </Border>
                 <!-- 评论操作行(赞 / 踩 / 回复): 统一走 CommentActionBarTemplate, 别在这里另写一份 -->
                 <ContentControl Content="{Binding}" HorizontalAlignment="Left" Margin="0,4,0,0"
                                 ContentTemplate="{StaticResource CommentActionBarTemplate}" />
@@ -878,7 +943,6 @@
                         Cursor="Hand"
                         PreviewMouseLeftButtonDown="OnReplyBoxPress"
                         PreviewMouseLeftButtonUp="OnReplyBoxClick"
-                        ToolTip="查看这条评论的全部回复"
                         Visibility="{Binding HasReplies, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <ItemsControl ItemsSource="{Binding PreviewReplies}">
@@ -893,10 +957,12 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <!-- 底部提示行: 明确"这里能点", 顺便给出真实回复总数 -->
+                        <!-- 底部提示行: 明确"这里能点", 顺便给出真实回复总数
+                             ★ 预览已列全全部回复时这行会收起来(见 ReplyBoxText) -->
                         <TextBlock Text="{Binding ReplyBoxText}" FontSize="11" Margin="0,1,0,0"
                                    FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AccentTextBrush}" />
+                                   Foreground="{DynamicResource AccentTextBrush}"
+                                   Visibility="{Binding ReplyBoxText, Converter={StaticResource StrToVis}}" />
                     </StackPanel>
                 </Border>
         </StackPanel>
@@ -911,55 +977,13 @@
             ★ 2026-10-06 第二次改: 第一版是**纯文字**(只有颜色变化), 用户反馈
               "热门和时间的可读性比较差, 加入美观的矩形底色" ——
               纯文字在"共 N 条评论"那行 12px 灰字旁边太弱, 用户看不出那俩词是可点的。
-              现在改成**带矩形底的小胶囊**:
-                · 未选中: 极淡的中性底(ControlFillDefaultBrush) + 次要文字色 ——
-                  "淡淡的底"本身就在说"这是一个可点的东西", 但又不抢选中项的视线;
-                · 选中: 强调色浅底(AccentSoftFillBrush) + 强调色文字 + SemiBold,
-                  与全应用其它"选中态"共用同一套观感(见记忆里的 AccentSoftFill 基准);
-                · 悬停: 比未选中再深一档(ControlFillHoverBrush)。
-              ★ 圆角用 6(不是胶囊的 100): 用户明确说"矩形底色", 且这里字号只有 12,
-                全圆角会显得像个按钮而不像"行内的一个可点词"。
-              ★ 为什么 Tag 驱动选中态而不是 IsChecked: 这里没有互斥组的需求(只有两个), 用
-                Tag="on" + DataTrigger 与 ContentActionTabStyle 同一套写法, 代码里一行就能切。
-                ★★ 绑定必须写 RelativeSource Self —— 2026-10-03 探针实测过, 在 ControlTemplate
-                   的触发器里写 TemplatedParent 或不写 RelativeSource 都**静默失效**。
+            ★ 2026-11-29(用户要求"做成直播页那种矩形圆角按钮"): 改 BasedOn 全局
+              RectChipStyle —— 圆角 8、未选中透明、选中浅强调底 + 强调色字, 与动态页
+              排版切换 / UP 主页排序 / 搜索页排序统一。仍然只保留一个别名, 免得窗口里
+              两处 StaticResource 引用散着改。
         -->
-        <Style x:Key="CommentSortLinkStyle" TargetType="Button">
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="12" />
-            <!-- 左右 9 / 上下 3: 矩形底不能太胖, 否则会把这行文字的行高撑开 -->
-            <Setter Property="Padding" Value="9,3" />
-            <Setter Property="Margin" Value="0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" CornerRadius="6"
-                                Background="{DynamicResource ControlFillDefaultBrush}"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center"
-                                              HorizontalAlignment="Center"
-                                              TextElement.Foreground="{TemplateBinding Foreground}" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background"
-                                        Value="{DynamicResource ControlFillHoverBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                            </Trigger>
-                            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="on">
-                                <Setter TargetName="Bd" Property="Background"
-                                        Value="{DynamicResource AccentSoftFillBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource AccentTextStrongBrush}" />
-                                <Setter Property="FontWeight" Value="SemiBold" />
-                            </DataTrigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
+        <Style x:Key="CommentSortLinkStyle" TargetType="Button"
+               BasedOn="{StaticResource RectChipStyle}" />
 
         <!--
             ============ 播放器的「简介 / 评论」tab(2026-11-21 加底部横条滑动动画) ============
@@ -1293,6 +1317,22 @@
                         </StackPanel>
                     </Button>
 
+                    <!-- 小窗播放(2026-11-25, issue #127): 播放器缩成一颗置顶的 16:9 小窗, 浮在别的
+                         窗口上面 —— 给"边打游戏边看攻略视频"用。顶栏与信息栏都收起, 小窗里靠浮层
+                         右上角的小窗栏(MiniWindowBar)只留还原 / 关闭, 小窗里按住上边缘拖动, Esc 也能还原。
+                         ★ 图标用自带的矢量(Themes/FloatingIcons.xaml), 描边色绑按钮前景 ——
+                           全局隐式 TextBlock 样式会吃掉字体字形的前景色(铺满窗口按钮踩过的坑)。 -->
+                    <Button x:Name="BtnMiniWindow" Style="{StaticResource BareIconButtonStyle}"
+                            Width="34" Height="34"
+                            ToolTip="小窗播放（置顶小窗）" Click="OnMiniWindowClick"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Path Data="{StaticResource MiniWindowIconGeometry}" Width="18" Height="18"
+                              Stretch="Uniform"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.6" StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Button>
+
                     <!-- 铺满窗口(2026-10-04 按用户要求把这里原来是"全屏"的功能改成它):
                          点了之后视频铺满**顶栏以下的整个窗口宽度**, 右侧信息栏整个收起
                          (不再占任何显示空间), 窗口尺寸本身完全不变; 再点一次还原。
@@ -1315,6 +1355,40 @@
                         <TextBlock x:Name="FillWindowGlyph" Text="&#xE9A6;"
                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                    FontSize="14" />
+                    </Button>
+
+                    <!-- 上一个 / 下一个视频(2026-11-25, 用户要求: 箭头表示 —— 左 = 上一个, 右 = 下一个;
+                         位置由用户指定: 顶栏「铺满窗口」右边)。
+                         ★ 语义是浏览器式后退/前进(记录见 PlayerHistoryStack): 左箭头回到上一条看过的,
+                           右箭头回到后退之前所在的那条; 没有可去的方向时置灰(不收起, 收起会让后面的
+                           窗口控件横跳)。ToolTip 里带目标标题。真实状态由代码同步(UpdateHistoryButtons)。
+                         ★ 图标画 chevron 而不是实心三角: 视频画面上的播放键就是实心三角, 形状必须拉开。
+                         ★ 描边色绑按钮前景(与隔壁两颗线性图标同款): 全局隐式 TextBlock 样式会吃掉
+                           字体字形的前景色, 用矢量 + Foreground 绑定才在深浅主题下都对。
+                         ★ 顶栏在小窗/全屏时整个收起(见 EnterMiniWindow / ApplyFullscreen), 那时这两颗
+                           箭头自然不可见 —— 快捷键 Alt+←/→ 不受影响。
+                         ★ IsEnabled=False 只是"还没记账"的初值。 -->
+                    <Button x:Name="BtnPrevVideo" Style="{StaticResource BareIconButtonStyle}"
+                            Width="34" Height="34" IsEnabled="False"
+                            ToolTip="上一个视频 (Alt+←)" Click="OnPrevVideoClick"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <!-- 16×16 画布、1.6px 描边、圆头: 与 FloatingIcons 的线性图标同一种观感。
+                             ★ 不写 Stretch —— 几何本身就是 16 画布内的坐标, 拉伸会把描边一起放大。 -->
+                        <Path Width="16" Height="16"
+                              Data="M 10,3.5 L 5.5,8 L 10,12.5"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.6" StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                    </Button>
+                    <Button x:Name="BtnNextVideo" Style="{StaticResource BareIconButtonStyle}"
+                            Width="34" Height="34" IsEnabled="False"
+                            ToolTip="下一个视频 (Alt+→)" Click="OnNextVideoClick"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Path Width="16" Height="16"
+                              Data="M 6,3.5 L 10.5,8 L 6,12.5"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.6" StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                     </Button>
 
                     <!-- 最小化 / 最大化 / 关闭。
@@ -1615,6 +1689,9 @@
                                            手势本身已经够直觉, 文字只会让浮层更吵(用户明确要求去掉)。
                                          ★ 档位顺序固定 1.5x → 2x → 3x; 切换是**循环**的
                                            (3x 再往上回到 1.5x), 见 FastForwardSpeedPolicy。
+                                         ★ 2026-11-28(issue #131): 高亮的那一档会被记住 ——
+                                           长按起步用的是上次选过的档位(SettingsStore.FastForwardRate),
+                                           不再是每次固定 2x。首次使用仍是 2x。
                                          ★ 2026-11-21 第二次调整(用户: "高度太高 / 未选中的倍速要有
                                            淡入淡出"): 去掉胶囊底与固定宽 52 的外框, 改成三行纯文本 ——
                                            当前档 14px 粗体全亮, 上下两档 10px、透明度 0.35, 并且
@@ -1771,6 +1848,20 @@
                                                         Background="#E6121318" BorderBrush="#26FFFFFF"
                                                         BorderThickness="1" CornerRadius="8" Padding="10,4">
                                                     <StackPanel>
+                                                        <!-- 画面预览(2026-11-29): B 站雪碧图缩略图, 显示指针所指时刻的画面。
+                                                             ★ 固定 160×90: 图未就绪时是一块深色占位; 图异步上屏时**尺寸不变**,
+                                                               所以气泡不会在"只有时间"和"带图"之间跳大小(定位用 Measure 算, 见
+                                                               PlayerWindow.Controls.cs 的 UpdateProgressDragHint)。
+                                                             ★ 没有快照的视频/直播/本地文件由代码把这一层 Collapsed(见
+                                                               PlayerWindow.Thumbnail.cs 的 UpdateProgressThumbnail)。 -->
+                                                        <Border x:Name="ProgressHintThumbFrame" Visibility="Collapsed"
+                                                                Width="160" Height="90" CornerRadius="6"
+                                                                ClipToBounds="True" Margin="0,0,0,6"
+                                                                Background="#33000000" HorizontalAlignment="Center">
+                                                            <Image x:Name="ProgressHintImage" Stretch="Uniform"
+                                                                   SnapsToDevicePixels="True"
+                                                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                                                        </Border>
                                                         <TextBlock x:Name="ProgressHintText" Text="00:00"
                                                                    Foreground="White" FontSize="12"
                                                                    HorizontalAlignment="Center" />
@@ -2065,7 +2156,10 @@
                                                 </Border>
                                             </Popup>
 
-                                            <Border Grid.Column="7" Width="1" Height="16" Background="#1FFFFFFF"
+                                            <!-- 分隔线(2026-11-29 加名字: 窄窗里与倍速/清晰度一起收起,
+                                                 只剩图标按钮时它们就成了多余的竖线)。 -->
+                                            <Border x:Name="ControlBarSep1" Grid.Column="7"
+                                                    Width="1" Height="16" Background="#1FFFFFFF"
                                                     Margin="7,0,7,0" VerticalAlignment="Center" />
 
                                             <!-- 倍速: 点开弹层选预设或输入自定义值(0.25x ~ 4.0x)。
@@ -2135,13 +2229,19 @@
                                                 </Border>
                                             </Popup>
 
-                                            <Border Grid.Column="10" Width="1" Height="16" Background="#1FFFFFFF"
+                                            <Border x:Name="ControlBarSep2" Grid.Column="10"
+                                                    Width="1" Height="16" Background="#1FFFFFFF"
                                                     Margin="7,0,7,0" VerticalAlignment="Center" />
 
-                                            <!-- 全屏 -->
+                                            <!-- 全屏(2026-11-28 用户要求: 全屏时箭头改朝里)。
+                                                 ★ 字形与提示由 UpdateFullscreenButton 按 _isFullscreen 切换:
+                                                   常规 = E740(向外双箭头, "进入全屏");
+                                                   全屏 = E73F(向内双箭头, "退出全屏")。
+                                                   同一个按钮点两下是进出, 字形不变的话用户看不出再点会怎样。 -->
                                             <Button Grid.Column="11" x:Name="BtnFullscreen2" Style="{StaticResource PlayerIconBtn}"
                                                     Click="OnFullscreenClick" ToolTip="全屏 (F)">
-                                                <TextBlock Text="&#xE740;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                <TextBlock x:Name="FullscreenGlyph" Text="&#xE740;"
+                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                            FontSize="15" Foreground="White" />
                                             </Button>
                                         </Grid>
@@ -2266,6 +2366,51 @@
                                     </Border>
                                 </Popup>
                             </Grid>
+
+                            <!-- ============ 小窗栏(2026-11-25, issue #127 小窗模式) ============
+                                 小窗里顶栏是收起的(整颗窗口只剩视频), 窗口控件分两处:
+                                 整条上边缘(MiniWindowDragEdge)负责拖动, 这条小栏只负责还原 + 关闭。
+                                 ★ 放在 ControlBar **之后**: 两者同在浮层窗口里, 后声明的盖在前面。
+                                 ★ 不参与控制栏的"播放时自动隐藏": 它是窗口控件, 跟着藏起来的话
+                                   窗口就拖不动也关不掉(ShouldHideControls 只管 ControlBar)。
+                                 ★ 配色写死深色: 它永远压在视频画面上, 跟主题走的话浅色主题下
+                                   就是浅字压亮画面(字幕层同一个坑)。
+                                 ★ Cursor="Arrow": HideControls 会把 VideoAreaRoot 的指针设成 None,
+                                   小窗栏自己不盖一层的话, 指针停在它上面也会消失。 -->
+
+                            <!-- 上边缘拖动带(2026-11-28, 用户要求): 小窗里没有标题栏, 整条上边缘
+                                 就是它的"标题栏" —— 在任意横向位置按住即拖动窗口(见 BeginMiniWindowDrag),
+                                 所以右上角不再需要单独的移动按钮。
+                                 ★ 放在 MiniWindowBar **之前**: 两者都在顶部, 后声明的栏盖在它上面,
+                                    「还原 / 关闭」才点得到。
+                                 ★ 高度 28: 比 6px 的缩放带厚得多, 随手一按就能抓住; 左右边缘与左上/右上角
+                                    仍按缩放带处理(见 TryBeginEdgeResize), 只有上边缘中部用于拖动。
+                                 ★ Cursor 默认 SizeAll; 压在左右边缘/角上时由 UpdateVideoAreaResizeCursor
+                                    换成对应的缩放箭头。HideControls 把 VideoAreaRoot 的指针设成 None 时,
+                                    这里的局部值仍然生效。 -->
+                            <Border x:Name="MiniWindowDragEdge"
+                                    VerticalAlignment="Top" Height="28"
+                                    Background="Transparent" Cursor="SizeAll"
+                                    Visibility="Collapsed"
+                                    ToolTip="按住上边缘拖动小窗" />
+
+                            <Border x:Name="MiniWindowBar" VerticalAlignment="Top" HorizontalAlignment="Right"
+                                    Margin="10,10,10,0" Visibility="Collapsed" Cursor="Arrow"
+                                    CornerRadius="8" Background="#C0121318"
+                                    BorderBrush="#26FFFFFF" BorderThickness="1">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="BtnMiniRestore" Style="{StaticResource PlayerIconBtn}"
+                                            Click="OnMiniRestoreClick" ToolTip="还原 (Esc)">
+                                        <TextBlock Text="&#xE73F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="13" Foreground="White" />
+                                    </Button>
+                                    <Button x:Name="BtnMiniClose" Style="{StaticResource PlayerIconBtn}"
+                                            Click="OnMiniCloseClick" ToolTip="关闭">
+                                        <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="12" Foreground="White" />
+                                    </Button>
+                                </StackPanel>
+                            </Border>
                         </Grid>
                 </vlc:VideoView>
             </Grid>
@@ -2273,8 +2418,57 @@
             <!-- ============ 右: 信息面板 ============ -->
             <!-- x:Name 供全屏退出时做淡入用(400px 的一大块"啪"地出现很跳) -->
             <Grid x:Name="InfoPanel" Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}">
+                <!-- ============ 展开把手(2026-11-28 新增) ============
+                     贴在信息栏**左缘正中**的一条竖窄按钮, 点了把整块详情栏(含评论区)铺满
+                     整个窗口、盖住视频; 再点一次(或 Esc)还原。
+                     ★ 为什么挂在 InfoPanel 这一层(与合集面板/评论 FAB 同级): 它是信息栏的
+                       附属控件, 要跟着信息栏一起被全屏/小窗/铺满窗口收起 —— 那三个模式都由
+                       ApplyInfoPanelState 把 InfoPanel 整个 Collapsed 掉, 挂外面就会留在屏幕上。
+                     ★ 为什么用 Button 而不是 Thumb/GridSplitter: 需求是"点一下切换整个布局",
+                       不是拖拽调整宽度。拖拽语义还会与"视频区拖边缘改窗口大小"打架。
+                     ★ 命中区比视觉宽: 模板里 Border 铺满整个按钮矩形, 透明部分也参与
+                       命中测试, 用户不必精准压在箭头那几像素上。
+                     ★ 尺寸 14×88(2026-11-28 用户要求"适当调长跳大一些"):
+                       原先是 12×64 —— 高度只有 64 时, 它比一次滑动的幅度还短,
+                       鼠标要"找"一下才点得中。88 高 ≈ 常见的滚动条滑块长度, 一眼能看到、
+                       随手能点到; 宽度 14 给箭头留出居中余量, 同时不至于压住左侧内容。
+                     ★ Margin 左 -1: 正好压住信息栏那条 1px 分隔线, 视觉上像从分隔线上长出来的。
+                     ★ Panel.ZIndex=1: 必须**高于** InfoContentHost(默认 0) —— 否则它会被
+                       里面那层 ScrollViewer(透明底但会吃掉命中测试)盖住, 点不到;
+                       又必须**低于**合集面板(2) —— 那是个铺满整栏的不透明浮层,
+                       把手浮在选集列表上只会让人困惑。 -->
+                <Button x:Name="BtnInfoExpand" Style="{StaticResource InfoExpandGripStyle}"
+                        Width="14" Height="88"
+                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Margin="-1,0,0,0" Panel.ZIndex="1"
+                        Click="OnInfoExpandClick"
+                        ToolTip="展开详情栏（铺满窗口）">
+                    <!-- 箭头用矢量(不依赖字体): 折叠态朝左(面板往左铺开), 展开态由代码翻成朝右。
+                         ★★★ RenderTransformOrigin 必须是 0.5,0.5(2026-11-28 实测踩到):
+                           默认原点是**左上角(0,0)**, `ScaleX=-1` 会把整条墨迹镜像到 x 为负的
+                           一侧 —— 箭头直接从按钮里跑出去(实测墨迹从 [2.7,27.3] 变成 [-8.3,27.3],
+                           而按钮只有 12 宽), 用户看到的就是"箭头和按钮错位"。
+                           以元素中心为原点翻转, 墨迹才会留在原位、只改朝向。 -->
+                    <Path x:Name="InfoExpandGlyph"
+                          Width="12" Height="12" Stretch="None"
+                          RenderTransformOrigin="0.5,0.5"
+                          Data="M 7.5,2.5 L 3.5,6 L 7.5,9.5"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="1.6" StrokeLineJoin="Round"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          IsHitTestVisible="False">
+                        <Path.RenderTransform>
+                            <ScaleTransform ScaleX="1" ScaleY="1" />
+                        </Path.RenderTransform>
+                    </Path>
+                </Button>
+
                 <Border x:Name="InfoContentHost" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0">
+                    <!-- ★ 悬浮滚动条(OverlayScrollViewerStyle): 评论加载中列表变短时,
+                         滚动条消失不该把内容区撑宽 18px(用户报"标题/UP 主整块横向抖一下")。
+                         见 Styles.xaml 该样式的说明。 -->
                     <ScrollViewer x:Name="InfoScroll" VerticalScrollBarVisibility="Auto"
+                                  Style="{StaticResource OverlayScrollViewerStyle}"
                                   ScrollChanged="OnInfoScrollChanged">
                         <StackPanel Margin="20,18,20,24">
                             <!-- 标题 + 数据 -->
@@ -2731,11 +2925,19 @@
                                                        Style="{StaticResource MetaTextStyle}"
                                                        Margin="14,11,14,7" />
                                             <!-- ListBox 而非 ItemsControl: 靠 SelectedItem 给"正在播的那一段"高亮,
-                                                 且自带 BringIntoView(打开时自动滚到当前段)。 -->
+                                                 打开时由代码滚到当前段并居中(见 OnPagesToggleClick)。
+                                                 ★ 2026-11-28 补 ScrollUnit=Pixel: 不设时 VerticalOffset /
+                                                   ViewportHeight 的单位是**条目**, 按像素算的居中公式会算错
+                                                   (合集列表 PlayerWindow.xaml 里早就设了, 这里漏了)。
+                                                 像素滚动下滚轮也交给全局 WheelScroll 统一平滑。 -->
                                             <ListBox x:Name="PagesList" Grid.Row="1"
                                                      Background="Transparent" BorderThickness="0"
                                                      Padding="8,0,8,8"
                                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                     ScrollViewer.CanContentScroll="True"
+                                                     VirtualizingPanel.IsVirtualizing="True"
+                                                     VirtualizingPanel.VirtualizationMode="Recycling"
+                                                     VirtualizingPanel.ScrollUnit="Pixel"
                                                      SelectionChanged="OnPageSelected">
                                                 <ListBox.ItemContainerStyle>
                                                     <Style TargetType="ListBoxItem">
@@ -2838,27 +3040,35 @@
                                              FontSize="12" Cursor="IBeam"
                                              Text="加载中…"
                                              MaxHeight="{StaticResource DescCollapsedHeight}" />
-                                    <!-- 展开/收起(2026-10-12 用户要求"加粗、居中、加展开/收起符号"):
+                                    <!-- 展开/收起(2026-10-12 用户要求"加粗、居中、加展开/收起符号";
+                                         2026-11-28 箭头统一成矢量, 见 FoldChevronStyle):
                                          ★ 加粗 + 居中: 它是简介的唯一操作入口, 之前是 12px 普通体
                                            靠左, 夹在一大段灰色正文里几乎看不见。
-                                         ★ 符号用 **⌄ / ⌃**(U+2303 / U+2302): 这两个是"上下尖头",
-                                           语义直指"往下展开 / 往上收起"; 常见的 ▾ 会让人以为
-                                           折叠起来是个下拉菜单。
-                                         ★ 符号与文案**写在同一个 TextBlock 的两段**里(而不是两个控件):
-                                           它们要一起换方向, 分成两个控件就得在代码里同时改两处,
-                                           早晚会漏掉一个。
+                                         ★ 箭头用 FoldChevronStyle 的矢量 chevron, **只翻转不换形**:
+                                           之前是 ⌄/⌃ 两个不同字符, 行框高度/基线不同,
+                                           切换时整行会轻微上下跳(而且字形墨迹偏左上, 看着歪)。
+                                         ★ 箭头与文案仍是**同一次调用**里一起写的(见 ApplyDescFoldText):
+                                           分两处写早晚会漏掉一个, 出现"文字说收起、箭头还朝下"。
                                          ★ 显式给 Foreground(局部值): 全局隐式 TextBlock 样式带
-                                           Foreground setter, 会吃掉继承来的强调色。 -->
+                                           Foreground setter, 会吃掉继承来的颜色。
+                                         ★ 文案与箭头都用**普通主文字色**, 不用强调色
+                                           (2026-11-28 用户要求"去除主题色, 改为普通颜色"):
+                                           它是功能操作, 不该跟着主题色走。箭头那边由
+                                           FoldChevronStyle 自己给 TextPrimaryBrush, 与文案同色。 -->
                                     <Button x:Name="BtnDescFold" Style="{StaticResource LinkButtonStyle}"
                                             HorizontalAlignment="Center" Padding="6,4,6,4"
                                             Margin="0,4,0,0"
                                             Visibility="Collapsed" Click="OnDescFoldClick"
                                             ToolTip="展开完整简介">
-                                        <TextBlock x:Name="BtnDescFoldText" FontSize="12.5" FontWeight="SemiBold">
-                                            <TextBlock x:Name="BtnDescFoldGlyph" Text="&#x2303;"
-                                                       FontWeight="Normal" Margin="0,0,4,0" />
-                                            <Run x:Name="BtnDescFoldLabel" Text="展开简介" />
-                                        </TextBlock>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path x:Name="BtnDescFoldGlyph"
+                                                  Style="{StaticResource FoldChevronStyle}"
+                                                  Margin="0,0,5,0" />
+                                            <TextBlock x:Name="BtnDescFoldLabel" Text="展开简介"
+                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </StackPanel>
                                     </Button>
 
                                     <!-- ============ 相关视频(2026-10-12 新增) ============
@@ -2940,12 +3150,10 @@
                                                             </ControlTemplate>
                                                         </Button.Template>
                                                         <!-- 卡片: 16:9 封面 + 标题 + UP 主 + 播放/弹幕。
-                                                             ★★ 封面必须是**三层叠放**(封面 Border / 时长角标 / 无)而不是
+                                                             ★★ 封面必须是**多层叠放**(封面 Border / 底部阴影 / 时长)而不是
                                                                两个同尺寸 Border 并排 —— 这是本轮修掉的一个真 bug:
                                                                我给时长角标也写了 Width=96 Height=54,
-                                                               而 DurationBadgeBackgroundBrush 是 **65% 黑**,
-                                                               于是那层半透明黑铺满了整张封面, 画面明显发暗。
-                                                               角标必须"有多大底就多大底", 由 Padding 撑出尺寸。 -->
+                                                               而它当时带半透明黑底, 于是那层黑铺满了整张封面, 画面明显发暗。 -->
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="Auto" />
@@ -2958,17 +3166,17 @@
                                                                 <Border CornerRadius="6" ClipToBounds="True"
                                                                         Background="{DynamicResource PlaceholderBrush}"
                                                                         behaviors:Cover.Source="{Binding Cover}" />
-                                                                <!-- 时长压在封面右下角(与全站卡片一致)。
-                                                                     ★ 不写 Width/Height: 尺寸由 Content + Padding 决定,
-                                                                       否则半透明黑底会铺满整个封面格子。 -->
-                                                                <Border HorizontalAlignment="Right"
-                                                                        VerticalAlignment="Bottom" Margin="0,0,4,4"
-                                                                        CornerRadius="3" Padding="4,1"
-                                                                        Background="{DynamicResource DurationBadgeBackgroundBrush}"
-                                                                        Visibility="{Binding Duration, Converter={StaticResource StrToVis}}">
-                                                                    <TextBlock Text="{Binding Duration}" FontSize="10"
-                                                                               Foreground="White" />
-                                                                </Border>
+                                                                <!-- 底部阴影 + 纯白时长(2026-11-28, 与全站卡片同一套角标画法)。
+                                                                     ★ 不写 Width/Height: 阴影只铺底部一条, 靠 Height 收口。 -->
+                                                                <Border VerticalAlignment="Bottom" Height="24"
+                                                                        IsHitTestVisible="False"
+                                                                        CornerRadius="0,0,6,6"
+                                                                        Background="{StaticResource CoverBottomScrimBrush}" />
+                                                                <TextBlock HorizontalAlignment="Right"
+                                                                           VerticalAlignment="Bottom" Margin="0,0,5,4"
+                                                                           Text="{Binding Duration}" FontSize="10"
+                                                                           Style="{StaticResource CoverStatTextStyle}"
+                                                                           Visibility="{Binding Duration, Converter={StaticResource StrToVis}}" />
                                                             </Grid>
                                                             <StackPanel Grid.Column="1" Margin="10,0,0,0"
                                                                         VerticalAlignment="Center">
@@ -3154,6 +3362,12 @@
                                                                 <ContentControl Content="{Binding}" Margin="0,6,0,0" HorizontalAlignment="Left"
                                                                                 ContentTemplate="{StaticResource CommentPicturesTemplate}"
                                                                                 Visibility="{Binding HasPictures, Converter={StaticResource BoolToVis}}" />
+                                                                <!-- UP 主觉得很赞: 淡强调色底的圆角方框(共享样式) -->
+                                                                <Border Style="{StaticResource UpLikedBadgeStyle}" Margin="0,3,0,0"
+                                                                        Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
+                                                                    <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                                                                               Foreground="{DynamicResource TextOnAccentBrush}" />
+                                                                </Border>
                                                                 <ContentControl Content="{Binding}"
                                                                                 HorizontalAlignment="Left" Margin="0,6,0,0"
                                                                                 ContentTemplate="{StaticResource CommentActionBarTemplate}" />
@@ -3221,6 +3435,12 @@
                                                                     <ContentControl Content="{Binding}" Margin="0,4,0,0" HorizontalAlignment="Left"
                                                                                     ContentTemplate="{StaticResource CommentPicturesTemplate}"
                                                                                     Visibility="{Binding HasPictures, Converter={StaticResource BoolToVis}}" />
+                                                                    <!-- UP 主觉得很赞: 淡强调色底的圆角方框(共享样式) -->
+                                                                    <Border Style="{StaticResource UpLikedBadgeStyle}" Margin="0,2,0,0"
+                                                                            Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
+                                                                        <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                                                                                   Foreground="{DynamicResource TextOnAccentBrush}" />
+                                                                    </Border>
                                                                     <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                                                                         <ContentControl Content="{Binding}"
                                                                                         ContentTemplate="{StaticResource CommentActionBarTemplate}" />
@@ -3253,7 +3473,7 @@
                 </Border>
 
                 <!-- ============ 直播弹幕列表(2026-11-13) ============
-                     ★ 只做「看」: 礼物 / 大航海 / 发弹幕按需求不做。
+                     ★ 2026-11-28 起支持发送纯文本弹幕(右侧底部输入框); 礼物 / 大航海仍不做。
                      ★ 与滚动弹幕层是**两条独立通道**:
                        · 这里的聊天记录与「弹幕开关」无关, 关掉滚动弹幕也能看历史;
                        · 暂停/缓冲时也照常追加(直播没有"补播"语义, 但聊天记录不该断)。
@@ -3266,6 +3486,8 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <!-- 发送区(2026-11-28): 基础版只做纯文本弹幕 -->
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <!-- ===== 主播信息(2026-11-13): 头像/昵称可点进 UP 主主页 ===== -->
@@ -3379,6 +3601,41 @@
                                Foreground="{DynamicResource TextTertiaryBrush}" FontSize="12"
                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                IsHitTestVisible="False" />
+
+                    <!-- ===== 发送区(2026-11-28) =====
+                         ★ 基础版只做纯文本: 颜色固定白色、位置固定滚动, 不弹颜色/位置选择器。
+                         ★ 未登录时输入框禁用, 占位提示直接说明原因 —— 不让用户敲完再点发送报错。
+                         ★ 用 FluentTextBoxStyle 但把高度/内边距压到单行尺寸; 占位提示是叠在
+                           输入框上的 TextBlock(TextBox 本身没有 Placeholder), 由代码控制显隐。 -->
+                    <Border Grid.Row="3" BorderBrush="{DynamicResource DividerBrush}"
+                            BorderThickness="0,1,0,0" Padding="12,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0">
+                                <TextBox x:Name="LiveDanmakuDraft"
+                                         Style="{StaticResource FluentTextBoxStyle}"
+                                         Height="34" Padding="10,0" FontSize="12.5"
+                                         VerticalContentAlignment="Center"
+                                         MaxLength="20" TextWrapping="NoWrap"
+                                         TextChanged="OnLiveDanmakuDraftChanged"
+                                         PreviewKeyDown="OnLiveDanmakuDraftPreviewKeyDown" />
+                                <TextBlock x:Name="LiveDanmakuPlaceholder" Text="发个弹幕吧…"
+                                           Margin="11,0,0,0" VerticalAlignment="Center"
+                                           FontSize="12.5" IsHitTestVisible="False"
+                                           Foreground="{DynamicResource TextTertiaryBrush}" />
+                            </Grid>
+
+                            <Button x:Name="BtnSendLiveDanmaku" Grid.Column="1" Content="发送"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Margin="8,0,0,0" Padding="16,0" Height="34"
+                                    Click="OnSendLiveDanmakuClick" ToolTip="发送弹幕 (Enter)"
+                                    IsEnabled="False" />
+                        </Grid>
+                    </Border>
                   </Grid>
                 </Border>
 
@@ -3464,11 +3721,15 @@
                                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                             </Style>
-                            <Style x:Key="SeasonSectionHeaderStyle" TargetType="TextBlock">
-                                <Setter Property="FontSize" Value="12.5" />
-                                <Setter Property="FontWeight" Value="SemiBold" />
-                                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                            <!-- 分组标题胶囊(2026-11-28 用户要求): 原来是一行 12.5px 次级灰字,
+                                 压在 96×54 的封面上几乎读不清 —— 改成设置页那种"淡强调色底 +
+                                 强调色字"的小胶囊并适当放大(13.5)。字号/内边距直接覆盖通用样式
+                                 (GroupHeaderPillStyle), 不复制模板, 两处观感永远一致。 -->
+                            <Style x:Key="SeasonSectionHeaderStyle" TargetType="ContentControl"
+                                   BasedOn="{StaticResource GroupHeaderPillStyle}">
+                                <Setter Property="FontSize" Value="13.5" />
+                                <Setter Property="Padding" Value="10,3,10,4" />
+                                <Setter Property="Margin" Value="7,2,7,9" />
                             </Style>
                         </ListBox.Resources>
 
@@ -3507,6 +3768,15 @@
                                         </ControlTemplate>
                                     </Setter.Value>
                                 </Setter>
+                                <!-- 组间留白(2026-11-28): 有分组标题的那一行(每个组的第一集)上边距加大,
+                                     让"每个组别隔开一点点距离"。
+                                     ★ 留白放在**容器**上而不是标题自己的 Margin 里: 容器的外边距不进悬停底色,
+                                       标题的 Margin 会把那块底色一起拉高, 看着像多选了一行。 -->
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ShowSectionHeader}" Value="True">
+                                        <Setter Property="Margin" Value="0,16,0,3" />
+                                    </DataTrigger>
+                                </Style.Triggers>
                             </Style>
                         </ListBox.ItemContainerStyle>
 
@@ -3518,11 +3788,10 @@
                                            数据源里"分组"是**有序且可重复**的(section title 会重复出现),
                                            套 GroupStyle 得先构造 CollectionView + 改数据源类型, 而这里
                                            每条只需要知道自己是不是分组第一集 —— 一个 bool 就够, 少一层结构。 -->
-                                    <TextBlock x:Name="SectionHeader"
-                                               Style="{StaticResource SeasonSectionHeaderStyle}"
-                                               Text="{Binding SectionTitle}"
-                                               Margin="7,12,7,6"
-                                               Visibility="{Binding ShowSectionHeader, Converter={StaticResource BoolToVis}}" />
+                                    <ContentControl x:Name="SectionHeader"
+                                                   Style="{StaticResource SeasonSectionHeaderStyle}"
+                                                   Content="{Binding SectionTitle}"
+                                                   Visibility="{Binding ShowSectionHeader, Converter={StaticResource BoolToVis}}" />
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
@@ -3536,19 +3805,23 @@
                                                 ClipToBounds="True"
                                                 Background="{DynamicResource PlaceholderBrush}"
                                                 behaviors:Cover.Source="{Binding Cover}" />
-                                        <!-- 集序号压在封面左上角: 与视频卡片上的时长角标同款做法 -->
+                                        <!-- 底部阴影(2026-11-28): 时长改成纯白文字后靠它保底; 只铺底部一条 -->
+                                        <Border Grid.Column="0" VerticalAlignment="Bottom" Height="24"
+                                                IsHitTestVisible="False"
+                                                CornerRadius="0,0,6,6"
+                                                Background="{StaticResource CoverBottomScrimBrush}" />
+                                        <!-- 集序号压在封面左上角: 这里**保留**黑色胶囊 —— 它不在底部,
+                                             没有阴影衬托, 白字压浅色画面上会看不清。 -->
                                         <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                                 Margin="4,4,0,0" CornerRadius="4" Padding="5,2"
                                                 Background="{DynamicResource DurationBadgeBackgroundBrush}">
                                             <TextBlock Text="{Binding Index}" FontSize="11" Foreground="White" />
                                         </Border>
-                                        <!-- 时长压在封面右下角 -->
-                                        <Border Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                                Margin="0,0,4,3" CornerRadius="4" Padding="4,2"
-                                                Background="{DynamicResource DurationBadgeBackgroundBrush}"
-                                                Visibility="{Binding DurationText, Converter={StaticResource StrToVis}}">
-                                            <TextBlock Text="{Binding DurationText}" FontSize="11" Foreground="White" />
-                                        </Border>
+                                        <!-- 时长压在封面右下角(2026-11-28: 纯白文字, 无黑底) -->
+                                        <TextBlock Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                   Margin="0,0,5,3" Text="{Binding DurationText}"
+                                                   Style="{StaticResource CoverStatTextStyle}"
+                                                   Visibility="{Binding DurationText, Converter={StaticResource StrToVis}}" />
                                         <StackPanel Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center">
                                             <!-- 正在播的那一集由 ListBoxItem 的 IsSelected 触发器整行点亮
                                                  (强调色浅底 + 描边), 标题不再单独变色 —— 条目是普通 POCO,
@@ -3705,14 +3978,18 @@
                         <!-- ★ 面板头行: 展开高度切换(2026-11-01)。
                              长评(1000 字上限)在 66px 的默认框里只能看见两三行, 写到后面全是"摸黑改";
                              这个小按钮把输入框拉到 200px, 写长文时能整篇通读再发。
-                             图标随状态换(下箭头=展开 / 上箭头=收回), 动画在代码 ApplyComposerSize。 -->
+                             图标随状态换(上箭头=展开 / 下箭头=收回), 映射在代码 ApplyComposerSize。
+                             ★ 与 HomePage 的历史下拉**方向相反**, 是刻意的: 箭头指"内容要长出去的方向"。
+                               面板贴底(VerticalAlignment=Bottom), 66→200 时顶边上移、底边不动,
+                               内容向上长 → 收起态给上箭头; 下拉那边内容长在下面, 才用下箭头。
+                               (2026-11-27 评审 PR #130 定稿: 原注释写反了, 别再翻回去) -->
                         <DockPanel Margin="0,0,0,6">
                             <Button DockPanel.Dock="Right" x:Name="BtnComposerExpand"
                                     Style="{StaticResource SubtleButtonStyle}"
                                     Width="26" Height="26" Padding="0" Margin="0"
                                     Click="OnComposerExpandClick"
                                     ToolTip="展开输入框, 写长评时能通读全文">
-                                <TextBlock x:Name="ComposerExpandIcon" Text="&#xE70D;"
+                                <TextBlock x:Name="ComposerExpandIcon" Text="&#xE70E;"
                                            FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                            FontSize="11"
                                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
@@ -3753,10 +4030,13 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <!-- Height 由代码控制(普通 66 / 展开 200, 带动画); XAML 只给初值 -->
+                            <!-- ★ 2026-11-28 与私信输入框一致, 评论框改为**跟随内容自动长高**:
+                                 不设 Height, 由 MinHeight(66, 约两三行)撑住静止态, 写长评时
+                                 一行行长到 MaxHeight(200, 约九行), 再多就在框内滚动。
+                                 展开按钮随之退化为"固定展开"(见 PlayerWindow.CommentActions.ApplyComposerSize)。 -->
                             <TextBox x:Name="CommentDraft" Grid.Column="0"
                                      Style="{StaticResource FluentTextBoxStyle}"
-                                     Height="66" MaxLength="1000"
+                                     MinHeight="66" MaxHeight="200" MaxLength="1000"
                                      TextWrapping="Wrap" AcceptsReturn="True"
                                      VerticalScrollBarVisibility="Auto"
                                      TextChanged="OnCommentDraftChanged"

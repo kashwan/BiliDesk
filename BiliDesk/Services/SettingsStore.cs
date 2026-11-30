@@ -258,6 +258,15 @@ public class SettingsStore
     /// </summary>
     public string UiFontFamily { get; set; } = "";
 
+    /// <summary>
+    /// 快捷键覆盖项(2026-11-28 新增): 操作 id → 规范组合键; 空串 = 主动清空绑定。
+    /// 未出现的 id = 使用 ShortcutCatalog 的默认键。
+    /// ★ 读盘时由 <see cref="Helpers.ShortcutMap.Build"/> 清洗(未知 id / 非法键 /
+    ///   系统保留组合 / 冲突项一律丢弃), 所以这里的键值永远是"能直接拿去匹配"的。
+    /// ★ 与 <see cref="Models.AppSettings.Shortcuts"/> 是读写契约, 两处必须一致。
+    /// </summary>
+    public Dictionary<string, string> Shortcuts { get; set; } = new();
+
     /// <summary>关闭主窗口时是否最小化到托盘。
     ///
     /// 默认 **true**: 点右上角关闭键只是把窗口收进托盘(进程继续跑, 双击托盘图标恢复),
@@ -280,6 +289,18 @@ public class SettingsStore
     /// <summary>启动后自动检查更新(默认开; 关掉后仍可在设置页手动检查)</summary>
     public bool AutoCheckUpdate { get; set; } = true;
 
+    /// <summary>解析后的生效镜像前缀(空 = 直连 GitHub), 由开关+预设+自定义地址计算</summary>
+    public string UpdateMirror { get; set; } = "";
+
+    /// <summary>是否启用更新镜像(默认 false = 直连 GitHub)</summary>
+    public bool UpdateMirrorEnabled { get; set; }
+
+    /// <summary>镜像预设: gh-proxy / 自定义（ghfast、ghproxy 实测不可用, 2026-11-29 移除）</summary>
+    public string UpdateMirrorPreset { get; set; } = "gh-proxy";
+
+    /// <summary>自定义镜像地址(仅预设=自定义时生效; 支持前缀或含 {url} 的模板)</summary>
+    public string UpdateMirrorCustom { get; set; } = "";
+
     /// <summary>用户点过「跳过此版本」的版本号(空 = 没跳过; 只影响自动检查, 见 UpdateChecker.AutoCheckAsync)</summary>
     public string SkippedVersion { get; set; } = "";
 
@@ -295,6 +316,23 @@ public class SettingsStore
     /// 把匿名可见清晰度从 360P/480P 提到 720P/1080P —— 依据见 ApiClient.ApplyTryLook。
     /// </summary>
     public bool NoLogin1080P { get; set; } = true;
+
+    /// <summary>
+    /// 是否开启**崩溃转储**(2026-11-28 新增)。
+    ///
+    /// ★ 为什么需要它: 用户报的"窗口冻住 → 进程消失"是原生层崩溃(典型是 libvlc 里的
+    ///   0xc0000005), 那不是 .NET 异常, 我们的兜底处理器一次都不会跑 ——
+    ///   errors.txt 里一个字都没有, 事件查看器也只有一句"应用程序错误"。
+    ///   开了转储, 原生崩溃时会写出一个 minidump, 拿到它就能直接看到崩在哪条原生调用上
+    ///   (见 <see cref="CrashDumpService"/>)。
+    ///
+    /// ★ 默认**关**: 崩溃时写转储要占磁盘(约 300KB)也会拖慢崩溃处理,
+    ///   而绝大多数用户不会遇到这类问题。遇到"必现的卡死"时再打开即可。
+    /// ★ 这个开关是"用户意图"的记录; 真正落地要装上进程内的异常处理器
+    ///   (见 <see cref="ApplyCrashDumpSetting"/>)。
+    /// ★ 与 <see cref="Models.AppSettings.CrashDumpEnabled"/> 是读写契约。
+    /// </summary>
+    public bool CrashDumpEnabled { get; set; }
 
     // ----------------- CDN(线路)设置 -----------------
     // 详见 Models/CdnOption.cs 与 Services/CdnService.cs
@@ -327,6 +365,16 @@ public class SettingsStore
     /// ★ 与 <see cref="Models.AppSettings.PlayerVolume"/> 是读写契约, 两处必须一致。
     /// </summary>
     public int PlayerVolume { get; set; } = 80;
+
+    /// <summary>
+    /// 上次长按倍速(鼠标长按视频区 / 长按快进键)用到的档位(2026-11-28, issue #131)。
+    ///
+    /// ★ 与 <see cref="Models.AppSettings.FastForwardRate"/> 是读写契约, 两处必须一致。
+    /// ★ 只可能是 1.5 / 2 / 3 三档之一: 写入走 <see cref="SetFastForwardRate"/>
+    ///   (先 Normalize 再存), 读取由 ApplySanitized 过 FastForwardSpeedPolicy.Normalize。
+    ///   手改配置写成 2.5 也不会流进播放器, 否则 OSD 的三个档位胶囊会一个都不亮。
+    /// </summary>
+    public float FastForwardRate { get; set; } = Helpers.FastForwardSpeedPolicy.Default;
 
     /// <summary>
     /// 优先高音质音轨(默认开)。开启后取流请求带 fnval=4048,
@@ -363,6 +411,18 @@ public class SettingsStore
     /// ★ 与 <see cref="Models.AppSettings.ShowRelatedVideos"/> 是读写契约。
     /// </summary>
     public bool ShowRelatedVideos { get; set; } = true;
+
+    /// <summary>
+    /// 播放器右侧详情栏左缘那条「展开/收起」把手是否显示(默认**开**)。
+    ///
+    /// ★ 关掉之后那条 14×88 的窄条不再出现(详情栏仍是常规的 400 宽),
+    ///   给"从来不展开详情栏"的用户一个干净的右栏。
+    /// ★ 关闭只影响**入口**: 已经处于展开态的窗口保持原状, 由 Esc 或重新打开开关处理 ——
+    ///   否则用户会在"展开态 + 把手消失"的情况下找不到出口。
+    /// ★ 老配置缺这个字段 ⇒ 反序列化保留属性初始化值 true ⇒ 行为与改动前一致。
+    /// ★ 与 <see cref="Models.AppSettings.ShowInfoExpandGrip"/> 是读写契约。
+    /// </summary>
+    public bool ShowInfoExpandGrip { get; set; } = true;
 
     /// <summary>
     /// 自动连播(2026-11-19 新增, 默认**开**)。
@@ -598,6 +658,23 @@ public class SettingsStore
         Save();
     }
 
+    /// <summary>
+    /// 记住长按倍速的档位并落盘(2026-11-28, issue #131)。
+    ///
+    /// ★ 先过 <see cref="Helpers.FastForwardSpeedPolicy.Normalize"/>: 调用方只应该传三档之一,
+    ///   但这里再收一次, 保证落盘的值**永远**是 OSD 能高亮的档位(配置被手改也不会出现
+    ///   "三档全暗"或"标着 1.0x 却在 2x 播")。
+    /// ★ 长按期间每切一次档就写一次: 写在长按开始/结束那个点都会漏 ——
+    ///   结束点可能因为关窗/换片/失焦而走不到(Save 是异步合并写, 频繁调用也只落最后一次)。
+    /// </summary>
+    public void SetFastForwardRate(float rate)
+    {
+        var r = Helpers.FastForwardSpeedPolicy.Normalize(rate);
+        if (Math.Abs(FastForwardRate - r) < 0.001f) return;
+        FastForwardRate = r;
+        Save();
+    }
+
     /// <summary>窗口尺寸是否落在可接受的闭区间内(0 表示"尚未记录", 由调用方单独处理)</summary>
     private static bool IsValidPlayerWindowSize(int value, int min, int max)
         => value >= min && value <= max;
@@ -748,6 +825,12 @@ public class SettingsStore
     /// </summary>
     public event Action? AutoPlayNextChanged;
 
+    /// <summary>
+    /// 「详情栏展开把手」开关变更(2026-11-28)。已打开的播放器据此立即显示 / 隐藏那条把手 ——
+    /// 不广播的话用户改完设置得重开视频才生效, 看起来像开关没作用。
+    /// </summary>
+    public event Action? InfoExpandGripChanged;
+
     public void Load()
     {
         try
@@ -886,6 +969,11 @@ public class SettingsStore
         //   与 DownloadDir 非法路径回落同一思路(不让脏值流到下游)。
         UiFontFamily = Helpers.UiFont.SanitizeStored(s.UiFontFamily);
 
+        // 快捷键(2026-11-28): 只认当前目录里的操作 id, 组合键必须是白名单里的键且不与
+        // 系统/其它操作冲突 —— 规范化后的字典写回内存, 让设置页显示与运行时匹配共用一份。
+        _ = Helpers.ShortcutMap.Build(s.Shortcuts, out var cleanedShortcuts);
+        Shortcuts = cleanedShortcuts;
+
         // 类别串要 Sanitize: 配置里可能留着本应用不做的 interaction, 或被手改坏 ——
         // 不清掉就会出现"界面上一个都没勾、后台却还在按旧类别跳"的矛盾。
         SponsorBlockEnabled = s.SponsorBlockEnabled;
@@ -895,6 +983,11 @@ public class SettingsStore
         CloseToTray = s.CloseToTray;
         OpenLinksInExternalBrowser = s.OpenLinksInExternalBrowser;
         AutoCheckUpdate = s.AutoCheckUpdate;
+        var mirrorState = ResolveUpdateMirrorState(s);
+        UpdateMirrorEnabled = mirrorState.Enabled;
+        UpdateMirrorPreset = mirrorState.Preset;
+        UpdateMirrorCustom = mirrorState.Custom;
+        UpdateMirror = mirrorState.Mirror;
         SkippedVersion = s.SkippedVersion ?? "";
         // 失败提示的节流时间: 未来时间只可能来自改系统时钟/手改配置 ——
         // 留着会让失败提示永久不再出现, 一律归 null(与 UpdateFailurePolicy 的兜底一致)。
@@ -903,6 +996,11 @@ public class SettingsStore
             ? noticed
             : null;
         NoLogin1080P = s.NoLogin1080P;
+
+        // 崩溃转储(2026-11-28 新增): 老配置没有这个字段 ⇒ false(默认关)。
+        // ★ 只是"用户意图"的记录, 真正落地靠进程内的异常处理器 —— 启动时会按这个值
+        //   重新装一次(见 ApplyCrashDumpSetting)。
+        CrashDumpEnabled = s.CrashDumpEnabled;
 
         // ★ CdnManualId 要校验: 老配置里的 Id 可能已从候选表下线,
         //   留着它会让"手动模式"指到一条不存在的线路(见 CdnService.SelectUrlAsync)。
@@ -930,12 +1028,20 @@ public class SettingsStore
         // 音量继承: 老配置没这个字段 ⇒ 保持默认 80。越界值夹回 0~100。
         PlayerVolume = Math.Clamp(s.PlayerVolume, 0, 100);
 
+        // 长按倍速的记忆档位(2026-11-28, issue #131): 老配置没这个字段 ⇒ AppSettings 的
+        // 初始化值 2.0(与改动前"固定 2x 起步"一致)。非法值一律回落默认 —— 见
+        // FastForwardSpeedPolicy.Normalize 的说明(否则 OSD 三档一个都不高亮)。
+        FastForwardRate = Helpers.FastForwardSpeedPolicy.Normalize(s.FastForwardRate);
+
         // 高音质音轨 / 自动续播: 老配置缺字段 ⇒ AppSettings 的初始化值 true(与设计默认一致)。
         PreferHighQualityAudio = s.PreferHighQualityAudio;
         AutoResume = s.AutoResume;
 
         // 显示相关视频(2026-11-14): 老配置缺字段 ⇒ AppSettings 的初始化值 true(保持原有行为)。
         ShowRelatedVideos = s.ShowRelatedVideos;
+
+        // 详情栏展开把手(2026-11-28): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
+        ShowInfoExpandGrip = s.ShowInfoExpandGrip;
 
         // 自动连播(2026-11-19): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
         AutoPlayNext = s.AutoPlayNext;
@@ -1175,25 +1281,33 @@ public class SettingsStore
         RecommendSource = RecommendSource,
         AccentColor = AccentColor,
         UiFontFamily = UiFontFamily,
+        Shortcuts = new Dictionary<string, string>(Shortcuts),
         SponsorBlockEnabled = SponsorBlockEnabled,
         SponsorBlockCategories = SponsorBlockCategories,
         CloseToTray = CloseToTray,
         OpenLinksInExternalBrowser = OpenLinksInExternalBrowser,
         AutoCheckUpdate = AutoCheckUpdate,
+        UpdateMirror = UpdateMirror,
+        UpdateMirrorEnabled = UpdateMirrorEnabled,
+        UpdateMirrorPreset = UpdateMirrorPreset,
+        UpdateMirrorCustom = UpdateMirrorCustom,
         SkippedVersion = SkippedVersion,
         LastUpdateFailureNoticeUtc = LastUpdateFailureNoticeUtc,
         NoLogin1080P = NoLogin1080P,
+        CrashDumpEnabled = CrashDumpEnabled,
         CdnMode = CdnMode,
         CdnManualId = CdnManualId,
         BlockPcdn = BlockPcdn,
         DisclaimerAccepted = DisclaimerAccepted,
         DisclaimerVersion = AcceptedDisclaimerVersion,
         PlayerVolume = PlayerVolume,
+        FastForwardRate = FastForwardRate,
         PreferHighQualityAudio = PreferHighQualityAudio,
         PreferredAudioTier = PreferredAudioTier,
         AudioResamplerMode = AudioResamplerMode,
         AutoResume = AutoResume,
         ShowRelatedVideos = ShowRelatedVideos,
+        ShowInfoExpandGrip = ShowInfoExpandGrip,
         AutoPlayNext = AutoPlayNext,
         SubtitleEnabled = SubtitleEnabled,
         SubtitleLan = SubtitleLan,
@@ -1438,6 +1552,18 @@ public class SettingsStore
     }
 
     /// <summary>
+    /// 改「详情栏展开把手」并落盘。
+    /// ★ 需要广播: 已经打开的播放器要立刻显示/隐藏那条把手, 不能等下一次换片。
+    /// </summary>
+    public void SetShowInfoExpandGrip(bool value)
+    {
+        if (ShowInfoExpandGrip == value) return;
+        ShowInfoExpandGrip = value;
+        Save();
+        InfoExpandGripChanged?.Invoke();
+    }
+
+    /// <summary>
     /// 字幕设置变更。播放器据此即时同步(开关状态/当前语言/字号)。
     /// ★ 与 DanmakuSettingsChanged 同款语义: 设置页改动要立刻反映到正在播放的窗口。
     /// </summary>
@@ -1495,6 +1621,65 @@ public class SettingsStore
         Save();
     }
 
+    private static bool IsHttpUrl(string value) =>
+        value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+        || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>镜像预设 → 前缀(自定义取手填地址; 未知预设/空地址/非 http(s) = 直连)</summary>
+    public static string ResolveUpdateMirrorPrefix(string? preset, string? custom) => (preset ?? "").Trim() switch
+    {
+        "gh-proxy" => "https://gh-proxy.com/",
+        "自定义" => IsHttpUrl((custom ?? "").Trim()) ? (custom ?? "").Trim() : "",
+        _ => ""
+    };
+
+    /// <summary>
+    /// 把(可能来自旧配置的)镜像字段规范化为 开关/预设/自定义地址/生效前缀。
+    /// 抽成纯函数: 迁移规则微妙, 单测要能覆盖旧值命中预设、未知值落自定义、空值直连、非法地址直连。
+    /// </summary>
+    public static (bool Enabled, string Preset, string Custom, string Mirror)
+        ResolveUpdateMirrorState(AppSettings s)
+    {
+        var preset = s.UpdateMirrorPreset is "gh-proxy" or "自定义"
+            ? s.UpdateMirrorPreset
+            : "";
+        var custom = (s.UpdateMirrorCustom ?? "").Trim();
+        var legacy = (s.UpdateMirror ?? "").Trim();
+        var enabled = s.UpdateMirrorEnabled;
+        if (preset.Length == 0 || (!enabled && legacy.Length > 0))
+        {
+            // 旧配置只有 UpdateMirror: 迁移成开关+预设/自定义, 原行为不变
+            preset = legacy switch
+            {
+                "" => "gh-proxy",
+                "https://gh-proxy.com/" or "https://gh-proxy.com" => "gh-proxy",
+                // 已下线的 ghfast / ghproxy: 老配置若还写着它们的地址, 迁移到唯一可用的 gh-proxy, 免得停在死镜像上
+                "https://ghfast.top/" or "https://ghfast.top"
+                    or "https://ghproxy.net/" or "https://ghproxy.net" => "gh-proxy",
+                _ => "自定义"
+            };
+            custom = preset == "自定义" ? legacy : "";
+            enabled = legacy.Length > 0;
+        }
+        var mirror = enabled ? ResolveUpdateMirrorPrefix(preset, custom) : "";
+        return (enabled, preset, custom, mirror);
+    }
+
+    /// <summary>改更新镜像配置并落盘(开关 + 预设 + 自定义地址); UpdateMirror 只存解析后的生效值</summary>
+    public void SetUpdateMirror(bool enabled, string preset, string custom)
+    {
+        var nextPreset = preset is "gh-proxy" or "自定义" ? preset : "gh-proxy";
+        var nextCustom = (custom ?? "").Trim();
+        var nextMirror = enabled ? ResolveUpdateMirrorPrefix(nextPreset, nextCustom) : "";
+        if (UpdateMirrorEnabled == enabled && UpdateMirrorPreset == nextPreset
+            && UpdateMirrorCustom == nextCustom && UpdateMirror == nextMirror) return;
+        UpdateMirrorEnabled = enabled;
+        UpdateMirrorPreset = nextPreset;
+        UpdateMirrorCustom = nextCustom;
+        UpdateMirror = nextMirror;
+        Save();
+    }
+
     /// <summary>记下"跳过此版本"并落盘。只对自动检查生效(见 UpdateChecker.AutoCheckAsync)。</summary>
     public void SetSkippedVersion(string version)
     {
@@ -1526,6 +1711,53 @@ public class SettingsStore
         if (NoLogin1080P == value) return;
         NoLogin1080P = value;
         Save();
+    }
+
+    /// <summary>
+    /// 改「崩溃转储」开关并落盘, **同时立刻把异常处理器装上/卸掉**。
+    ///
+    /// ★ 为什么开关与实际能力必须一起动:
+    ///   转储能力由**进程内的异常处理器**提供(见 <see cref="CrashDumpService"/>),
+    ///   设置项只是"用户想不想要"的记录。两者分开就会出现"界面显示已开启, 但崩了没转储"
+    ///   —— 用户白等一场, 而这种"看起来开了其实没生效"的错最难查。
+    ///
+    /// ★ 装不上(权限/目录不可写)不能把设置改回去:
+    ///   设置项记着用户的意图, 下次启动还会再试一次(见 <see cref="ApplyCrashDumpSetting"/>)。
+    /// ★ 返回值是"能力是否真的落地了" —— 调用方(设置页)据此提示用户,
+    ///   而不是让界面显示"已开启"却什么都没发生。
+    /// </summary>
+    public bool SetCrashDumpEnabled(bool value)
+    {
+        if (CrashDumpEnabled == value) return ApplyCrashDumpSetting();
+        CrashDumpEnabled = value;
+        Save();
+        return ApplyCrashDumpSetting();
+    }
+
+    /// <summary>
+    /// 按当前设置值把崩溃转储能力落地(启动时调一次)。
+    ///
+    /// ★ 为什么启动时要再落一次:
+    ///   ① 用户可能在别的程序里改过/删过注册表项, 那时"设置显示开着但实际没开";
+    ///   ② 异常处理器是**进程级**的, 重启后就没了, 必须重新装。
+    ///   ⇒ 每次启动都按设置重新落地一次, 让"界面上的开关"始终等于"实际能力"。
+    /// </summary>
+    public bool ApplyCrashDumpSetting()
+    {
+        try
+        {
+            if (CrashDumpEnabled)
+                CrashDumpService.Enable(CrashDumpService.DefaultDumpDirectory);
+            else
+                CrashDumpService.Disable();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // 装不上就记一笔: 用户反馈"开了没转储"时, 这里能看出原因
+            App.ReportError(ex);
+            return false;
+        }
     }
 
     /// <summary>

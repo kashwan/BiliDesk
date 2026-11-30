@@ -86,6 +86,14 @@ public partial class PlayerWindow : FluentWindow
             if (prop?.GetValue(VideoView) is not Window fw) return;
             if (ReferenceEquals(fw, _overlayKeyboardWindow)) return;
             _overlayKeyboardWindow = fw;
+            // ★★★ 覆盖层窗口不是 FluentWindow, 不会自动跟随 UiFont(2026-11-28 修
+            //   "部分视频字幕弹层仍有空白选项"):
+            //   控制栏与它里面的弹层(Popup)都被搬进这层顶层窗口, 字体继承也跟着改到它身上 ——
+            //   它的 FontFamily 是系统默认的 "Segoe UI" 栈, 既没有用户选的字体, 也没有
+            //   UiFont.ScriptFallback(Tahoma)。阿拉伯/希伯来等脚本在 WPF 里**不会**自动回退,
+            //   于是 lan_doc 为「العربية」的轨道只剩拼在后面的「 · AI」, 看着就是一个空白项。
+            //   (同一视频其它语言正常, 所以表现成"部分视频"才复现。)
+            fw.FontFamily = UiFont.Current;
             fw.PreviewKeyDown += OnPreviewKeyDown;
             // ★ 长按 → 的"松开"也挂上来: 键盘焦点压在视频区时, KeyDown/KeyUp 都属于这层
             //   浮动窗口(WPF 跨 HWND 不会把 KeyUp 送到播放器主窗口)。漏了这条, 长按会一直
@@ -416,6 +424,27 @@ public partial class PlayerWindow : FluentWindow
     private void OnOverlayActivated(object? sender, EventArgs e)
     {
         if (_closing || _mp == null) return;
+        // ★ 小窗的窗口控件(2026-11-25, issue #127; 2026-11-28 拖动入口改成上边缘):
+        //   它们的点击不走下面"补一次暂停"那套, 各有各的处理; 而且**必须排在 Mouse.LeftButton
+        //   判定之前** —— 激活那一下 WPF 不派发鼠标消息, 它记录的按键状态可能还停在"松开"
+        //   (实测: 排在后面时这个分支永远进不来)。
+        if (IsPointerOnMiniDragEdge)
+        {
+            // 按在上边缘拖动带上: 当场起拖(这次点击已被激活吃掉, 不会派发 MouseDown)
+            // ★ 左右边缘/左右上角仍交给缩放: 与 OnVideoAreaMouseLeftDown 同一套排除规则,
+            //   否则别的窗口在前台时按角上会变成移动窗口。
+            var ht = HitTestResizeEdge();
+            if ((ht is HtLeft or HtRight or HtTopLeft or HtTopRight) && TryBeginEdgeResize())
+                return;
+            BeginMiniWindowDrag();
+            return;
+        }
+        if (IsPointerOnMiniBar)
+        {
+            // 按在小窗栏按钮上: 等松开补一次 Click
+            QueueMiniBarButtonClick(BtnMiniRestore is { IsMouseOver: true } ? BtnMiniRestore : BtnMiniClose);
+            return;
+        }
         // 直播: 点画面本来就不该切播放/暂停, 这套"补一次被吞掉的单击"对直播没有意义
         // (2026-11-20, issue #98 —— 只认控制栏按钮)。
         if (_isLive) return;

@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
@@ -55,7 +57,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     public ObservableCollection<VideoItem> Videos { get; } = new();
 
-    /// <summary>UP 主页「图文」Tab: 该 UP 发的图文/纯文字动态(视频动态不混进来)。</summary>
+    /// <summary>UP 主页「图文」Tab: 该 UP 发的图文/专栏动态(视频动态不混进来)。</summary>
     public ObservableCollection<DynamicItem> ImageDynamics { get; } = new();
 
     // ---------------- Tab 切换 ----------------
@@ -76,6 +78,23 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     private string _collectionsError = "";
     private int _collectionsTotal;
     private int _collectionsGen;
+
+    // ---------------- 页内搜索(2026-11-28) ----------------
+    // 一个搜索框管当前 Tab:
+    //   · 投稿 → 服务端 arc/search 的 keyword(支持翻页, page.count 是命中数);
+    //   · 图文 → 动态接口没有 keyword, 只能对**已加载**的图文做本地筛选,
+    //            筛空时页面会继续向后加载(与 FeedSearchPolicy 的说明同一口径);
+    //   · 合集和系列 → 不参与搜索, 搜索框直接隐藏。
+    private string _searchText = "";
+    private string[] _searchTerms = Array.Empty<string>();
+
+    /// <summary>真正发给服务端的投稿搜索词(输入防抖后才更新; 图文筛选读 _searchTerms)。</summary>
+    private string _appliedKeyword = "";
+
+    private DispatcherTimer? _searchDebounce;
+
+    /// <summary>图文筛选条件变了(需要页面继续自动补页 / 重算空态时抛)。</summary>
+    public event Action? ImageSearchChanged;
 
     /// <summary>底部页码栏的条目(数字页或省略号)</summary>
     public ObservableCollection<PageItem> PageItems { get; } = new();
@@ -138,10 +157,78 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public string VideoCountText => VideoItem.FormatCount(VideoCount);
     public string LikeText => VideoItem.FormatCount(LikeCount);
 
-    /// <summary>投稿区标题: 带上总数, 页码栏的页数才有对照</summary>
-    public string PageSummary => TotalVideos > 0
-        ? $"投稿 · 共 {VideoItem.FormatCount(TotalVideos)} 个视频"
-        : "投稿";
+    /// <summary>投稿区标题: 带上总数, 页码栏的页数才有对照。搜索时说明这是命中数。</summary>
+    public string PageSummary
+    {
+        get
+        {
+            if (_appliedKeyword.Length > 0)
+                return TotalVideos > 0
+                    ? $"搜索「{_appliedKeyword}」· 共 {VideoItem.FormatCount(TotalVideos)} 个视频"
+                    : $"搜索「{_appliedKeyword}」";
+            return TotalVideos > 0
+                ? $"投稿 · 共 {VideoItem.FormatCount(TotalVideos)} 个视频"
+                : "投稿";
+        }
+    }
+
+    // ---------------- 排序(2026-11-28, issue #131) ----------------
+    // 用户要求「UP 主主页能按播放量排序」。实现在于把 order 参数透传给
+    // /x/space/wbi/arc/search(实测 click/stow 都有效), 见 ApiClient.Space.cs 的说明。
+    //
+    // ★ 为什么必须走服务端而不是本地排: 投稿是**分页**的(一次 30 条), 本地排序只能排到
+    //   当前页, 翻到第 2 页顺序就崩了 —— 卡片墙也是零虚拟化的, 没法"全量拉下来再排"。
+    // ★ ★ 降级路径是个例外: /x/series/recArchivesByKeywords 没有 order 参数, 只能对
+    //   当前页做本地兜底排序(见 Helpers/SpaceVideoSort.LocalSort), 并在界面上说明
+    //   "仅当前页"。降级时"最多收藏"会退化成按播放量排 —— 那个接口不下发收藏数。
+
+    private Helpers.SpaceVideoOrder _sortOrder = Helpers.SpaceVideoOrder.Latest;
+
+    /// <summary>当前排序方式。切换后回到第 1 页重查(服务端排序必须重拉)。</summary>
+    public Helpers.SpaceVideoOrder SortOrder
+    {
+        get => _sortOrder;
+        private set
+        {
+            if (_sortOrder == value) return;
+            _sortOrder = value;
+            OnPropertyChanged(nameof(SortOrder));
+        }
+    }
+
+    /// <summary>
+    /// 这一页是不是**降级排序**(服务端没按 order 返回, 只对当前页本地排了)。
+    /// 空串 = 不提示; 非空 = 界面上显示这行小字。
+    /// </summary>
+    private string _sortFallbackNotice = "";
+
+    public string SortFallbackNotice
+    {
+        get => _sortFallbackNotice;
+        private set
+        {
+            if (!SetProperty(ref _sortFallbackNotice, value)) return;
+            OnPropertyChanged(nameof(ShowSortFallbackNotice));
+        }
+    }
+
+    public bool ShowSortFallbackNotice => _sortFallbackNotice.Length > 0;
+
+    /// <summary>
+    /// 切换投稿排序(2026-11-28, issue #131)。
+    /// ★ 必须回第 1 页重查: 服务端排序是"整库"语义, 停在第 3 页只换 order 拿到的
+    ///   是"新顺序的第 3 页", 用户会觉得"点了没反应"(眼前还是同一批)。
+    /// ★ 排序值本身**不持久化**: 它是"这次看这个 UP 时想怎么看"的临时选择,
+    ///   不像倍速档位那样是跨视频的长期偏好; 重新进页面回到默认的「最新发布」。
+    /// </summary>
+    public async Task SetSortAsync(Helpers.SpaceVideoOrder order)
+    {
+        if (_sortOrder == order) return;
+        SortOrder = order;
+        CurrentPage = 1;
+        await LoadPageAsync(1);
+        ScrollToTopRequested?.Invoke();
+    }
 
     // ---------------- Tab 切换 ----------------
     public SpaceTab CurrentTab => _tab;
@@ -149,6 +236,29 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public bool IsVideosTab => _tab == SpaceTab.Videos;
     public bool IsImagesTab => _tab == SpaceTab.Images;
     public bool IsCollectionsTab => _tab == SpaceTab.Collections;
+
+    /// <summary>
+    /// 搜索框占位文案(跟着当前 Tab 走)。
+    /// ★ 2026-11-28: 搜索框从 Tab 行移到各 Tab 的内容标题旁, 投稿与图文各有一个实例,
+    ///   但**共用同一个 SearchText**, 所以文案仍按当前 Tab 切换。
+    /// </summary>
+    public string SearchPlaceholder => _tab switch
+    {
+        SpaceTab.Images => "搜索 TA 的图文",
+        _ => "搜索 TA 的视频"
+    };
+
+    /// <summary>
+    /// 这一组「搜索 + 排序」入口是否显示。
+    ///
+    /// ★ 2026-11-28(用户要求"四个功能按钮与投稿/图文 Tab 齐平"): 这组从内容区
+    ///   搬回 Tab 行右侧, 于是又需要按 Tab 决定显隐 —— 合集和系列不支持搜索也不支持排序,
+    ///   留在那儿会是一排点了没反应的按钮。
+    /// </summary>
+    public bool ShowTabTools => !IsCollectionsTab;
+
+    /// <summary>排序 chip 只对投稿有意义(图文 Tab 没有服务端排序), 单独给个开关。</summary>
+    public bool ShowSortChips => IsVideosTab;
 
     /// <summary>切 Tab: 三个派生布尔量一起通知, 界面不会出现"两个 Tab 同时亮"的中间态。</summary>
     private void SetTab(SpaceTab tab)
@@ -159,12 +269,19 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         OnPropertyChanged(nameof(IsVideosTab));
         OnPropertyChanged(nameof(IsImagesTab));
         OnPropertyChanged(nameof(IsCollectionsTab));
+        OnPropertyChanged(nameof(SearchPlaceholder));
+        OnPropertyChanged(nameof(ShowTabTools));
+        OnPropertyChanged(nameof(ShowSortChips));
     }
 
     public bool ImagesLoading
     {
         get => _imagesLoading;
-        private set => SetProperty(ref _imagesLoading, value);
+        private set
+        {
+            if (!SetProperty(ref _imagesLoading, value)) return;
+            OnPropertyChanged(nameof(ShowImageSearchEmpty));
+        }
     }
 
     public bool ImagesLoadingMore
@@ -186,15 +303,46 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         {
             if (!SetProperty(ref _imagesError, value)) return;
             OnPropertyChanged(nameof(ShowImagesErrorOverlay));
+            OnPropertyChanged(nameof(ShowImageSearchEmpty));
         }
     }
 
     /// <summary>只有列表为空时才用整块错误/空态提示盖住列表, 加载更多失败不影响已加载内容。</summary>
     public bool ShowImagesErrorOverlay => ImagesError.Length > 0 && ImageDynamics.Count == 0;
 
-    public string ImageSummary => ImageDynamics.Count > 0
-        ? $"图文 · 已加载 {ImageDynamics.Count} 条"
-        : "图文";
+    public string ImageSummary
+    {
+        get
+        {
+            if (HasSearch)
+                return $"图文 · 搜索「{_searchText.Trim()}」· 命中 {MatchedImageCount()} 条";
+            return ImageDynamics.Count > 0
+                ? $"图文 · 已加载 {ImageDynamics.Count} 条"
+                : "图文";
+        }
+    }
+
+    /// <summary>
+    /// 图文搜索一条都没命中(且没在加载、也没被错误浮层盖住)。
+    /// ★ 文案与页面里的「继续查找」按钮配套: 动态接口不支持关键词, 只能顺着游标
+    ///   继续往后翻, 翻完了就真的没有了 —— 这一点必须让用户看得见。
+    /// </summary>
+    public bool ShowImageSearchEmpty =>
+        HasSearch && !ImagesLoading && MatchedImageCount() == 0 && !ShowImagesErrorOverlay;
+
+    /// <summary>已加载图文里命中当前搜索词的条数(不受全局屏蔽影响, 只是给标题/空态用)。</summary>
+    private int MatchedImageCount()
+    {
+        if (_searchTerms.Length == 0) return ImageDynamics.Count;
+        var count = 0;
+        foreach (var item in ImageDynamics)
+            if (FeedSearchPolicy.Matches(item, _searchTerms))
+                count++;
+        return count;
+    }
+
+    /// <summary>传给 FilterService.Attach 的额外条件(和全局屏蔽取"与")。</summary>
+    public bool MatchesImageSearch(object? item) => FeedSearchPolicy.Matches(item, _searchTerms);
 
     // ---------------- 合集和系列 Tab ----------------
     public ObservableCollection<SpaceCollectionItem> Collections { get; } = new();
@@ -232,7 +380,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     // ---------------- 简介展开 ----------------
     private bool _signExpanded;
 
-    /// <summary>简介是否展开(默认两行, 点「详情」展开全部)</summary>
+    /// <summary>简介是否展开(默认两行, 点「展开简介」展开全部)</summary>
     public bool IsSignExpanded
     {
         get => _signExpanded;
@@ -240,13 +388,97 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         {
             if (!SetProperty(ref _signExpanded, value)) return;
             OnPropertyChanged(nameof(SignDetailText));
+            OnPropertyChanged(nameof(SignDetailTip));
         }
     }
 
-    /// <summary>简介是否长到需要「详情」(短签名不显示这个入口)</summary>
+    /// <summary>简介是否长到需要「展开简介」(短签名不显示这个入口)</summary>
     public bool CanExpandSign => Sign.Length > 40;
 
-    public string SignDetailText => IsSignExpanded ? "收起" : "详情";
+    /// <summary>折叠入口的文案(2026-11-28 与播放器简介统一为同一套说法)</summary>
+    public string SignDetailText => IsSignExpanded ? "收起简介" : "展开简介";
+
+    /// <summary>折叠入口的悬停提示(与播放器 ApplyDescFoldText 保持一致)</summary>
+    public string SignDetailTip => IsSignExpanded ? "收起简介" : "展开完整简介";
+
+    // ---------------- 页内搜索 ----------------
+
+    /// <summary>
+    /// 搜索框文本(双向)。输入后 260ms 防抖再真正查/筛, 避免每敲一个字打一次接口。
+    /// ★ 词条在 setter 里立刻拆好: 图文筛选谓词读的就是它; 视图刷新放在防抖之后。
+    /// </summary>
+    public string SearchText
+    {
+        get => _searchText;
+        set
+        {
+            if (!SetProperty(ref _searchText, value)) return;
+            _searchTerms = FilterKeywords.Split(value);
+            QueueSearchApply();
+        }
+    }
+
+    /// <summary>当前是否有搜索词(标题/空态文案用)。</summary>
+    public bool HasSearch => _searchTerms.Length > 0;
+
+    private void QueueSearchApply()
+    {
+        _searchDebounce ??= new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(260),
+        };
+        _searchDebounce.Tick -= OnSearchDebounceTick;
+        _searchDebounce.Tick += OnSearchDebounceTick;
+        _searchDebounce.Stop();
+        _searchDebounce.Start();
+    }
+
+    private void OnSearchDebounceTick(object? sender, EventArgs e)
+    {
+        _searchDebounce?.Stop();
+        _ = ApplySearchAsync();
+    }
+
+    /// <summary>
+    /// 把搜索框里的词应用到当前 Tab。
+    /// ★ 投稿走服务端: 关键词变了就回第 1 页重查(直接调 LoadPageAsync ——
+    ///   GoToPageAsync 在"目标页 == 当前页"时会提前返回, 同一个词改一个字就查不动)。
+    /// ★ 图文只能本地筛: 刷新默认视图让 FilterService 的谓词重新跑一遍, 再通知页面补页。
+    /// </summary>
+    private async Task ApplySearchAsync()
+    {
+        if (_mid <= 0) return;
+        if (IsCollectionsTab) return;
+
+        if (IsImagesTab)
+        {
+            RefreshImageSearchView();
+            return;
+        }
+
+        var keyword = _searchText.Trim();
+        if (keyword == _appliedKeyword) return;
+
+        _appliedKeyword = keyword;
+        OnPropertyChanged(nameof(PageSummary));
+        CurrentPage = 1;
+        await LoadPageAsync(1);
+        ScrollToTopRequested?.Invoke();
+    }
+
+    /// <summary>把当前词条应用到图文列表: 刷新视图、重算标题/空态、让页面继续自动补页。</summary>
+    private void RefreshImageSearchView()
+    {
+        var view = CollectionViewSource.GetDefaultView(ImageDynamics);
+        var app = System.Windows.Application.Current;
+        if (view != null && app != null) app.Dispatcher.Invoke(new Action(view.Refresh));
+
+        OnPropertyChanged(nameof(HasSearch));
+        OnPropertyChanged(nameof(ImageSummary));
+        OnPropertyChanged(nameof(ShowImageSearchEmpty));
+        // 加载失败时不要再让页面自动补页(否则会对着同一个错误连打几次接口)
+        if (ImagesError.Length == 0) ImageSearchChanged?.Invoke();
+    }
 
     // ---------------- 分页公开属性 ----------------
     public int CurrentPage
@@ -391,17 +623,27 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         LoadMoreImagesCommand = new AsyncRelayCommand(LoadMoreImagesAsync);
     }
 
-    /// <summary>切到「投稿」Tab(视频列表已有, 不重新加载)</summary>
-    public void ShowVideosTab() => SetTab(SpaceTab.Videos);
+    /// <summary>切到「投稿」Tab(视频列表已有, 不重新加载)。</summary>
+    public void ShowVideosTab()
+    {
+        SetTab(SpaceTab.Videos);
+        // ★ 在图文 Tab 上输入的关键词只做了本地筛选, 不会更新 _appliedKeyword;
+        //   切回投稿时需要补一次服务端查询, 否则标题/列表还是切换前的样子。
+        if (_searchText.Trim() != _appliedKeyword) _ = ApplySearchAsync();
+    }
 
     /// <summary>切到「图文」Tab: 首次进入才拉数据</summary>
     public async Task ShowImagesTabAsync()
     {
         SetTab(SpaceTab.Images);
-        if (_imagesLoaded) return;
-        _imagesLoaded = true;
-        await LoadImagesPageAsync(reset: true);
-        if (ImageDynamics.Count == 0 && ImagesError.Length > 0) _imagesLoaded = false;
+        if (!_imagesLoaded)
+        {
+            _imagesLoaded = true;
+            await LoadImagesPageAsync(reset: true);
+            if (ImageDynamics.Count == 0 && ImagesError.Length > 0) _imagesLoaded = false;
+        }
+        // 图文搜索是本地筛选: 切进来时按当前关键词重新过滤, 并让页面继续自动补页
+        if (HasSearch && ImagesError.Length == 0) RefreshImageSearchView();
     }
 
     /// <summary>切到「合集和系列」Tab: 首次进入才拉数据</summary>
@@ -427,8 +669,9 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     private const int MaxScanPagesPerLoad = 8;
 
     /// <summary>
-    /// 拉一页 UP 主动态, 只挑图文进 ImageDynamics。
+    /// 拉一页 UP 主动态, 只挑图文/专栏进 ImageDynamics。
     /// ★ 服务端一页可能全是视频动态(投稿), 所以这里按"凑够目标条数"连续翻页。
+    /// ★ 2026-11-28: 专栏也归到「图文」Tab —— 判据收敛在 <see cref="SpaceImagesPolicy.Accepts"/>。
     /// </summary>
     private async Task LoadImagesPageAsync(bool reset)
     {
@@ -471,7 +714,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
                 {
                     foreach (var it in items)
                     {
-                        if (it.Kind is not DynamicKind.ImageText) continue;
+                        if (!SpaceImagesPolicy.Accepts(it)) continue;
                         if (string.IsNullOrEmpty(it.Id) || !seen.Add(it.Id)) continue;
                         ImageDynamics.Add(it);
                         added++;
@@ -486,9 +729,10 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
             }
 
             if (added == 0 && ImageDynamics.Count == 0 && ImagesError.Length == 0)
-                ImagesError = "该 UP 主暂时没有图文动态";
+                ImagesError = "该 UP 主暂时没有图文或专栏动态";
             OnPropertyChanged(nameof(ImageSummary));
             OnPropertyChanged(nameof(ShowImagesErrorOverlay));
+            OnPropertyChanged(nameof(ShowImageSearchEmpty));
         }
         catch (Exception ex)
         {
@@ -638,7 +882,9 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
                     //   ★★ 只补 TotalVideos 是不够的: TotalPages 是在 LoadPageAsync 里按
                     //     "本页是否满 30 条"猜的(降级接口会按 17/22 这种零头分页), 不重算
                     //     会一直停在 1~2 页 —— 页数够多的 UP 就永远看不到页码栏。
-                    if (TotalVideos <= 0 && VideoCount > 0)
+                    // ★ 搜索时不能补: page.count 是命中数, VideoCount 是全部投稿数,
+                    //   补进去会让页码栏凭空多出几十页。
+                    if (TotalVideos <= 0 && VideoCount > 0 && _appliedKeyword.Length == 0)
                     {
                         TotalVideos = VideoCount;
                         TotalPages = Math.Max(1, (int)Math.Ceiling(VideoCount / (double)PageSize));
@@ -665,6 +911,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         {
             _imagesLoaded = true;
             await LoadImagesPageAsync(reset: true);
+            if (HasSearch && ImagesError.Length == 0) RefreshImageSearchView();
         }
         else
         {
@@ -694,6 +941,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         if (TotalPages > 0 && page > TotalPages) page = TotalPages;
 
         var gen = ++_loadGen;
+        var keyword = _appliedKeyword;
+        var order = _sortOrder;
         _loadingPage = true;
         OnPropertyChanged(nameof(CanGoPrev));
         OnPropertyChanged(nameof(CanGoNext));
@@ -701,7 +950,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         OnPropertyChanged(nameof(CanChangePage));
         try
         {
-            var (ok, err, items, total) = await Svc.Api.GetSpaceVideosAsync(_mid, page, PageSize);
+            var (ok, err, items, total, usedFallback) =
+                await Svc.Api.GetSpaceVideosAsync(_mid, page, PageSize, keyword, order);
             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
                 if (gen != _loadGen) return;
@@ -711,12 +961,29 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
                     return;
                 }
 
+                // ★ 2026-11-28(issue #131): 降级接口没有 order 参数, 服务端顺序不可信 ——
+                //   对**当前页**本地兜底排序, 并如实告诉用户"只排了这一页"。
+                //   主路径(usedFallback=false)绝不本地排: 那会把服务端的整库顺序打乱成页内顺序。
+                // ★ 默认的「最新发布」不弹提示: 用户没主动选排序, 却冒出一句"接口受限"
+                //   只会让人以为哪里坏了。降级接口自己的顺序本来也接近发布时间。
+                if (usedFallback)
+                {
+                    Helpers.SpaceVideoSort.LocalSort(items, order);
+                    SortFallbackNotice = order == Helpers.SpaceVideoOrder.Latest
+                        ? ""
+                        : Helpers.SpaceVideoSort.IsApproximateInFallback(order)
+                            ? "接口受限: 仅对当前页排序(收藏数不可用, 暂按播放量排列)"
+                            : "接口受限: 仅对当前页排序";
+                }
+                else SortFallbackNotice = "";
+
                 Videos.Clear();
                 foreach (var it in items) Videos.Add(it);
                 CurrentPage = page;
 
-                // 总条数: 优先接口 page.count; 降级路径(0)用名片里的投稿数。
-                var known = total > 0 ? total : VideoCount;
+                // 总条数: 优先接口 page.count(搜索时是命中数); 降级路径(0)才用名片里的投稿数。
+                // ★ 搜索态绝不能拿 VideoCount 兜底 —— 那是全部投稿数, 页码会凭空多出几十页。
+                var known = total > 0 ? total : (keyword.Length > 0 ? 0 : VideoCount);
                 TotalVideos = known;
                 if (known > 0)
                 {
@@ -729,7 +996,8 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
                     TotalPages = items.Count >= PageSize ? page + 1 : page;
                 }
 
-                if (Videos.Count == 0) Error = err ?? "该 UP 主暂无投稿视频";
+                if (Videos.Count == 0)
+                    Error = err ?? (keyword.Length > 0 ? "没有找到匹配的视频" : "该 UP 主暂无投稿视频");
                 else Error = "";
 
                 RecalcPages(page);

@@ -11,6 +11,16 @@ public static class AppPaths
     public static string LogFile => Path.Combine(DataDir, "errors.txt");
 
     /// <summary>
+    /// 轮转后的上一份错误日志。
+    ///
+    /// ★ 必须有这个名字, 不能各处自己拼: <see cref="App.ReportError"/> 里轮转时用的是
+    ///   <c>LogFile + ".old"</c>(= <c>errors.txt.old</c>), 而"导出诊断报告"那边曾经
+    ///   手写成 <c>errors.old</c> —— 两边对不上, 结果是**上一份日志永远收不进报告**
+    ///   (2026-11-28 审查时发现的)。两边都引用这里就不会再分叉。
+    /// </summary>
+    public static string RotatedLogFile => LogFile + ".old";
+
+    /// <summary>
     /// **内部缓存根目录**(封面图 imgcache + 短视频合流 vcache)。
     /// ★ 2026-10-11 起**不再暴露给用户**: 设置页的"缓存位置"改管下载目录(见 <see cref="DownloadDir"/>)。
     ///   这两类是可再生缓存, 用户看不见也无需管理, 固定留在 <see cref="DataDir"/> 下。
@@ -25,6 +35,13 @@ public static class AppPaths
 
     public static string CacheDir => Path.Combine(CacheRoot, "imgcache");
     public static string VideoCacheDir => Path.Combine(CacheRoot, "vcache");
+
+    /// <summary>
+    /// 点播**播放缓存**(issue #67)目录: 播放时把远端流 tee 到本地, 回退时直接从本地读,
+    /// 关闭视频窗口即清空。它是**会话级**临时缓存(不跨进程), 启动时由
+    /// <see cref="PlaybackCacheService.PruneStale"/> 兜底清空, 因此不像 vcache 那样按 14 天/50 个/500MB 清理。
+    /// </summary>
+    public static string PlayCacheDir => Path.Combine(CacheRoot, "pcache");
 
     /// <summary>
     /// 用户导入的字体文件(2026-11-14 新增, 见 Helpers.UiFont)。
@@ -105,6 +122,7 @@ public static class AppPaths
             Directory.CreateDirectory(DataDir);
             Directory.CreateDirectory(CacheDir);
             Directory.CreateDirectory(VideoCacheDir);
+            Directory.CreateDirectory(PlayCacheDir);
             Directory.CreateDirectory(WebView2Dir);
             Directory.CreateDirectory(FontDir);
         }
@@ -167,6 +185,7 @@ public static class AppPaths
         {
             Directory.CreateDirectory(CacheDir);
             Directory.CreateDirectory(VideoCacheDir);
+            Directory.CreateDirectory(PlayCacheDir);
         }
         catch
         {

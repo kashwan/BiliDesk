@@ -108,6 +108,18 @@ public class AppSettings
     public bool ShowRelatedVideos { get; set; } = true;
 
     /// <summary>
+    /// 播放器右侧详情栏左缘那条「展开/收起」把手是否显示(默认**开**)。
+    ///
+    /// ★ 它把详情栏(标题/UP 主/操作栏/简介或评论)铺满整个窗口、盖住视频,
+    ///   适合"只看评论/只看简介"的场景; 不需要的人可以在这里关掉, 那条窄条就不再出现。
+    /// ★ 关闭只影响**入口**, 不影响已经展开的状态: 用户已经点开的仍然能靠 Esc 收回,
+    ///   避免"关掉开关后卡在展开态出不来"(见 PlayerWindow.ApplyInfoPanelState)。
+    /// ★ 老配置没有这个字段 ⇒ 属性初始化值 true ⇒ 行为与改动前一致。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public bool ShowInfoExpandGrip { get; set; } = true;
+
+    /// <summary>
     /// 自动连播(2026-11-19 新增, 默认**开**)。
     ///
     /// ★ 播完后自动播下一条: 多P 视频先接下一个 P, 再接合集/番剧的下一集,
@@ -219,6 +231,16 @@ public class AppSettings
     /// 与搜索页的初始类别一致。★ 取值范围由 SettingsStore.SearchKind 夹取。
     /// </summary>
     public int LastSearchKind { get; set; }
+
+    /// <summary>
+    /// 上次长按倍速(鼠标长按视频区 / 长按快进键)用到的档位(2026-11-28, issue #131)。
+    ///
+    /// ★ 只可能是 1.5 / 2 / 3 三档之一(见 Helpers/FastForwardSpeedPolicy.Steps)。
+    ///   老配置没有这个字段 ⇒ 反序列化保留初始化值 2.0 ⇒ 与改动前"固定 2x 起步"一致;
+    ///   手改坏的越界值由 SettingsStore 读取时过 FastForwardSpeedPolicy.Normalize 收敛。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public float FastForwardRate { get; set; } = Helpers.FastForwardSpeedPolicy.Default;
 
     /// <summary>
     /// 旧字段(仅用于**读取**老配置, 兼容用)。
@@ -428,6 +450,20 @@ public class AppSettings
     public string UiFontFamily { get; set; } = "";
 
     /// <summary>
+    /// 快捷键覆盖项(2026-11-28 新增): key = 操作 id(如 "player.mute"), value = 组合键
+    /// (规范格式 "Ctrl+Shift+K")。
+    ///
+    /// ★ **只存改过的项**: 没出现的 id 一律用 Models/ShortcutCatalog 里的默认键 ——
+    ///   这样以后新增快捷键、或调整默认键时, 老配置不会被莫名其妙地改写。
+    /// ★ 空串 = 用户主动"清空绑定"(该操作不响应键盘), 与"没出现过"(使用默认键)是两件事,
+    ///   所以清空必须留下这条记录, 不能直接删除。
+    /// ★ 读取时的清洗见 Helpers.ShortcutMap.Build: 未知 id / 非法键 / 系统保留组合 /
+    ///   互相冲突的项都会被丢掉, 脏配置不会变成"设置页显示 A、实际按出来是 B"。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public Dictionary<string, string>? Shortcuts { get; set; }
+
+    /// <summary>
     /// 关闭主窗口时最小化到托盘(默认 true)。
     /// 关掉之后点右上角关闭键就是真的退出程序, 不再收到托盘里。
     /// 属性初始化就是 true —— 老配置缺这个字段时会保持初始化值, 于是"默认打开"自动成立。
@@ -447,6 +483,18 @@ public class AppSettings
     /// 老配置缺这个字段时保持初始化值 ⇒ "默认打开"自动成立, 不需要版本号兼容。
     /// </summary>
     public bool AutoCheckUpdate { get; set; } = true;
+
+    /// <summary>解析后的生效镜像前缀（空=直连），由开关+预设+自定义地址计算；UpdateChecker 只读它</summary>
+    public string UpdateMirror { get; set; } = "";
+
+    /// <summary>是否启用更新镜像(默认 false = 直连 GitHub)</summary>
+    public bool UpdateMirrorEnabled { get; set; }
+
+    /// <summary>镜像预设: gh-proxy / 自定义（ghfast、ghproxy 实测不可用, 2026-11-29 移除）</summary>
+    public string UpdateMirrorPreset { get; set; } = "gh-proxy";
+
+    /// <summary>自定义镜像地址(仅预设=自定义时生效; 支持前缀或含 {url} 的模板)</summary>
+    public string UpdateMirrorCustom { get; set; } = "";
 
     /// <summary>
     /// 用户点过「跳过此版本」的版本号(如 "1.2.0")。空 = 没跳过任何版本。
@@ -472,6 +520,16 @@ public class AppSettings
     /// 老配置缺这个字段时保持初始化值 ⇒ "默认打开"自动成立, 不需要版本号兼容。
     /// </summary>
     public bool NoLogin1080P { get; set; } = true;
+
+    /// <summary>
+    /// 是否开启**崩溃转储**(2026-11-28 新增, 默认关)。
+    ///
+    /// 原生层崩溃(libvlc 里的 0xc0000005)不是 .NET 异常, 全局兜底处理器一次都跑不到,
+    /// errors.txt 里一个字都没有 —— 只能靠 minidump 定位(见 Services/CrashDumpService)。
+    /// 老配置缺这个字段 ⇒ false ⇒ 默认关, 不需要版本兼容。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public bool CrashDumpEnabled { get; set; }
 
     /// <summary>
     /// 视频线路(CDN)选择策略。默认**跟随服务端** ——

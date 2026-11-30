@@ -212,6 +212,10 @@ public partial class PlayerWindow : FluentWindow
             try { _mp?.Dispose(); } catch { }
             try { VideoView?.Dispose(); } catch { }
         }
+        // 播放缓存(issue #67): 视频窗口关闭 = "整条视频结束", 此时才清掉本窗口的本地缓存。
+        // 放在原生播放器释放之后: 确保代理上不再有在途请求, 再删文件才不会撞占用。
+        try { _playCacheSession?.Dispose(); } catch { /* 清理失败下次启动 Prune */ }
+        _playCacheSession = null;
         // 注意: 绝不释放 _libVLC —— 它是进程级共享实例(见 VlcCore),
         // 由 App.OnExit 统一释放。窗口级别的反复创建/销毁不会再触碰原生库生命周期。
         if (_playerRegistered)
@@ -232,6 +236,8 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.RelatedVideosChanged -= OnRelatedVideosSettingChanged;
         // 自动连播: 退订 + 收掉倒计时(表已由 StopAllTimers 停过, 这里清状态)
         Svc.Settings.AutoPlayNextChanged -= OnAutoPlayNextSettingChanged;
+        // 详情栏展开把手: 退订(纯显隐同步, 没有在途任务要收)
+        Svc.Settings.InfoExpandGripChanged -= OnInfoExpandGripSettingChanged;
         CancelAutoPlayCountdown();
         // 字幕: 退订 + 掐掉还没回来的请求(在飞的下载不能留着写已关闭窗口的状态)
         Svc.Settings.SubtitleSettingsChanged -= OnSubtitleSettingsChanged;
