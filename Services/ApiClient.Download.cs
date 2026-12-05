@@ -128,24 +128,20 @@ public partial class ApiClient
             if (root.TryGetProperty("dash", out var dash) && dash.ValueKind == JsonValueKind.Object)
             {
                 if (dash.TryGetProperty("audio", out var audios))
-                    CollectAudioCandidates(audioCandidates, audios, fromFlac: false, fromDolby: false);
+                    PlayUrlSelection.CollectAudioCandidates(audioCandidates, audios, fromFlac: false, fromDolby: false);
                 if (dash.TryGetProperty("dolby", out var dolby) &&
                     dolby.ValueKind == JsonValueKind.Object &&
                     dolby.TryGetProperty("audio", out var dolbyAudio))
-                    CollectAudioCandidates(audioCandidates, dolbyAudio, fromFlac: false, fromDolby: true);
+                    PlayUrlSelection.CollectAudioCandidates(audioCandidates, dolbyAudio, fromFlac: false, fromDolby: true);
                 if (dash.TryGetProperty("flac", out var flac) &&
                     flac.ValueKind == JsonValueKind.Object &&
                     (!flac.TryGetProperty("display", out var flacDisplay) ||
                      flacDisplay.ValueKind != JsonValueKind.False) &&
                     flac.TryGetProperty("audio", out var flacAudio))
-                    CollectAudioCandidates(audioCandidates, flacAudio, fromFlac: true, fromDolby: false);
+                    PlayUrlSelection.CollectAudioCandidates(audioCandidates, flacAudio, fromFlac: true, fromDolby: false);
             }
 
-            AudioCandidate? bestAudio = null;
-            foreach (var a in audioCandidates)
-                if (bestAudio == null || AudioRank(a) > AudioRank(bestAudio) ||
-                    (AudioRank(a) == AudioRank(bestAudio) && a.Bandwidth > bestAudio.Bandwidth))
-                    bestAudio = a;
+            var bestAudio = PlayUrlSelection.SelectAudio(audioCandidates, AudioTier.Auto);
 
             var audioUrls = new List<string>();
             var audioLabel = "";

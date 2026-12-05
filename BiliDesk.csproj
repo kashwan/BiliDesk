@@ -61,6 +61,11 @@
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
   </ItemGroup>
 
+  <!-- 选择器/策略类的内部实现需要被测试工程直接覆盖 -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="BiliDesk.Tests" />
+  </ItemGroup>
+
   <!-- 发行包里的许可与第三方说明(安装器载荷会带上) -->
   <ItemGroup>
     <Content Include="LICENSE" Link="LICENSE.txt">

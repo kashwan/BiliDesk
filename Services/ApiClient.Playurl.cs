@@ -262,104 +262,6 @@ public partial class ApiClient
     private static long ToEpoch(DateTime local)
         => new DateTimeOffset(local).ToUnixTimeSeconds();
 
-    /// <summary>一条 DASH 音轨候选(普通 AAC / 杜比 / Hi-Res 无损)。</summary>
-    private sealed class AudioCandidate
-    {
-        public int Id { get; init; }
-        public long Bandwidth { get; init; }
-        public string Codecs { get; init; } = "";
-        public bool FromFlac { get; init; }
-        public bool FromDolby { get; init; }
-        public JsonElement Json { get; init; }
-        public List<string> Urls { get; init; } = new();
-    }
-
-    /// <summary>音轨优先级: 无损 > 杜比 > 192K/132K/64K AAC。</summary>
-    private static int AudioRank(AudioCandidate a)
-    {
-        if (a.FromFlac) return 400;
-        if (a.FromDolby) return 300;
-        return a.Id switch
-        {
-            30280 => 200,   // 192K
-            30232 => 180,   // 132K
-            30216 => 160,   // 64K
-            _ => 100
-        };
-    }
-
-    /// <summary>
-    /// 按用户**指定档位**打分。返回值 int.MinValue = 这一档被排除(不参与比较)。
-    ///
-    /// 降级规则(与画质那边同一套思路):
-    ///   · 精确命中指定档 → 最高分(1000 + 档位高度), 保证一定排第一;
-    ///   · 比指定档**低**的可用档 → 500 + 高度, 取其中最高的那条(用户宁可低也不要没有);
-    ///   · 比指定档**高**的可用档 → 100 + 高度, 只有在"低的都没有"时才会用到
-    ///     (例如用户选了 132K, 而这条视频只有无损 —— 有声音总比没声音好)。
-    /// ★ 为什么不直接返回 AudioRank: 那个是"音质绝对值排序", 无法表达"我要 132K, 有 192K 时
-    ///   不要拿 192K 顶上" —— 用户指定档位就是要那个码率(省带宽 / 设备兼容)。
-    /// </summary>
-    private static int AudioRank(AudioCandidate a, AudioTier wanted)
-    {
-        if (wanted == AudioTier.Auto) return AudioRank(a);
-        var wantLevel = AudioPreference.LevelOf((int)wanted);
-        var level = AudioPreference.LevelOf(a.Id);
-        // flac/dolby 节点里的 id 实测就是 30251/30250, 但兜底按来源再确认一次 ——
-        // 某些视频的 dolby 节点 id 可能是别的值(接口历史上变过), 不能只信 id。
-        if (a.FromFlac && level < AudioPreference.LevelOf(30251)) level = AudioPreference.LevelOf(30251);
-        if (a.FromDolby && level < AudioPreference.LevelOf(30250)) level = AudioPreference.LevelOf(30250);
-
-        if (level == wantLevel) return 1000 + level;
-        if (level < wantLevel) return 500 + level;
-        return 100 + level;
-    }
-
-    /// <summary>
-    /// 把 dash.audio / dash.dolby.audio / dash.flac.audio 里的一段节点收进候选表。
-    /// ★ flac.audio 是**对象**而不是数组(实测), dolby.audio 是数组 —— 两种都认。
-    /// ★ B 站同时给 baseUrl/backupUrl 与 base_url/backup_url, 两套字段都要读。
-    /// </summary>
-    private static void CollectAudioCandidates(List<AudioCandidate> into, JsonElement node,
-        bool fromFlac, bool fromDolby)
-    {
-        if (node.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var a in node.EnumerateArray())
-                CollectAudioCandidates(into, a, fromFlac, fromDolby);
-            return;
-        }
-        if (node.ValueKind != JsonValueKind.Object) return;
-
-        var urls = new List<string>();
-        var baseUrl = GetStr(node, "baseUrl");
-        if (baseUrl.Length == 0) baseUrl = GetStr(node, "base_url");
-        if (baseUrl.Length > 0) urls.Add(baseUrl);
-
-        var backup = node.TryGetProperty("backupUrl", out var bu) ? bu : default;
-        if (backup.ValueKind != JsonValueKind.Array && node.TryGetProperty("backup_url", out var bu2))
-            backup = bu2;
-        if (backup.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var u in backup.EnumerateArray())
-            {
-                var s = u.GetString();
-                if (!string.IsNullOrEmpty(s) && !urls.Contains(s)) urls.Add(s);
-            }
-        }
-        if (urls.Count == 0) return;
-
-        into.Add(new AudioCandidate
-        {
-            Id = GetInt(node, "id"),
-            Bandwidth = GetLong(node, "bandwidth"),
-            Codecs = GetStr(node, "codecs"),
-            FromFlac = fromFlac,
-            FromDolby = fromDolby,
-            Json = node,
-            Urls = urls,
-        });
-    }
-
     /// <summary>
     /// 「最近更新的关注 UP」列表(2026-11-06 新动态红点用)。
     ///
@@ -497,23 +399,14 @@ public partial class ApiClient
                 if (!string.IsNullOrEmpty(mUrl) && durlHonored)
                 {
                     // ★ 菜单优先级: DASH 目录 > durl 的 accept_quality。
-                    //   durl 列表只到 720P, 用它会把 1080P/4K 从菜单里抹掉。
-                    List<(int qn, string label)> menu;
+                    List<(int qn, string label)>? catalog = null;
                     if (catalogTask != null)
                     {
                         // 目录是可选增强: 限时等待, 超时就用 durl 自己的列表, 不拖住起播。
-                        try { menu = await catalogTask.WaitAsync(QualityCatalogTimeout); }
-                        catch (TimeoutException) { menu = FilterPlayableQualities(mQualities); }
+                        try { catalog = await catalogTask.WaitAsync(QualityCatalogTimeout); }
+                        catch (TimeoutException) { }
                     }
-                    else menu = FilterPlayableQualities(mQualities);
-                    if (menu.Count == 0 && mQualities.Count > 0)
-                        menu = FilterPlayableQualities(mQualities);
-                    // durl 实际拿到的档位必须在菜单里(目录偶尔可能漏掉这一档)
-                    if (mQn > 0 && !menu.Any(q => q.qn == mQn))
-                    {
-                        menu.Add((mQn, QnToLabel(mQn)));
-                        menu.Sort((a, b) => b.qn.CompareTo(a.qn));
-                    }
+                    var menu = PlayUrlSelection.MergeMenu(catalog, mQualities, mQn);
                     if (menu.Count > 0) qualities = menu;
                     return (true, null, mUrl, mBackups, durMux, qualities, mQn, null, null,
                         lastPlayMsMux, lastPlayCidMux, new List<int>(), 0);
@@ -566,79 +459,11 @@ public partial class ApiClient
 
                 if (dash.TryGetProperty("video", out var videos) && videos.ValueKind == JsonValueKind.Array)
                 {
-                    // 收集可用清晰度(按 id 去重, 从高到低)
-                    var seen = new HashSet<int>();
-                    foreach (var v in videos.EnumerateArray())
-                    {
-                        var id = GetInt(v, "id");
-                        if (id > 0 && seen.Add(id))
-                            qualities.Add((id, QnToLabel(id)));
-                    }
-                    qualities.Sort((a, b) => b.qn.CompareTo(a.qn));
-                    // ★ 菜单只列**能正常渲染**的档(2026-11-14): 杜比视界/HDR/8K 在这里挡掉。
-                    //   fnval=4048 是为了音轨(无损/杜比)才带上的, 它顺带把这三档视频流也
-                    //   放进了 dash.video; 但播放器渲染不了它们, 列出来只会让用户点了发现
-                    //   画面发灰/卡死。选流逻辑不受影响(见下面的兜底)。
-                    FilterPlayableQualities(qualities);
-
-                    // 选流: 不超过请求 qn 的最高清晰度; **同档优先 HEVC**。
-                    //
-                    // ★ 为什么同档优先 hevc 而不是 avc(2026-09-28 实测, 见下):
-                    //   同一个视频(限免 4K 样片 BV1NGZtBwELa)同一档清晰度, 服务端同时给
-                    //   avc 与 hevc 两条流, 声明码率差一倍:
-                    //       id=120(4K)    avc 12.60Mbps   hevc 7.03Mbps   (hevc 省 44%)
-                    //       id=112(1080P+) avc  4.17Mbps   hevc 2.63Mbps   (省 37%)
-                    //       id=80 (1080P)  avc  2.67Mbps   hevc 1.34Mbps   (省 50%)
-                    //   同画质(同一档 qn)下 hevc 只要一半左右的数据量。原来"同档优先 avc"等于
-                    //   每次起播/跳转都要多搬 40%~100% 的字节 —— 4K 档最明显, 这正是
-                    //   "缓冲特别久"的主因之一。硬解(VLC 默认 avcodec-hw=any)对 hevc 与 avc
-                    //   同样支持, 所以这不是"拿兼容性换速度"。
-                    //   av01(若有)排在最后: 体积更小但硬解支持面窄, 不主动选。
-                    JsonElement best = default; int bestId = 0; int bestRank = -1;
-                    foreach (var v in videos.EnumerateArray())
-                    {
-                        var id = GetInt(v, "id");
-                        var codec = GetStr(v, "codecs");
-                        if (id <= 0 || id > qn) continue;
-                        var rank = CodecRank(codec);
-                        if (bestId == 0 || id > bestId || (id == bestId && rank > bestRank))
-                        {
-                            best = v; bestId = id; bestRank = rank;
-                        }
-                    }
-                    // 请求的 qn 不可用时取最高档(同档仍按上面的编码优先级挑)
-                    // ★ 兜底也要守住"自动不落进杜比视界/HDR/8K"这条规则(2026-11-07):
-                    //   本分支原来没有任何过滤, 直接取整个列表的最高一条 —— 视频里有 DV 流时
-                    //   会挑中 126。而这条路径的触发条件恰恰是"qn 太低/该档没源", 用户此时
-                    //   最不想要的就是一条渲染不了的高档流。所以先只在"常规档"里挑,
-                    //   整条视频真的只有 DV/HDR/8K 时才退回原来的最高档(宁可播也别什么都不播)。
-                    if (bestId == 0 && videos.GetArrayLength() > 0)
-                    {
-                        var foundRegular = false;
-                        foreach (var v in videos.EnumerateArray())
-                        {
-                            var id = GetInt(v, "id");
-                            if (id <= 0 || QualityPreference.IsUnsupportedTier(id)) continue;
-                            var rank = CodecRank(GetStr(v, "codecs"));
-                            if (!foundRegular || id > bestId || (id == bestId && rank > bestRank))
-                            {
-                                best = v; bestId = id; bestRank = rank;
-                                foundRegular = true;
-                            }
-                        }
-                        if (!foundRegular)
-                        {
-                            foreach (var v in videos.EnumerateArray())
-                            {
-                                var id = GetInt(v, "id");
-                                var rank = CodecRank(GetStr(v, "codecs"));
-                                if (id > bestId || (id == bestId && rank > bestRank))
-                                {
-                                    best = v; bestId = id; bestRank = rank;
-                                }
-                            }
-                        }
-                    }
+                    // 收集清晰度、过滤不可渲染档、按 qn/编码优先级选视频流。
+                    // ★ 菜单只列能正常渲染的档(杜比视界/HDR/8K 在 PlayUrlSelection 里挡掉),
+                    //   同档优先 HEVC, 请求档不可用时退回常规最高档。
+                    var (best, bestId, dashQualities) = PlayUrlSelection.SelectDashVideo(videos, qn);
+                    qualities = dashQualities;
                     if (bestId > 0)
                     {
                         // ★ 线路选择交给 CdnService(2026-10-03 新增, 设置页可配)。
@@ -683,20 +508,20 @@ public partial class ApiClient
                                       (audioTier != null && AudioPreference.Normalize(audioTier ?? AudioTier.Auto) != AudioTier.Auto);
                 var audioCandidates = new List<AudioCandidate>();
                 if (dash.TryGetProperty("audio", out var audios))
-                    CollectAudioCandidates(audioCandidates, audios, fromFlac: false, fromDolby: false);
+                    PlayUrlSelection.CollectAudioCandidates(audioCandidates, audios, fromFlac: false, fromDolby: false);
                 if (wantHighQuality)
                 {
                     if (dash.TryGetProperty("dolby", out var dolby) &&
                         dolby.ValueKind == JsonValueKind.Object &&
                         dolby.TryGetProperty("audio", out var dolbyAudio))
-                        CollectAudioCandidates(audioCandidates, dolbyAudio, fromFlac: false, fromDolby: true);
+                        PlayUrlSelection.CollectAudioCandidates(audioCandidates, dolbyAudio, fromFlac: false, fromDolby: true);
                     if (dash.TryGetProperty("flac", out var flac) &&
                         flac.ValueKind == JsonValueKind.Object &&
                         // display=false 表示服务端不给这一档(常见于无权限/未开放)
                         (!flac.TryGetProperty("display", out var flacDisplay) ||
                          flacDisplay.ValueKind != JsonValueKind.False) &&
                         flac.TryGetProperty("audio", out var flacAudio))
-                        CollectAudioCandidates(audioCandidates, flacAudio, fromFlac: true, fromDolby: false);
+                        PlayUrlSelection.CollectAudioCandidates(audioCandidates, flacAudio, fromFlac: true, fromDolby: false);
                 }
 
                 if (audioCandidates.Count > 0)
@@ -708,30 +533,8 @@ public partial class ApiClient
 
                     // 选轨: 用户指定档位时按"精确命中 → 不高于它的最高可用档 → 最低的更高档"降级;
                     // 自动档则按 Hi-Res > 杜比 > 192K > 132K > 64K; 同档再比带宽。
-                    // 音轨虽然只有 0.1~1.5Mbps, 但 DASH 是靠 input-slave 挂进来的:
-                    // 它拉不动会连累整个 input 的起播与跳转(见 DashRemuxer 里"音轨 EOF 拖垮 input")。
                     var wanted = AudioPreference.Normalize(audioTier ?? AudioTier.Auto);
-                    AudioCandidate? bestAudio = null;
-                    var bestRank = int.MinValue;
-                    foreach (var a in audioCandidates)
-                    {
-                        var rank = AudioRank(a, wanted);
-                        if (rank == int.MinValue) continue;      // 这一档被用户的指定档位排除了
-                        if (bestAudio == null || rank > bestRank ||
-                            (rank == bestRank && a.Bandwidth > bestAudio.Bandwidth))
-                        {
-                            bestAudio = a;
-                            bestRank = rank;
-                        }
-                    }
-                    // 指定档位一个都没命中(比如选了无损但这条视频没有无损): 退回到"最接近"的可用档,
-                    // 绝不让用户落到"没有音轨"这条路上。
-                    if (bestAudio == null)
-                    {
-                        foreach (var a in audioCandidates)
-                            if (bestAudio == null || a.Bandwidth > bestAudio.Bandwidth)
-                                bestAudio = a;
-                    }
+                    var bestAudio = PlayUrlSelection.SelectAudio(audioCandidates, wanted);
 
                     if (bestAudio != null && bestAudio.Urls.Count > 0)
                     {
@@ -785,7 +588,7 @@ public partial class ApiClient
                 return (false, "DASH 与 durl 都没能取到可播放的地址(可能是大会员/付费专属, 或该清晰度无源)",
                     null, new List<string>(), 0, qualities, 0, null, null, 0, 0,
                     new List<int>(), 0);
-            if (mQualities2.Count > 0) qualities = FilterPlayableQualities(mQualities2);
+            if (mQualities2.Count > 0) qualities = PlayUrlSelection.MergeMenu(null, mQualities2, mQn2);
             return (true, null, mUrl2, mBackups2, dur2, qualities, mQn2, null, null,
                 lastPlayMs2, lastPlayCid2, new List<int>(), 0);
         }
