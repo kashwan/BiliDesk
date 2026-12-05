@@ -169,6 +169,8 @@ public static class SettingsSearchCatalog
                 "pcdn 屏蔽 点对点 带宽"),
             new(TabPlayback, TabTitles[TabPlayback], "兼容性", "硬件解码",
                 "硬解 软解 解码 卡住 冻结 画面 显卡 nvidia"),
+            new(TabPlayback, TabTitles[TabPlayback], "兼容性", "平滑播放",
+                "平滑 插帧 24fps 抖动 judder 流畅 帧率 video-sync interpolation"),
             new(TabPlayback, TabTitles[TabPlayback], "弹幕", "显示弹幕",
                 "弹幕 显示 隐藏 danmaku"),
             new(TabPlayback, TabTitles[TabPlayback], "弹幕", "智能屏蔽",
