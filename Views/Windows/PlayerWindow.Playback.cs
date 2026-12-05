@@ -802,6 +802,7 @@ public partial class PlayerWindow : FluentWindow
         _mpvBuffering = e.Active;
         if (e.Active)
         {
+            UpdateCacheProgress(e.Percent);
             if (_ended)
             {
                 _mpvBuffering = false;
@@ -823,6 +824,8 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
+        _mpvCachePercent = -1;
+        _mpvCachePercentAt = 0;
         HideBufferingIfShown();
     }
 
@@ -839,8 +842,26 @@ public partial class PlayerWindow : FluentWindow
             _playWatch = null;
         }
         _mpvBuffering = false;
+        _mpvCachePercent = -1;
+        _mpvCachePercentAt = 0;
         HideBufferingIfShown();
     }
+
+    /// <summary>
+    /// 记录缓存百分比的变化。mpv 的 cache-buffering-state 只在变化时推一次;
+    /// 上层用它判断“位置冻住但缓存在涨 = 正常缓冲”。
+    /// </summary>
+    private void UpdateCacheProgress(int percent)
+    {
+        if (percent < 0 || percent == _mpvCachePercent) return;
+        _mpvCachePercent = percent;
+        _mpvCachePercentAt = Environment.TickCount64;
+    }
+
+    /// <summary>缓存是否仍在增长(最近 <see cref="CacheProgressQuietMs"/> 内百分比变过)。</summary>
+    private bool IsCacheProgressing()
+        => _mpvBuffering && _mpvCachePercentAt > 0 &&
+           Environment.TickCount64 - _mpvCachePercentAt < CacheProgressQuietMs;
 
     // --- 播放中途卡顿检测 ---
     // 在每 500ms 一次的进度刷新里比较 _engine.Time 有没有推进: 连续几个心跳原地不动就是卡住了。
@@ -853,6 +874,15 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>mpv 是否正在等缓存(paused-for-cache)。true 时不让自愈逻辑收掉缓冲遮罩。</summary>
     private bool _mpvBuffering;
+
+    /// <summary>mpv cache-buffering-state 的最近取值(-1 = 尚未收到)。</summary>
+    private int _mpvCachePercent = -1;
+
+    /// <summary>上一次缓存百分比变化的时刻(TickCount64)。</summary>
+    private long _mpvCachePercentAt;
+
+    /// <summary>缓存百分比静默多久视为停止增长(小于 StallRecoveryPolicy 的 6s/10s 阈值)。</summary>
+    private const int CacheProgressQuietMs = 3_000;
 
     /// <summary>连续几次心跳没推进才算卡顿(2 * 500ms ≈ 1 秒, 正常的缓冲抖动不会被判成卡顿)</summary>
     private const int StallTicksToReport = 2;
@@ -951,6 +981,7 @@ public partial class PlayerWindow : FluentWindow
         if (_stallLastMs >= 0 && Math.Abs(now - _stallLastMs) < StallIdleToleranceMs)
         {
             _stallTicks++;
+            var cacheProgressing = IsCacheProgressing();
             if (_stallTicks >= StallTicksToReport && LoadingOverlay != null &&
                 LoadingOverlay.Visibility != Visibility.Visible &&
                 // 失败遮罩(含"自动重连失败，请点重试")已经在屏幕上时不要再弹缓冲遮罩
@@ -961,10 +992,12 @@ public partial class PlayerWindow : FluentWindow
                 // 给 BufferPolicy 记一笔(按 CDN host 归因): 同一线路 60s 内卡 2 次,
                 // 后续媒体自动加深 1s 预读 —— 只影响下一条, 不动当前在播的源。
                 // ★ 用"真正在拉的那条流": 聆听态是音轨 host, 拿视频地址归因会记错 CDN。
-                BufferPolicy.ReportStall(CurrentMediaUrl);
+                // ★ 2026-12: 缓存还在涨的正常缓冲不算线路劣化, 不要给下一条加深。
+                if (!cacheProgressing) BufferPolicy.ReportStall(CurrentMediaUrl);
                 // 诊断: 用户报"卡住"时, 这行能说明是"位置冻住了"(而不是没起播)
                 PlayerLog.Write(
                     $"[Stall] 播放位置冻结 pos={now}ms listen={_isListenMode} " +
+                    $"cache={_mpvCachePercent}% progressing={cacheProgressing} " +
                     $"host={HostOf(CurrentMediaUrl)}\n");
             }
 
@@ -973,7 +1006,8 @@ public partial class PlayerWindow : FluentWindow
             // 决策(阈值/退避/上限)全在 StallRecoveryPolicy, 这里只负责执行动作。
             // ★ 正在换清晰度时不算"可救": 那条路自己会重建 input, 两边一起动手会互相打断。
             var recoverable = !_stallRecoveryInFlight && !_switchingQuality;
-            var action = _stallPolicy.Tick(Environment.TickCount64, frozen: true, recoverable: recoverable);
+            var action = _stallPolicy.Tick(Environment.TickCount64, frozen: true, recoverable: recoverable,
+                cacheProgressing: cacheProgressing);
             HandleStallAction(action, now);
             return;
         }

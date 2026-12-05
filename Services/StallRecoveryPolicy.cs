@@ -40,6 +40,8 @@ public enum StallRecoveryAction
 ///   仍失败    收手(GiveUp), 让 UI 给出「重试」入口, 不再无限转圈
 ///
 /// ★ 位置一旦推进就 <see cref="OnAdvance"/> 全部归零: 卡顿结束了, 重建预算也该还回去。
+/// ★ 2026-12: mpv 的 cache-buffering-state 仍在增长时不算卡死 —— 这是正常缓冲, 重建只会丢掉
+///   正在灌的缓存。缓存停止增长后才开始累计上面的时间轴。
 /// </summary>
 public sealed class StallRecoveryPolicy
 {
@@ -102,9 +104,25 @@ public sealed class StallRecoveryPolicy
     /// <param name="nowMs">当前时刻(Environment.TickCount64)</param>
     /// <param name="frozen">播放位置是否已经停住(由调用方按 _mp.Time 判定)</param>
     /// <param name="recoverable">此刻是否**允许**动播放器(不在拖动/seek 等待/重建途中, 且播放器确实在播)</param>
-    public StallRecoveryAction Tick(long nowMs, bool frozen, bool recoverable)
+    /// <param name="cacheProgressing">mpv 的 cache-buffering-state 是否仍在增长(缓存还在填 = 正常缓冲, 不是卡死)</param>
+    public StallRecoveryAction Tick(long nowMs, bool frozen, bool recoverable,
+        bool cacheProgressing = false)
     {
         if (_gaveUp) return StallRecoveryAction.None;
+
+        // ★ 2026-12: 位置冻结 + 缓存在涨 = mpv 正在正常缓冲。这时不累计冻结时间、
+        //   不消耗重建预算, 更不该重建(重建会把正在灌的缓存全丢掉, 弱网下越救越慢)。
+        //   缓存停止增长后从 0 开始计时, 仍受原来的 6s/10s/退避约束。
+        if (cacheProgressing)
+        {
+            _frozenSince = -1;
+            // 重建后如果缓存又开始涨, 把下一次重试继续往后推 —— 不要在缓存刚停时
+            // 因为旧 _nextAttemptAt 已过就立刻再重建一次。
+            if (_rebuilds > 0)
+                _nextAttemptAt = Math.Max(_nextAttemptAt,
+                    nowMs + BackoffMs[Math.Min(_rebuilds - 1, BackoffMs.Length - 1)]);
+            return StallRecoveryAction.None;
+        }
 
         if (!frozen)
         {

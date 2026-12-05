@@ -439,8 +439,16 @@ public sealed class MpvEngine : IDisposable
                 break;
             }
             case "cache-buffering-state":
-                _cachePercent = (int)Math.Clamp(Math.Round(e.AsDouble()), 0, 100);
+            {
+                var percent = (int)Math.Clamp(Math.Round(e.AsDouble()), 0, 100);
+                var changed = percent != _cachePercent;
+                _cachePercent = percent;
+                // 缓存还在涨是“正常缓冲”的证据; 把百分比变化推给上层用于判断
+                // “位置冻住但缓存在涨”不应触发重建。
+                if (changed && _pausedForCache)
+                    BufferingChanged?.Invoke(this, new PlayerBufferingEventArgs(true, percent));
                 break;
+            }
             case "eof-reached" when e.Value is true:
                 _state = PlayerState.Ended;
                 break;
