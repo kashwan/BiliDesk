@@ -41,6 +41,7 @@ public sealed class MpvEngine : IDisposable
     private bool _pausedForCache;
     private int _cachePercent;
     private bool _endRaised;
+    private bool _fileLoadedForCurrent;
     private PlayerState _state = PlayerState.Idle;
     private bool _disposed;
     private int _disposeStarted;
@@ -186,6 +187,7 @@ public sealed class MpvEngine : IDisposable
         _pausedForCache = false;
         _cachePercent = 0;
         _endRaised = false;
+        _fileLoadedForCurrent = false;
         _timeThrottle.Reset();
         return _player.Load(request) >= 0;
     }
@@ -332,6 +334,7 @@ public sealed class MpvEngine : IDisposable
     {
         if (_disposed) return;
         _state = PlayerState.Playing;
+        _fileLoadedForCurrent = true;
         _videoCodec = _player.GetString("video-codec");
         var requested = _player.GetString("hwdec");
         var current = _player.GetString("hwdec-current");
@@ -474,6 +477,9 @@ public sealed class MpvEngine : IDisposable
                 break;
             }
             case "eof-reached" when e.Value is true:
+                // keep-open 的 eof-reached 会持续为 true; 新 Play 之后在 FILE_LOADED 前
+                // 的旧事件不能把新 input 提前标成已播完。
+                if (!_fileLoadedForCurrent) break;
                 _state = PlayerState.Ended;
                 if (!_endRaised)
                 {
