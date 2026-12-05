@@ -64,15 +64,20 @@ public partial class App : Application
         };
         try
         {
-            File.AppendAllText(AppPaths.LogFile,
-                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] 进程启动, 版本 {AppVersion}\n");
-            File.AppendAllText(AppPaths.LogFile,
-                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] WPF 渲染模式: " +
-                $"{(useSoftwareRendering ? "软件" : "默认/硬件")}, 主适配器: " +
-                $"{DisplayAdapterInfo.GetPrimaryAdapterName() ?? "未知"}\n");
-            File.AppendAllText(AppPaths.LogFile,
-                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] 显示适配器: " +
-                $"{DisplayAdapterInfo.GetAdapterSummary()}\n");
+            lock (LogGate)
+            {
+                // ★ 2026-12: 启动写日志也走轮转 —— 老版本可能已经留下十几 MB 的 errors.txt，
+                //   新版本第一次启动就应该把它裁到 1MB 以内，而不是等下一次异常。
+                AppendWithRotation(
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] 进程启动, 版本 {AppVersion}\n");
+                AppendWithRotation(
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] WPF 渲染模式: " +
+                    $"{(useSoftwareRendering ? "软件" : "默认/硬件")}, 主适配器: " +
+                    $"{DisplayAdapterInfo.GetPrimaryAdapterName() ?? "未知"}\n");
+                AppendWithRotation(
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] 显示适配器: " +
+                    $"{DisplayAdapterInfo.GetAdapterSummary()}\n");
+            }
         }
         catch { /* 心跳写失败不阻塞启动 */ }
     }
@@ -410,26 +415,13 @@ public partial class App : Application
         {
             lock (LogGate)
             {
-                // 上限保护: errors.txt 只保留最近的错误(发布后没有任何清理它的途径,
-                // 无限追加会在装了几年后变成几十 MB 的"古董日志", 反而没人看)。
-                // ★ 2026-11-07 改为轮转而不是整份删除: 旧版超 1MB 直接 f.Delete(),
-                //   正要排查的问题现场说没就没; 挪成 errors.txt.old, 现场永远保留最近两份。
-                var f = new FileInfo(AppPaths.LogFile);
-                if (f.Exists && f.Length > 1024 * 1024)
-                {
-                    var old = AppPaths.RotatedLogFile;
-                    try { f.MoveTo(old, overwrite: true); }
-                    catch { try { f.Delete(); } catch { /* 挪不掉也删不掉, 追加继续 */ } }
-                }
-
                 // ★ 带调用栈: SessionManager 这类"守卫主动上报"的合成异常没有原始堆栈,
                 //   不补栈的话日志里只有一句话, 定位不到是哪条调用路径触发的。
                 // ★ ex 本身有堆栈时原样输出(ToString 已含), 只给"干净"的合成异常补。
                 var hasStack = !string.IsNullOrEmpty(ex.StackTrace);
                 var body = hasStack ? ex.ToString() : ex + Environment.NewLine + Environment.NewLine +
                     new System.Diagnostics.StackTrace(1);
-                File.AppendAllText(AppPaths.LogFile,
-                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {body}\n\n");
+                AppendWithRotation($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {body}\n\n");
             }
         }
         catch
@@ -450,7 +442,7 @@ public partial class App : Application
         if (!Monitor.TryEnter(LogGate, timeoutMs)) return false;
         try
         {
-            File.AppendAllText(AppPaths.LogFile,
+            AppendWithRotation(
                 $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] {note}\n\n");
             return true;
         }
@@ -467,14 +459,14 @@ public partial class App : Application
     /// <summary>
     /// 记一条**非异常**的诊断信息(2026-11-20, issue #98: 视频输出模块 / NVIDIA overlay 是否注入)。
     /// ★ 只在排查开关(如 BILIDESK_MPV_DEBUG=1)下调用, 普通运行不写;
-    ///   因此不做单独的轮转 —— 它会追加到与错误日志同一个文件, 轮转由 <see cref="ReportError"/> 负责。
+    ///   与错误日志共用 errors.txt 与轮转策略(见 <see cref="AppendWithRotation"/>)。
     /// </summary>
     public static void ReportNote(string note)
     {
         try
         {
             lock (LogGate)
-                File.AppendAllText(AppPaths.LogFile,
+                AppendWithRotation(
                     $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [诊断] {note}\n\n");
         }
         catch
@@ -482,6 +474,50 @@ public partial class App : Application
             // 诊断写入失败不影响任何功能
         }
     }
+
+    /// <summary>
+    /// errors.txt 的统一追加入口(调用方已持有 LogGate)。
+    ///
+    /// ★★★ 2026-12: 以前轮转只写在 <see cref="ReportError"/> 里, 而冻结看门狗走的是
+    ///   <see cref="TryReportNote"/>/<see cref="ReportNote"/> —— 一次冻结可能带上整份
+    ///   DiagnosticsState 快照, 长期运行后 errors.txt 会涨到十几 MB(实机 16MB)。
+    ///   现在所有错误/诊断写入都走这里, 超过 1MB 就轮转到 errors.txt.old,
+    ///   errors.txt 永远只保留最近两份、总量约 2MB。
+    /// </summary>
+    private static void AppendWithRotation(string text)
+    {
+        var path = AppPaths.LogFile;
+        var f = new FileInfo(path);
+        if (f.Exists && f.Length > LogRotateBytes)
+        {
+            try
+            {
+                var old = AppPaths.RotatedLogFile;
+                if (f.Length > LogRotateBytes * 4)
+                {
+                    // 老版本可能已经堆出十几 MB 的 errors.txt: 只把最后 1MB 留成 .old,
+                    // 不让轮转把整份巨型文件原样保留下来。
+                    using var src = f.OpenRead();
+                    src.Seek(-LogRotateBytes, SeekOrigin.End);
+                    using var dst = File.Create(old);
+                    src.CopyTo(dst);
+                    src.Close();
+                    File.Delete(path);
+                }
+                else
+                {
+                    f.MoveTo(old, overwrite: true);
+                }
+            }
+            catch
+            {
+                try { File.Delete(path); } catch { /* 挪不掉也删不掉, 追加继续 */ }
+            }
+        }
+        File.AppendAllText(path, text);
+    }
+
+    private const long LogRotateBytes = 1024 * 1024;
 
     /// <summary>错误弹框节流: 同一分钟内最多弹两次, 其余只记日志(见 DispatcherUnhandledException 里的说明)。</summary>
     private static DateTime _lastErrorDialogUtc;
