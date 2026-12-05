@@ -418,14 +418,30 @@ public sealed class MpvPlayer : IDisposable
         // ★ Interlocked: 两个线程并发 Dispose(快速连续关窗/窗口复用)会 double-free 原生句柄。
         if (Interlocked.Exchange(ref _disposeStarted, 1) != 0) return;
         _disposed = true;
+        var eventThread = _eventThread;
         try { MpvNative.mpv_command_string(_handle, "quit"); } catch { }
-        try { _eventThread?.Join(1500); } catch { }
-        if (_eventThread is { IsAlive: true })
+        if (eventThread != null && !eventThread.Join(1_500))
         {
-            // 事件线程没在 1.5s 内退出: 说明它仍可能在使用同一个 mpv_handle。
-            // mpv_terminate_destroy 与并发调用同时存在会直接崩 —— 宁可泄漏句柄也不能强拆。
-            _log?.Invoke("[mpv] 事件线程未在超时内退出, 放弃 terminate_destroy 以避免并发释放崩溃\n");
-            return;
+            // 可能只是正在处理最后一个事件; 再给一次 quit 和更长的等待。
+            try { MpvNative.mpv_command_string(_handle, "quit"); } catch { }
+            if (!eventThread.Join(2_000))
+            {
+                // 事件线程仍未退出: 不能与它并发 terminate_destroy(会原生访问违例)。
+                // ★ 2026-12: 不再直接放弃句柄 —— 转后台等它退出后再安全销毁;
+                //   进程关闭时后台线程来不及执行也只是随进程回收, 不会在运行期持续泄漏。
+                var handle = _handle;
+                _log?.Invoke("[mpv] 事件线程未在超时内退出, 转后台等待后再 terminate_destroy\n");
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try
+                    {
+                        eventThread!.Join();
+                        MpvNative.mpv_terminate_destroy(handle);
+                    }
+                    catch { }
+                });
+                return;
+            }
         }
         try { MpvNative.mpv_terminate_destroy(_handle); } catch { }
     }

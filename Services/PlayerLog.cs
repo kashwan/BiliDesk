@@ -24,8 +24,26 @@ public static class PlayerLog
     private const long MaxBytes = 4 * 1024 * 1024;
 
     private static readonly object Gate = new();
+    private static readonly object DiskGate = new();
     private static readonly System.Text.StringBuilder Pending = new();
+    private static readonly AutoResetEvent WriterSignal = new(false);
+    private static readonly ManualResetEventSlim FlushDone = new(false);
+    private static readonly Thread WriterThread;
     private static DateTime _pendingAt;
+    private static bool _flushRequested;
+
+    static PlayerLog()
+    {
+        // ★ 2026-12: 磁盘 I/O 全部挪到后台线程。mpv 的 warn/error 日志在事件线程上,
+        //   慢盘/杀软扫描时同步 AppendAllText 会把事件线程卡住, 进而让 MpvPlayer.Dispose
+        //   等不到事件线程退出, 只能泄漏原生句柄。这里 Write 只入内存, 写盘由这个线程做。
+        WriterThread = new Thread(WriterLoop)
+        {
+            IsBackground = true,
+            Name = "player-log-writer",
+        };
+        WriterThread.Start();
+    }
 
     /// <summary>
     /// 日志文件路径。**每次读取时按当前 <see cref="AppPaths.DataDir"/> 计算**,
@@ -44,57 +62,103 @@ public static class PlayerLog
             Pending.Append(stamped);
             if (_pendingAt == default) _pendingAt = DateTime.Now;
             if (Pending.Length >= 16 * 1024 || DateTime.Now - _pendingAt >= TimeSpan.FromSeconds(1))
-                FlushLocked();
+                WriterSignal.Set();
         }
+        // 不碰磁盘: 调用者可能是 mpv 事件线程或 UI 线程。
     }
 
     /// <summary>把缓冲日志一次性落盘; 播放器关窗与进程退出时调用。</summary>
     public static void Flush()
     {
-        lock (Gate) FlushLocked();
+        RequestFlush();
+        // 等后台线程把当前批写掉(最多 2 秒, 不把关闭流程挂死); 再兜底直接写一次。
+        FlushDone.Wait(2_000);
+        DrainPending(force: true);
     }
 
     /// <summary>
-    /// best-effort flush: 最多等 <paramref name="timeoutMs"/> 毫秒拿锁, 拿不到就放弃。
-    ///
-    /// ★ 专供崩溃处理路径: 那里绝不能为了抢一把可能永远拿不到的锁而把进程挂死 ——
-    ///   崩溃现场本来就可能正是"某个线程卡在写日志上", 用普通 <see cref="Flush"/>
-    ///   等于把最后一份证据一起丢掉。拿到锁后照常落盘; 拿不到就由调用方继续走。
+    /// best-effort flush: 最多等 <paramref name="timeoutMs"/> 毫秒让后台线程完成; 超时也不抛。
+    /// ★ 专供崩溃处理路径: 崩溃现场不能为了抢锁/等磁盘把进程挂死。
     /// </summary>
     public static void TryFlush(int timeoutMs)
     {
         if (timeoutMs < 0) timeoutMs = 0;
-        var taken = false;
         try
         {
-            Monitor.TryEnter(Gate, timeoutMs, ref taken);
-            if (taken) FlushLocked();
+            RequestFlush();
+            FlushDone.Wait(timeoutMs);
         }
         catch
         {
             // 崩溃路径: 任何异常都不再向上抛
         }
-        finally
+    }
+
+    private static void RequestFlush()
+    {
+        lock (Gate)
         {
-            if (taken)
+            FlushDone.Reset();
+            _flushRequested = true;
+        }
+        WriterSignal.Set();
+    }
+
+    private static void WriterLoop()
+    {
+        while (true)
+        {
+            try
             {
-                try { Monitor.Exit(Gate); } catch { /* 忽略 */ }
+                WriterSignal.WaitOne(250);
+                DrainPending(force: false);
+            }
+            catch
+            {
+                // 日志写盘失败不能让后台线程死掉; 下一轮继续。
             }
         }
     }
 
-    private static void FlushLocked()
+    /// <summary>把当前缓冲交给磁盘写入器; force=true 时忽略 1 秒/16KB 的批处理阈值。</summary>
+    private static void DrainPending(bool force)
     {
-        if (Pending.Length == 0) return;
-        var text = Pending.ToString();
-        Pending.Clear();
-        _pendingAt = default;
+        string? text = null;
+        var signalDone = false;
+        lock (Gate)
+        {
+            var now = DateTime.Now;
+            if (_flushRequested)
+            {
+                _flushRequested = false;
+                signalDone = true;
+                force = true;
+            }
+
+            if (Pending.Length > 0 &&
+                (force || Pending.Length >= 16 * 1024 || now - _pendingAt >= TimeSpan.FromSeconds(1)))
+            {
+                text = Pending.ToString();
+                Pending.Clear();
+                _pendingAt = default;
+            }
+        }
+
+        if (text != null) WriteText(text);
+        if (signalDone) FlushDone.Set();
+    }
+
+    private static void WriteText(string text)
+    {
         try
         {
-            Directory.CreateDirectory(AppPaths.DataDir);
-            var info = new FileInfo(FilePath);
-            if (info.Exists && info.Length > MaxBytes) Rotate();
-            File.AppendAllText(FilePath, text, Encoding.UTF8);
+            lock (DiskGate)
+            {
+                Directory.CreateDirectory(AppPaths.DataDir);
+                var info = new FileInfo(FilePath);
+                if (info.Exists && info.Length > MaxBytes) Rotate();
+                File.AppendAllText(FilePath, text, Encoding.UTF8);
+            }
         }
         catch
         {
