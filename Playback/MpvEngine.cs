@@ -32,6 +32,7 @@ public sealed class MpvEngine : IDisposable
     private long _startMs;
     private bool _isLive;
     private readonly string _requestedHwdec;
+    private readonly bool _smoothMotion;
     private int _loadGeneration;
     private int _decodeErrors;
     private long _decodeWindowAt = -1;
@@ -47,6 +48,7 @@ public sealed class MpvEngine : IDisposable
         ArgumentNullException.ThrowIfNull(options);
         _log = options.Log;
         _requestedHwdec = options.Hwdec;
+        _smoothMotion = options.SmoothMotion && !options.Headless;
         _player = new MpvPlayer(
             new MpvGlobalOptions
             {
@@ -55,6 +57,7 @@ public sealed class MpvEngine : IDisposable
                 Hwdec = options.Hwdec,
                 VerboseLog = options.VerboseLog,
                 AudioStreamSilence = options.AudioStreamSilence,
+                SmoothMotion = options.SmoothMotion,
             },
             options.Log);
 
@@ -156,6 +159,7 @@ public sealed class MpvEngine : IDisposable
             IsLive = media.IsLive,
             Referer = media.Referer,
             UserAgent = media.UserAgent,
+            SmoothMotion = _smoothMotion,
             CacheSecs = media.Buffer.ForwardCacheSeconds,
             DemuxerMaxBytesMb = media.Buffer.DemuxerMaxBytesMb,
             DemuxerMaxBackBytesMb = media.Buffer.DemuxerMaxBackBytesMb,

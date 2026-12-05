@@ -17,6 +17,9 @@ public sealed record MpvMediaRequest
 
     public bool IsLive { get; init; }
 
+    /// <summary>平滑播放: VOD 用 display-resample, 直播退回 audio。</summary>
+    public bool SmoothMotion { get; init; }
+
     /// <summary>B 站 CDN 校验的 Referer; 直播用直播间地址。</summary>
     public string Referer { get; init; } = "https://www.bilibili.com/";
 
@@ -48,6 +51,9 @@ public sealed record MpvGlobalOptions
 
     /// <summary>暂停时保持音频流(--audio-stream-silence)。</summary>
     public bool AudioStreamSilence { get; init; }
+
+    /// <summary>平滑播放(video-sync=display-resample + interpolation)。</summary>
+    public bool SmoothMotion { get; init; }
 }
 
 /// <summary>
@@ -92,6 +98,14 @@ public static class MpvOptions
 
         if (!o.Headless)
         {
+            if (o.SmoothMotion)
+            {
+                // 24fps 在 60Hz 屏上的 3:2 抖动, 靠 display-resample + interpolation 抹平。
+                // 直播会在 BuildStreamOptions 里改回 audio(插帧对持续流没有意义, 反而增加延迟)。
+                list.Add(Pair("video-sync", "display-resample"));
+                list.Add(Pair("interpolation", "yes"));
+                list.Add(Pair("tscale", "oversample"));
+            }
             if (o.Hwdec is "vulkan" or "vulkan-copy" or "nvdec")
             {
                 // Windows 上的 Vulkan 上下文是 winvk; 只写 gpu-api 不写 context 时组合不完整。
@@ -138,6 +152,12 @@ public static class MpvOptions
 
         // 视频流被 CDN 掐断时尽快重连(mpv 默认等 3~7 秒, 期间画面冻住、声音还在走)
         list.Add(Pair("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2"));
+
+        // 平滑播放: VOD 用 display-resample + 插帧, 直播固定 audio(不引入插帧延迟)。
+        // 这两个值每次 load 都写一遍, 避免上一条直播/点播的设置残留到下一条。
+        var smooth = r.SmoothMotion && !r.IsLive;
+        list.Add(Pair("video-sync", smooth ? "display-resample" : "audio"));
+        list.Add(Pair("interpolation", smooth ? "yes" : "no"));
 
         // ★ 2026-12: 真正决定网络缓冲的是 cache-secs(不是 demuxer-readahead-secs);
         //   mpv 文档明确 cache 开启时 cache-secs 会覆盖 readahead-secs。两个都写,

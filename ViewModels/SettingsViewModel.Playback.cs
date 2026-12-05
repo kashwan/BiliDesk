@@ -121,6 +121,28 @@ public partial class SettingsViewModel : ObservableObject
     public string AudioStreamSilenceHint =>
         "暂停时让音频设备继续输出静音，避免部分声卡/蓝牙耳机在暂停→恢复时爆音或断连；重新打开播放器生效";
 
+    // ----------------- 平滑播放(2026-12) -----------------
+
+    /// <summary>
+    /// 平滑播放(video-sync=display-resample + interpolation, 默认开)。
+    /// 主要改善 24fps 番剧/影视在 60Hz 屏幕上的 3:2 抖动; 直播自动退回 audio 同步。
+    /// </summary>
+    public bool SmoothMotion
+    {
+        get => Svc.Settings.SmoothMotion;
+        set
+        {
+            if (value == Svc.Settings.SmoothMotion) return;
+            Svc.Settings.SetSmoothMotion(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SmoothMotionHint));
+        }
+    }
+
+    public string SmoothMotionHint => Svc.Settings.SmoothMotion
+        ? "24fps 番剧/影视的画面更顺(减少 3:2 抖动); 直播自动关闭插帧。显卡吃力或出现掉帧时可关, 重新打开播放器生效"
+        : "已关闭, 按原始帧率呈现; 24fps 内容在高刷新率屏幕上可能有轻微抖动";
+
     // ----------------- 默认画质 -----------------
 
     /// <summary>默认画质下拉框的显示项(顺序即 QualityPreference.All 的顺序)</summary>

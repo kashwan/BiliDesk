@@ -74,6 +74,9 @@ public sealed record PlayerEngineOptions
     /// <summary>暂停时保持音频流(mpv --audio-stream-silence)。</summary>
     public bool AudioStreamSilence { get; init; }
 
+    /// <summary>平滑播放(video-sync=display-resample + interpolation)。</summary>
+    public bool SmoothMotion { get; init; }
+
     /// <summary>引擎自己的详细诊断日志(对应 mpv 的 msg-level=all=v)。</summary>
     public bool VerboseLog { get; init; }
 

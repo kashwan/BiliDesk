@@ -35,6 +35,9 @@ public sealed class MpvEngineHost : IDisposable
     /// <summary>暂停时保持音频流(mpv --audio-stream-silence)。</summary>
     public bool AudioStreamSilence { get; init; }
 
+    /// <summary>平滑播放(mpv video-sync=display-resample + interpolation)。</summary>
+    public bool SmoothMotion { get; init; }
+
     public MpvEngineHost(PlayerVideoView view, Action<string>? log = null)
     {
         _view = view ?? throw new ArgumentNullException(nameof(view));
@@ -167,6 +170,7 @@ public sealed class MpvEngineHost : IDisposable
             WindowHandle = hwnd.ToInt64(),
             Hwdec = Hwdec,
             AudioStreamSilence = AudioStreamSilence,
+            SmoothMotion = SmoothMotion,
             VerboseLog = verbose,
             Log = _log,
         });

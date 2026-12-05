@@ -78,6 +78,22 @@ public partial class SettingsStore
     public bool AudioStreamSilence { get; set; }
 
     /// <summary>
+    /// 平滑播放(mpv video-sync=display-resample + interpolation, 默认开)。
+    /// ★ 主要收益是 24fps 番剧/影视在 60Hz 屏上的 3:2 抖动; 30/60fps 内容基本无感。
+    /// ★ 直播自动用 video-sync=audio, 不参与插帧。
+    /// ★ 在播放器创建时生效: 改完重新打开播放器窗口即可。
+    /// </summary>
+    public bool SmoothMotion { get; set; } = true;
+
+    /// <summary>设置平滑播放并落盘</summary>
+    public void SetSmoothMotion(bool value)
+    {
+        if (SmoothMotion == value) return;
+        SmoothMotion = value;
+        Save();
+    }
+
+    /// <summary>
     /// 上次用的搜索类别(见 <see cref="Models.ContentKind"/>: 0=视频 1=直播间 2=番剧 3=UP主)。
     ///
     /// ★ 为什么要记住它(2026-11-12 用户报"番剧依然无法被搜索"):

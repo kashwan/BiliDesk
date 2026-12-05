@@ -294,6 +294,9 @@ public partial class SettingsStore
         // 暂停时保持音频流(mpv --audio-stream-silence); 老配置缺字段 ⇒ false。
         AudioStreamSilence = s.AudioStreamSilence;
 
+        // 平滑播放: 老配置缺字段 ⇒ AppSettings 初始化值 true。
+        SmoothMotion = s.SmoothMotion;
+
         // 上次的搜索类别: 老配置没这个字段 ⇒ 视频(与搜索页初始类别一致)。
         SearchKind = Enum.IsDefined(typeof(ContentKind), s.LastSearchKind)
             ? (ContentKind)s.LastSearchKind
@@ -506,6 +509,7 @@ public partial class SettingsStore
         AutoBufferPolicy = AutoBufferPolicy,
         HwdecMode = HwdecMode,
         AudioStreamSilence = AudioStreamSilence,
+        SmoothMotion = SmoothMotion,
         LastSearchKind = (int)SearchKind
     };
 

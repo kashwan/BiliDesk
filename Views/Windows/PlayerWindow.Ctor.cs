@@ -191,6 +191,7 @@ public partial class PlayerWindow : FluentWindow
         {
             Hwdec = Svc.Settings.HwdecMode.ToMpvValue(),
             AudioStreamSilence = Svc.Settings.AudioStreamSilence,
+            SmoothMotion = Svc.Settings.SmoothMotion,
         };
         // 覆盖窗口是随 PlayerVideoView.Loaded 异步建出来的: 建好后补挂键盘/滚轮/激活处理
         VideoView.SurfaceReady += (_, _) => Dispatcher.BeginInvoke(new Action(HookOverlayKeyboard));

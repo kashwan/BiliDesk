@@ -150,6 +150,40 @@ public class MpvOptionsTests
         Assert.Contains(opts, kv => kv.Key == "demuxer-max-back-bytes" && kv.Value == "0");
     }
 
+    [Fact]
+    public void 平滑播放开启时全局用display_resample并开插帧()
+    {
+        var opts = MpvOptions.BuildGlobal(new MpvGlobalOptions { SmoothMotion = true });
+        Assert.Contains(opts, kv => kv.Key == "video-sync" && kv.Value == "display-resample");
+        Assert.Contains(opts, kv => kv.Key == "interpolation" && kv.Value == "yes");
+    }
+
+    [Fact]
+    public void 平滑播放关闭时全局不写插帧选项()
+    {
+        var opts = MpvOptions.BuildGlobal(new MpvGlobalOptions());
+        Assert.DoesNotContain(opts, kv => kv.Key == "video-sync");
+        Assert.DoesNotContain(opts, kv => kv.Key == "interpolation");
+    }
+
+    [Theory]
+    [InlineData(false, true, "display-resample", "yes")]
+    [InlineData(false, false, "audio", "no")]
+    [InlineData(true, true, "audio", "no")]
+    [InlineData(true, false, "audio", "no")]
+    public void 流选项按直播与平滑播放选择同步方式(bool isLive, bool smooth,
+        string sync, string interpolation)
+    {
+        var opts = MpvOptions.BuildStreamOptions(new MpvMediaRequest
+        {
+            Url = "u",
+            IsLive = isLive,
+            SmoothMotion = smooth,
+        });
+        Assert.Contains(opts, kv => kv.Key == "video-sync" && kv.Value == sync);
+        Assert.Contains(opts, kv => kv.Key == "interpolation" && kv.Value == interpolation);
+    }
+
     [Theory]
     [InlineData(HwdecMode.AutoSafe, "auto")]
     [InlineData(HwdecMode.AutoCopy, "auto-copy")]

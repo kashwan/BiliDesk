@@ -221,6 +221,14 @@ public class AppSettings
     public HwdecMode HwdecMode { get; set; } = HwdecMode.AutoSafe;
 
     /// <summary>
+    /// 平滑播放(默认开): mpv video-sync=display-resample + interpolation, 主要改善 24fps
+    /// 番剧/影视在 60Hz 屏幕上的 3:2 抖动。直播自动退回 video-sync=audio。
+    /// ★ 老配置没有这个字段 ⇒ 属性初始化值 true; 显卡吃力时可关。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public bool SmoothMotion { get; set; } = true;
+
+    /// <summary>
     /// 暂停时保持音频流(对应 mpv `--audio-stream-silence`)。
     /// ★ 默认关: 只有部分声卡/蓝牙耳机在暂停恢复时爆音/断连的用户才需要开。
     /// </summary>

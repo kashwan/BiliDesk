@@ -220,6 +220,7 @@ public static class DiagnosticReportService
         sb.AppendLine("== 播放相关设置 ==");
         AppendSetting(sb, "播放内核", () => "mpv (libmpv)");
         AppendSetting(sb, "硬件解码", () => Svc.Settings.HwdecMode.ToString());
+        AppendSetting(sb, "平滑播放", () => Svc.Settings.SmoothMotion ? "开" : "关");
         AppendSetting(sb, "网络缓冲(ms)", () => Svc.Settings.NetworkCachingMs.ToString(CultureInfo.InvariantCulture));
         AppendSetting(sb, "缓冲策略", () => Svc.Settings.AutoBufferPolicy ? "自动" : "手动");
         AppendSetting(sb, "首选音质", () => Svc.Settings.PreferredAudioTier.ToString());
