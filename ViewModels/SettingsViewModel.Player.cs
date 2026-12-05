@@ -11,7 +11,7 @@ using BiliDesk.Views.Windows;
 namespace BiliDesk.ViewModels;
 
 /// <summary>设置页 ViewModel: 外观 + 账户 + 数据 + 关于</summary>
-public class SettingsViewModel : ObservableObject
+public partial class SettingsViewModel : ObservableObject
 {
     /// <summary>软件缩放百分比(已生效值, 80~150, 默认 100)。UI 滑杆不直接绑它, 见 UiScaleDraft。</summary>
     public int UiScalePercent

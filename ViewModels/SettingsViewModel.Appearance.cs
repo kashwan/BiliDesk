@@ -11,7 +11,7 @@ using BiliDesk.Views.Windows;
 namespace BiliDesk.ViewModels;
 
 /// <summary>设置页 ViewModel: 外观 + 账户 + 数据 + 关于</summary>
-public class SettingsViewModel : ObservableObject
+public partial class SettingsViewModel : ObservableObject
 {
     /// <summary>
     /// 主题色(强调色)。读写设置并立刻重刷笔刷, 不用重启就生效。

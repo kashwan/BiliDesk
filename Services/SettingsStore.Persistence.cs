@@ -10,7 +10,7 @@ using BiliDesk.Models;
 namespace BiliDesk.Services;
 
 /// <summary>应用设置存储(settings.json)</summary>
-public class SettingsStore
+public partial class SettingsStore
 {
     public void Load()
     {

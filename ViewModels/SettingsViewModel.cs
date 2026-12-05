@@ -11,7 +11,7 @@ using BiliDesk.Views.Windows;
 namespace BiliDesk.ViewModels;
 
 /// <summary>设置页 ViewModel: 外观 + 账户 + 数据 + 关于</summary>
-public class SettingsViewModel : ObservableObject
+public partial class SettingsViewModel : ObservableObject
 {
     private bool _isLoggedIn;
     private string _userName = "";

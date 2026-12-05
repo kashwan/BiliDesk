@@ -11,7 +11,7 @@ using BiliDesk.Views.Windows;
 namespace BiliDesk.ViewModels;
 
 /// <summary>设置页 ViewModel: 外观 + 账户 + 数据 + 关于</summary>
-public class SettingsViewModel : ObservableObject
+public partial class SettingsViewModel : ObservableObject
 {
     /// <summary>启动后自动检查更新(默认关; 关闭时仍可用下面的「检查更新」按钮手动查)</summary>
     public bool AutoCheckUpdate

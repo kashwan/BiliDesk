@@ -11,7 +11,7 @@ using BiliDesk.Views.Windows;
 namespace BiliDesk.ViewModels;
 
 /// <summary>设置页 ViewModel: 外观 + 账户 + 数据 + 关于</summary>
-public class SettingsViewModel : ObservableObject
+public partial class SettingsViewModel : ObservableObject
 {
     /// <summary>
     /// 是否记住播放器窗口大小和位置(默认开, 2026-11-03 新增, 位置 2026-11-07)。
