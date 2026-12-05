@@ -1871,6 +1871,8 @@ public partial class PlayerWindow : FluentWindow
             //   旧 input 排队中的 Playing/EndReached/TimeChanged 会因为这个比对失败被丢弃,
             //   不会再把"上一条播完了/上一条的时间"写到新片身上。
             _mediaEpoch++;
+            // 新 input 的缓冲状态以它自己的 paused-for-cache 为准; 旧 input 的 true 不能沿用。
+            _mpvBuffering = false;
             // 首帧计时只用于诊断日志: 每次起播(含切清晰度/重播/直播)都会重置。
             _playWatch = Stopwatch.StartNew();
             var ok = _engine.Play(media);

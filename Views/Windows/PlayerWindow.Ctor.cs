@@ -199,6 +199,22 @@ public partial class PlayerWindow : FluentWindow
         _engine.EndReached += OnEndReached;
         // 2026-11-22(mpv): 拖动后视频流重连、时间还在走但画面冻结的兜底(见 HandleVideoStalled)
         _engine.VideoStalled += (_, _) => Dispatcher.BeginInvoke(new Action(HandleVideoStalled));
+        // ★ 2026-12: mpv 的 playback-restart 是真正的“开始出帧/seek 恢复”, FILE_LOADED 只是文件读完。
+        //   首帧计时与缓冲遮罩都以它为准; 仍按 _mediaEpoch 丢弃旧 input 的迟到事件。
+        _engine.PlaybackRestarted += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
+        {
+            if (_closing || epoch != _mediaEpoch) return;
+            OnEnginePlaybackRestarted();
+        }), _mediaEpoch);
+        _engine.BufferingChanged += (_, e) =>
+        {
+            var epoch = _mediaEpoch;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_closing || epoch != _mediaEpoch) return;
+                OnEngineBufferingChanged(e);
+            }));
+        };
         // Playing 事件触发时隐藏加载遮罩; 若刚切完清晰度则恢复进度
         // 注意: LibVLC 事件都在其内部线程触发, 必须用 BeginInvoke 异步派发到 UI 线程。
         // 若用同步 Invoke, UI 线程可能正阻塞在 _engine 属性调用等 LibVLC 内部锁, 双方互相等待 => 死锁
@@ -208,12 +224,7 @@ public partial class PlayerWindow : FluentWindow
         _engine.Playing += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
         {
             if (_closing || epoch != _mediaEpoch) return;
-            // 首帧耗时(从 PlayMedia 算起): 与 [Timing] 那行对齐, 用来验证起播优化有没有效果
-            if (_playWatch != null)
-            {
-                PlayerLog.Write($"[Timing] first-frame={_playWatch.ElapsedMilliseconds}ms\n");
-                _playWatch = null;
-            }
+            // 首帧耗时移到 PlaybackRestarted(playback-restart 才是真正开始出帧)。
             // aout(音频输出)就绪后把应用侧记住的音量补写回去:
             // 无 aout 时 libvlc_audio_set_volume 是静默丢弃的(反编译 3.8.0 确认 setter 不看返回值),
             // 长视频远端 DASH 在起播/缓冲/换清晰度期间常出现"用户滚轮调了音量但 aout 还没建好"的窗口,
@@ -252,7 +263,13 @@ public partial class PlayerWindow : FluentWindow
             //   下一秒 seek 等待又淡入, 就是用户看到的"闪一下"。让它一直盖到 seek 到位
             //   (由 ClearSeekWatchdog 统一收), 期间文案换成"正在缓冲…"。
             var willResumeSeek = resumeTarget > 0;
-            if (!willResumeSeek) HideLoading();
+            if (!willResumeSeek)
+            {
+                // ★ 2026-12: 文件读完不代表画面已经出来; mpv 的 paused-for-cache 可能还在等缓存。
+                //   此时不能 HideLoading 露出黑屏, 要把遮罩换成“正在缓冲”, 等 playback-restart 再收。
+                if (_mpvBuffering) ShowLoading(BufferingText);
+                else HideLoading();
+            }
             // 把 EOF 时切黑的手势层还原成近透明(见 OnEndReached 里切黑的原因):
             // 新 input 的 vout 已经起来, 后面要能看见画面。
             // ★ 2026-11-03: 只处理 EOF 那一层; 改窗口大小/最大化/全屏不再压黑布。

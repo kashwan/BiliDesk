@@ -786,20 +786,73 @@ public partial class PlayerWindow : FluentWindow
     private void HideBufferingIfShown()
     {
         if (_closing) return;
+        // mpv 正在等缓存时不要收: 否则直播的 500ms 心跳会每拍把它收掉(UpdateStallDetector
+        // 对直播走 EndStallWatch), 用户看到的是“缓冲遮罩闪一下没了、画面还是卡的”。
+        if (_mpvBuffering) return;
         if (IsShowingBuffering()) HideLoading();
+    }
+
+    /// <summary>
+    /// mpv 原生缓冲状态(paused-for-cache): 是它在等缓存, 不是用户暂停。
+    /// 只负责显示/收起“正在缓冲”; 暂停按钮、自愈预算各有各自的状态机, 这里不碰。
+    /// </summary>
+    private void OnEngineBufferingChanged(PlayerBufferingEventArgs e)
+    {
+        if (_closing) return;
+        _mpvBuffering = e.Active;
+        if (e.Active)
+        {
+            if (_ended)
+            {
+                _mpvBuffering = false;
+                return;
+            }
+            if (LoadingOverlay == null || LoadingText == null) return;
+            if (LoadingOverlay.Visibility == Visibility.Visible)
+            {
+                // 只在“自己弹的缓冲/重连”或“正在跳转”上换成缓冲文案;
+                // 不覆盖“正在切换清晰度/正在获取播放地址”这些有自己的生命周期。
+                if (IsStallOverlayText(LoadingText.Text) ||
+                    LoadingText.Text.StartsWith("正在跳转", StringComparison.Ordinal))
+                {
+                    SetLoadingText(BufferingText);
+                }
+                return;
+            }
+            ShowLoading(BufferingText);
+            return;
+        }
+
+        HideBufferingIfShown();
+    }
+
+    /// <summary>
+    /// mpv 的 playback-restart: 文件真正开始出帧, 或 seek 后播放恢复。
+    /// 首帧计时与缓冲遮罩在这里收 —— FILE_LOADED 太早(只是文件读完, 画面还没出来)。
+    /// </summary>
+    private void OnEnginePlaybackRestarted()
+    {
+        if (_closing) return;
+        if (_playWatch != null)
+        {
+            PlayerLog.Write($"[Timing] first-frame={_playWatch.ElapsedMilliseconds}ms\n");
+            _playWatch = null;
+        }
+        _mpvBuffering = false;
+        HideBufferingIfShown();
     }
 
     // --- 播放中途卡顿检测 ---
     // 在每 500ms 一次的进度刷新里比较 _engine.Time 有没有推进: 连续几个心跳原地不动就是卡住了。
     //
-    // 为什么不用 LibVLC 的 Buffering 事件: 它在正常播放时也会频繁给到 100, 在部分片源上
-    // 又长期给不满 100 —— 拿它当"该不该提示"的依据很容易把提示卡在屏上收不掉。
-    // 用"播放位置有没有推进"这个客观事实判断: 最多漏报(极少数片源 Time 会假性前进),
-    // 不会误报, 而且位置一动就自动恢复。
-    //
-    // 这个检测同时覆盖了"快进后卡住"和"看着看着网络卡住"两种情况 —— 用户感知都是同一件事。
+    // ★ 2026-12: mpv 的 paused-for-cache 已经负责“正在缓冲”的显示; 这里仍保留位置冻结检测,
+    //   因为它覆盖 mpv 未报 buffering 的其他卡死(CDN 断流/解码器停住), 并驱动 StallRecoveryPolicy。
+    //   两套只在“文案相同”这一层重合, 遮罩收放以 mpv 的原生状态优先(见 HideBufferingIfShown)。
     private long _stallLastMs = -1;
     private int _stallTicks;
+
+    /// <summary>mpv 是否正在等缓存(paused-for-cache)。true 时不让自愈逻辑收掉缓冲遮罩。</summary>
+    private bool _mpvBuffering;
 
     /// <summary>连续几次心跳没推进才算卡顿(2 * 500ms ≈ 1 秒, 正常的缓冲抖动不会被判成卡顿)</summary>
     private const int StallTicksToReport = 2;
@@ -1474,6 +1527,8 @@ public partial class PlayerWindow : FluentWindow
         // 已经在「已播完」态: 重复的 EOF 事件(同一条 input 可能补发)不再处理,
         // 否则会在重播页上又触发一次重建/续播。
         if (_ended) return;
+        // 结束时 mpv 的 paused-for-cache 可能还停在 true; 本地遮罩不能因此被卡住。
+        _mpvBuffering = false;
 
         // ★★★ 2026-11-20: `:start-time` 重建"起播了却没定位"的兜底。
         //

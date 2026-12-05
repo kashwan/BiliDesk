@@ -36,6 +36,8 @@ public sealed class MpvEngine : IDisposable
     private int _decodeErrors;
     private long _decodeWindowAt = -1;
     private long _lastDecodeStallAt = -1;
+    private bool _pausedForCache;
+    private int _cachePercent;
     private PlayerState _state = PlayerState.Idle;
     private bool _disposed;
     private int _disposeStarted;
@@ -60,6 +62,7 @@ public sealed class MpvEngine : IDisposable
         _player.EndFile += OnEndFile;
         _player.PropertyChanged += OnPropertyChanged;
         _player.LogMessage += OnLogMessage;
+        _player.PlaybackRestarted += (_, _) => PlaybackRestarted?.Invoke(this, EventArgs.Empty);
     }
 
     public static bool IsAvailable => MpvPlayer.IsAvailable;
@@ -102,6 +105,12 @@ public sealed class MpvEngine : IDisposable
     public event EventHandler? Paused;
     public event EventHandler? EndReached;
     public event EventHandler<PlayerErrorEventArgs>? EncounteredError;
+
+    /// <summary>文件加载/seek 后真正开始播放(首帧就绪/播放恢复)。</summary>
+    public event EventHandler? PlaybackRestarted;
+
+    /// <summary>缓存缓冲状态变化(来自 mpv paused-for-cache, 不是我们自己推断的)。</summary>
+    public event EventHandler<PlayerBufferingEventArgs>? BufferingChanged;
 
     /// <summary>时间在走、但视频帧号不再前进(2026-11-22: mpv 下拖动后视频流重连、画面冻结的兜底信号)。</summary>
     public event EventHandler? VideoStalled;
@@ -163,6 +172,8 @@ public sealed class MpvEngine : IDisposable
         _stallStreak = 0;
         _decodeErrors = 0;
         _decodeWindowAt = -1;
+        _pausedForCache = false;
+        _cachePercent = 0;
         _timeThrottle.Reset();
         return _player.Load(request) >= 0;
     }
@@ -341,6 +352,11 @@ public sealed class MpvEngine : IDisposable
     private void OnEndFile(object? sender, MpvEndFileEventArgs e)
     {
         if (_disposed) return;
+        var wasBuffering = _pausedForCache;
+        _pausedForCache = false;
+        _cachePercent = 0;
+        if (wasBuffering)
+            BufferingChanged?.Invoke(this, new PlayerBufferingEventArgs(false, 0));
         if (e.IsEof)
         {
             _state = PlayerState.Ended;
@@ -391,16 +407,40 @@ public sealed class MpvEngine : IDisposable
                 var paused = e.Value is true;
                 if (paused)
                 {
-                    _state = PlayerState.Paused;
-                    Paused?.Invoke(this, EventArgs.Empty);
+                    // ★ 2026-12: 缓存不足带来的暂停不是用户暂停。mpv 会先置 pause,
+                    //   随后 paused-for-cache=true; 这里也主动读一次该属性,
+                    //   避免那一瞬间把播放器显示成“已暂停”。
+                    if (_pausedForCache || _player.GetFlag("paused-for-cache"))
+                    {
+                        _pausedForCache = true;
+                        _state = PlayerState.Buffering;
+                    }
+                    else
+                    {
+                        _state = PlayerState.Paused;
+                        Paused?.Invoke(this, EventArgs.Empty);
+                    }
                 }
                 else if (_state is PlayerState.Paused or PlayerState.Opening or PlayerState.Buffering)
                 {
                     _state = PlayerState.Playing;
+                    _pausedForCache = false;
                     Playing?.Invoke(this, EventArgs.Empty);
                 }
                 break;
             }
+            case "paused-for-cache":
+            {
+                var active = e.Value is true;
+                _pausedForCache = active;
+                if (active) _state = PlayerState.Buffering;
+                else if (_state == PlayerState.Buffering) _state = PlayerState.Playing;
+                BufferingChanged?.Invoke(this, new PlayerBufferingEventArgs(active, _cachePercent));
+                break;
+            }
+            case "cache-buffering-state":
+                _cachePercent = (int)Math.Clamp(Math.Round(e.AsDouble()), 0, 100);
+                break;
             case "eof-reached" when e.Value is true:
                 _state = PlayerState.Ended;
                 break;

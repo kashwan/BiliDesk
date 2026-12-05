@@ -79,8 +79,14 @@ public sealed class MpvPlayer : IDisposable
     private volatile bool _disposed;
     private int _disposeStarted;
 
-    /// <summary>下一次 FILE_LOADED 时要挂上去的外部音轨(DASH 双流用 audio-add, 见 AttachExternalAudio)。</summary>
-    private volatile string? _pendingAudioUrl;
+    /// <summary>下一次 FILE_LOADED 时要挂上去的外部音轨(DASH 双流用 audio-add, 见 AttachExternalAudio)。
+    /// ★ 2026-12: 从单字段改成按 load 顺序的队列 —— 快速连续换片时, 单字段会被后一次 load 覆盖,
+    ///   导致 A 的 FILE_LOADED 挂上 B 的音轨、B 反而没有音轨。</summary>
+    private readonly object _audioQueueGate = new();
+    private readonly Queue<(string? Audio, int Serial)> _pendingAudio = new();
+    private string? _audioForCurrentFile;
+    private int _audioForCurrentFileSerial;
+    private int _loadSerial;
 
     public MpvPlayer(MpvGlobalOptions options, Action<string>? log = null)
     {
@@ -114,6 +120,8 @@ public sealed class MpvPlayer : IDisposable
                      ("mute", MpvNative.FormatFlag),
                      ("eof-reached", MpvNative.FormatFlag),
                      ("idle-active", MpvNative.FormatFlag),
+                     ("paused-for-cache", MpvNative.FormatFlag),
+                     ("cache-buffering-state", MpvNative.FormatInt64),
                      ("estimated-frame-number", MpvNative.FormatInt64),
                      ("video-codec", MpvNative.FormatString),
                  })
@@ -138,8 +146,10 @@ public sealed class MpvPlayer : IDisposable
     public event EventHandler<MpvEndFileEventArgs>? EndFile;
     public event EventHandler<MpvPropertyEventArgs>? PropertyChanged;
     public event EventHandler<MpvLogEventArgs>? LogMessage;
+    /// <summary>文件加载/seek 后真正开始播放(首帧就绪/播放恢复)。</summary>
+    public event EventHandler? PlaybackRestarted;
 
-    /// <summary>加载一个媒体。DASH 音轨走 file-local 的 audio-file, 与视频同一时刻起播。</summary>
+    /// <summary>加载一个媒体。外部 DASH 音轨按 load 顺序排队, 在 FILE_LOADED 后 audio-add。</summary>
     public int Load(MpvMediaRequest request)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -152,12 +162,16 @@ public sealed class MpvPlayer : IDisposable
             if (rc < 0) _log?.Invoke($"[mpv] option {kv.Key}={kv.Value} rejected: {ErrorText(rc)}");
         }
 
-        _pendingAudioUrl = request.AudioUrl;
+        var serial = Interlocked.Increment(ref _loadSerial);
+        lock (_audioQueueGate) _pendingAudio.Enqueue((request.AudioUrl, serial));
+
         var loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url, request.StartMs));
         if (loadRc < 0)
         {
             // loadfile 被拒时别把这条音轨留给下一次成功的加载(否则会挂到别的视频上)。
-            _pendingAudioUrl = null;
+            lock (_audioQueueGate) _pendingAudio.Clear();
+            _audioForCurrentFile = null;
+            _audioForCurrentFileSerial = 0;
             _log?.Invoke($"[mpv] loadfile failed: {ErrorText(loadRc)}\n");
         }
         return loadRc;
@@ -287,13 +301,41 @@ public sealed class MpvPlayer : IDisposable
                         continue;
                     case MpvNative.EventShutdown:
                         return;
+                    case MpvNative.EventStartFile:
+                    {
+                        // 每个 loadfile 对应一个 start-file; 按 load 顺序取走它的音轨。
+                        // 这样快速换片时不会被“后一次 Load 覆盖 pending”搞混。
+                        string? audio = null;
+                        var serial = 0;
+                        lock (_audioQueueGate)
+                        {
+                            if (_pendingAudio.Count > 0)
+                            {
+                                var next = _pendingAudio.Dequeue();
+                                audio = next.Audio;
+                                serial = next.Serial;
+                            }
+                        }
+                        _audioForCurrentFile = audio;
+                        _audioForCurrentFileSerial = serial;
+                        break;
+                    }
                     case MpvNative.EventFileLoaded:
                         // ★ 不要占住 mpv 事件线程发同步 audio-add: mpv_command 会阻塞到播放内核
                         //   就绪(慢 CDN 上可无限长), 若此时 Dispose 在 1.5s 后强拆, 事件线程
                         //   仍拿着同一 mpv_handle 并发使用 → 原生访问违例。
                         //   丢到线程池里发, mpv_command 本身是线程安全的。
-                        ThreadPool.QueueUserWorkItem(_ => AttachExternalAudio());
+                        {
+                            var audio = _audioForCurrentFile;
+                            var serial = _audioForCurrentFileSerial;
+                            _audioForCurrentFile = null;
+                            _audioForCurrentFileSerial = 0;
+                            ThreadPool.QueueUserWorkItem(_ => AttachExternalAudio(audio, serial));
+                        }
                         Raise(FileLoaded);
+                        break;
+                    case MpvNative.EventPlaybackRestart:
+                        Raise(PlaybackRestarted);
                         break;
                     case MpvNative.EventPropertyChange when ev.Data != IntPtr.Zero:
                         RaiseProperty(ev);
@@ -329,13 +371,18 @@ public sealed class MpvPlayer : IDisposable
     /// ★ 为什么不用 file-local 的 `audio-file`: 实测那个选项在当前 libmpv 上不会生效
     ///   (track-list 里根本没有音轨, audio-codec-name 为空), 必须走 `audio-add` 命令。
     /// ★ 必须等 FILE_LOADED 之后: 提前发 audio-add 会因为"还没有当前文件"被拒。
+    /// ★ 2026-12: 带 load serial —— 若排队期间用户已经换了片(又发了一次 loadfile),
+    ///   这条旧音轨会被丢弃, 不会挂到新视频上。
     /// </summary>
-    private void AttachExternalAudio()
+    private void AttachExternalAudio(string? audio, int serial)
     {
         if (_disposed) return;
-        var audio = _pendingAudioUrl;
-        _pendingAudioUrl = null;
         if (string.IsNullOrEmpty(audio)) return;
+        if (serial != Volatile.Read(ref _loadSerial))
+        {
+            _log?.Invoke("[mpv] audio-add skipped: stale load\n");
+            return;
+        }
         var rc = Command(MpvOptions.BuildAudioAddCommand(audio));
         _log?.Invoke(rc < 0
             ? $"[mpv] audio-add failed: {ErrorText(rc)}"

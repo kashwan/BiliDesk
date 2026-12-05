@@ -98,3 +98,16 @@ public sealed class PlayerErrorEventArgs : EventArgs
     public PlayerErrorEventArgs(string message) => Message = message;
     public string Message { get; }
 }
+
+/// <summary>mpv 的缓存缓冲状态(paused-for-cache + cache-buffering-state)。</summary>
+public sealed class PlayerBufferingEventArgs : EventArgs
+{
+    public PlayerBufferingEventArgs(bool active, int percent)
+    {
+        Active = active;
+        Percent = percent;
+    }
+
+    public bool Active { get; }
+    public int Percent { get; }
+}
