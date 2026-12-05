@@ -14,7 +14,7 @@ namespace BiliDesk.Tests;
 ///     · 同一份签名换到任何 host, 条件 Range 在 5M~350M 偏移上全部 206;
 ///     · 被排除的 mirrorhw 实测 :start-time 5/5 成功, 白名单里的 mirroraliov 是 0/5。
 ///   ⇒ 现在钉的是**反面**: 选路必须忠实返回服务端给的那条, 不许因为 host 名字做取舍。
-///   真正的修复在播放器重建路径(见 PlayerWindow 的 _startTimeRebuildRetried)。
+///   真正的修复在播放器重建路径(seek 看门狗 + mpv playback-restart)。
 ///
 /// ② **只剩两种策略**(2026-11-21 删除"自动测速")。
 ///   跟随服务端 = 原样返回首选; 手动指定 = 换成那一家; 其余一切(含旧配置残留的 Auto)

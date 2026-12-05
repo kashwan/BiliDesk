@@ -243,10 +243,8 @@ public partial class PlayerWindow : FluentWindow
             //   旧代码直接 `_engine.Time = resume`: 目标落在片尾/超过流长时会立刻触发假 EOF,
             //   用户看到的就是"打开长视频直接已播完""拖动进度条又已播完"。
             var resumeTarget = _resumeAfterSwitchMs;
-            var resumeByStartTime = _resumeByStartTime;
             var resumeIsSeekTarget = _resumeIsSeekTarget;
             _resumeAfterSwitchMs = 0;
-            _resumeByStartTime = false;
             _resumeIsSeekTarget = false;
             var effectiveLength = 0L;
             try { effectiveLength = _engine.Length; } catch { /* 原生对象可能已失效 */ }
@@ -283,7 +281,7 @@ public partial class PlayerWindow : FluentWindow
             PlayerLog.Write(
                 $"\n[Playing] eofBlack={_eofBlackActive} ended={_ended} " +
                 $"bg={DescribeVideoAreaBg()} time={SafeReadTime()} state={_engine.State} " +
-                $"resume={resumeTarget} byStart={resumeByStartTime}\n");
+                $"resume={resumeTarget}\n");
             // ★ 视频没填满时的白色边带(2026-10-17): 起播后要把那块原生窗口底色刷成近黑。
             //   ★★ 不能只调一次就完事: 实测 `Playing` 触发时 libvlc 的 `Static` 子窗口
             //      **还没建出来**(那一刻拿到的句柄是 0, 修复静默跳过), vout 建好之后才有。
@@ -308,11 +306,8 @@ public partial class PlayerWindow : FluentWindow
             }
             if (resumeTarget > 0)
             {
-                // ★★★ 2026-11-05: 重建路径用 Media 的 :start-time 定位时, **不要再设一次
-                //   Time** —— 那会在解复用器刚打开的窗口里二次打断 input, 实测正是
-                //   "重建后补跳又落回开头"的来源(用户报的"最后回到开头 8 秒")。
-                //   其余路径(切清晰度/本地文件/聆听退出)保持原样。
-                if (!resumeByStartTime) { try { _engine.Time = resumeTarget; } catch { } }
+                // ★ 2026-12: 重建路径不再用 Media 的 :start-time; 起播后统一在这里设 Time。
+                try { _engine.Time = resumeTarget; } catch { }
 
                 // 遮罩不在这里收: 换成"正在缓冲…"继续盖着, 由看门狗确认到位后统一收。
                 ShowLoading(BufferingText);
@@ -324,7 +319,7 @@ public partial class PlayerWindow : FluentWindow
                 //   就准的合流单流。万一这一次没接住, 交给下面的看门狗重建一次即可。
                 MarkSeekIssued(resumeTarget);
             }
-            // _resumeAfterSwitchMs / _resumeByStartTime 已在上面取出并清零。
+            // _resumeAfterSwitchMs 已在上面取出并清零。
         }), _mediaEpoch);
         // 暂停/停止时同步按钮图标(否则起播后图标停留在初始状态, 看起来像"反了")
         _engine.Paused += (_, _) => Dispatcher.BeginInvoke(new Action(() =>

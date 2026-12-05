@@ -14,8 +14,9 @@ namespace BiliDesk.Playback;
 /// Paused / EndReached / EncounteredError)。
 ///
 /// 与 VLC 实现的行为差异(有意为之, 也是迁移收益):
-///   · 没有 input-slave / start-time / demuxer 选项 —— 双流靠 audio-add, 起播定位靠 start;
-///   · 没有 seek 看门狗 / 重建补偿 —— mpv 的 exact seek 直接落在目标上;
+///   · 没有 input-slave / start-time / demuxer 选项 —— 双流靠 audio-files/audio-add,
+///     起播定位靠起播后的精确 seek;
+///   · 没有 seek 看门狗重建补偿 —— mpv 的 exact seek 直接落在目标上;
 ///   · 没有音轨自愈 —— mpv 没有 VLC 那个"seek 后音轨掉线"的竞态。
 /// </summary>
 public sealed class MpvEngine : IDisposable

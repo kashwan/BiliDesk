@@ -960,7 +960,6 @@ public partial class PlayerWindow : FluentWindow
         //   上一条视频残留的续播目标会被新片的 Playing 事件消费 —— 轻则跳错位置("播放记录对不上"),
         //   重则目标超过新视频长度, seek 直接落到流尾触发假 EOF("一打开就提示已播完")。
         _resumeAfterSwitchMs = 0;
-        _resumeByStartTime = false;
         _resumeIsSeekTarget = false;
         _eofSeekRebuildTried = false;
         _eofFallbackToStartTried = false;
@@ -1164,11 +1163,8 @@ public partial class PlayerWindow : FluentWindow
         nameof(_seekObservedMs), nameof(_seekElsewhereSeenMs), nameof(_seekFromMs),
         nameof(_seekGraceUntil), nameof(_seekMuteSavedVolume), nameof(_isSeeking),
         nameof(_seekRebuildTried), nameof(_seekBounceSeenMs), nameof(_seekBounceAt),
-        nameof(_seekIssuedAt), nameof(_lastSeekTargetMs), nameof(_resumeByStartTime),
+        nameof(_seekIssuedAt), nameof(_lastSeekTargetMs), nameof(_seekCommandSeen),
         nameof(_eofSeekRebuildTried), nameof(_progressDragStartValue),
-        // ":start-time 定位没生效"的补救预算(2026-11-20): 属于"这一次重建"的态,
-        // 换片必须复位, 否则下一条视频会少给一次兜底机会。
-        nameof(_startTimeRebuildRetried), nameof(_rebuiltViaStartTime),
         nameof(_eofFallbackToStartTried),
         nameof(_progressDragMoved),
         nameof(_volumeRestoreDeadline), nameof(_volumeRestoreTries),
@@ -1785,14 +1781,13 @@ public partial class PlayerWindow : FluentWindow
                 $"source={(local != null ? "local" : "remote")} qn={actualQn} " +
                 $"cdnWait=0\n");
 
-            // B站 CDN 对 Referer 和 User-Agent 有校验, 必须通过 Media 选项告诉 LibVLC;
-            // DASH 流音视频分离, 用 input-slave 把音轨挂到视频流上一起播放。
+            // B站 CDN 对 Referer 和 User-Agent 有校验, 通过 PlayerMedia 交给 mpv;
+            // DASH 流音视频分离, 外部音轨由 loadfile 的 audio-files / FILE_LOADED 后的 audio-add 挂上。
             // ★ 「听视频」开着时(user 开着聆听态点了下一条视频)要直接起播**音轨单流** ——
             //   否则会先起视频流再被 EnterListenMode 切一次, 白拉一段视频数据、还多闪一次画面。
             //
-            // ★★ 续播**不用** `:start-time`: 那个选项只作用于主视频流, 用 input-slave 挂进来的
-            //   音轨仍然从 0 开始 ⇒ 音画不同步。改走项目里已经验证过的
-            //   `_resumeAfterSwitchMs`(Playing 事件里统一 seek + 看门狗), 远端/本地两条路都适用。
+            // ★★ 续播统一走 `_resumeAfterSwitchMs`(Playing 事件里设 Time + 看门狗);
+            //   不再使用 Media 的 start 定位, 远端/本地两条路都适用。
             // ★★★ 2026-11-19(issue #93): 这里必须**无条件赋值**(而不是 `if (resumeMs > 0)`)。
             //   换片时若新片没有续播计划, 旧值会留在字段里, 被新片的 Playing 事件当成续播目标 ——
             //   轻则"播放记录对不上", 重则 seek 到新片长度之外 → 假 EOF → 「已播完」。
@@ -1906,7 +1901,7 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 本地路径直接作为 Url 传下去: mpv 的 loadfile 接受 Windows 路径, 不需要 Uri 包装
     ///   (旧代码用 FromPath 绕 UriFormatException, 这里连 Uri 都不建)。
     /// </summary>
-    private PlayerMedia BuildMedia(string url, string? audioUrl, long startMs = 0)
+    private PlayerMedia BuildMedia(string url, string? audioUrl)
     {
         // 单文件源(本地 / durl 合流)没有外部音轨; 看门狗仍用这个判据决定要不要重建兜底
         var isListenAudio = _isListenMode &&
@@ -1928,7 +1923,6 @@ public partial class PlayerWindow : FluentWindow
         {
             Url = url,
             AudioUrl = audioUrl,
-            StartMs = startMs,
             IsLive = _isLive,
             Referer = _isLive ? "https://live.bilibili.com/" + _liveRoomId : "https://www.bilibili.com/",
             UserAgent = PlayerUserAgent,

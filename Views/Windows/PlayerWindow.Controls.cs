@@ -1151,7 +1151,6 @@ public partial class PlayerWindow : FluentWindow
             // 起播后(Playing 事件)自动恢复到切换前进度
             _resumeAfterSwitchMs = resumeMs > 2000 ? resumeMs : 0;
             _resumeIsSeekTarget = false;
-            _resumeByStartTime = false;   // 换清晰度走"起播后设 Time", 不是 start-time
             // 新流重新计时"提前结束自救"
             _eofResumeCount = 0;
             _lastEofResumeMs = 0;

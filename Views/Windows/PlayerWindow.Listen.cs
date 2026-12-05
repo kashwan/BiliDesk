@@ -161,7 +161,6 @@ public partial class PlayerWindow : FluentWindow
 
             _resumeAfterSwitchMs = _listenResumeMs;
             _resumeIsSeekTarget = false;
-            _resumeByStartTime = false;
             // 音轨是单流: audioUrl 传 null, 否则等于给音频文件再挂一条音频
             PlayMedia(BuildMedia(audioUrl, null));
         }
@@ -228,7 +227,6 @@ public partial class PlayerWindow : FluentWindow
 
             _resumeAfterSwitchMs = _listenResumeMs;
             _resumeIsSeekTarget = false;
-            _resumeByStartTime = false;
             // 本地文件是单文件源, 不能带 input-slave
             PlayMedia(BuildMedia(url, audioUrl));
         }

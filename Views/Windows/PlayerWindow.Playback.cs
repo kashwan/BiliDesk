@@ -156,7 +156,6 @@ public partial class PlayerWindow : FluentWindow
         _eofFallbackToStartTried = false;
         // 重播本来就是从头播: 任何残留的"起播后恢复进度"都必须作废。
         _resumeAfterSwitchMs = 0;
-        _resumeByStartTime = false;
         _resumeIsSeekTarget = false;
         // "播完后的跳转"那个闸一并清掉: 重播之后用户又能正常拖进度条了。
         // (不清的话, 上一次"播完后点进度条"留下的闸会挡住之后的正常跳转。)
@@ -1239,21 +1238,13 @@ public partial class PlayerWindow : FluentWindow
     /// 这次重建是不是"播放中途卡顿自愈"发起的。失败时的收尾不同:
     /// 卡顿自愈要引导用户点「重试」, 而不是退回"已播完/重播"态(那会误导成片子看完了)。
     /// </param>
-    /// <param name="startTimeLocate">
-    /// 是否用 Media 的 <c>:start-time</c> 在 open 阶段定位(默认)。
-    /// ★ 2026-11-20: 传 false 表示"正常起播, 起播后再设 Time" —— 这是
-    ///   <c>:start-time</c> 在某些线路上定位失效时的兜底(见 HandleEndReached 里那段)。
-    /// </param>
     private void RebuildMediaAndSeek(long targetMs, bool stallRecovery = false,
-        string loadingText = "正在跳转…", bool retryOnFailure = false,
-        bool startTimeLocate = true)
+        string loadingText = "正在跳转…", bool retryOnFailure = false)
     {
         if (_closing) return;
 
-        // 2026-11-22(mpv): 不再用 start 选项让解复用器定位 —— 实测个别片源 start 不生效,
-        // 会从 0 起播(用户报的"自愈后回到开头")。mpv 的 seek 可靠, 统一走
-        // "正常起播 + Playing 里设 Time"(下面 startTimeLocate 参数保留, 但恒为 false)。
-        startTimeLocate = false;
+        // 2026-12: VLC 的 :start-time / startTimeLocate 路径已删除。mpv 的 seek 可靠，
+        // 统一"正常起播 + Playing 里设 Time"；重建不再传 Media 的起播位置。
 
         // ★ 2026-11-05: 这条重建可能是因为"在已结束的 input 上点了进度条"
         //   (见 SeekTo 里 _ended 的分支)。那种情况下必须先收掉"已播完"这套状态:
@@ -1281,9 +1272,7 @@ public partial class PlayerWindow : FluentWindow
             }
             ShowLoading(loadingText);
             _resumeAfterSwitchMs = targetMs;
-            _resumeByStartTime = false;   // 本地文件走原来的"起播后设 Time"
             _resumeIsSeekTarget = targetMs > 0;
-            _rebuiltViaStartTime = false;
             try { _engine.Stop(); } catch { }   // 同上: 不 Stop 则 play() 被忽略
             if (!PlayMedia(BuildMedia(path, null)))
             {
@@ -1317,19 +1306,14 @@ public partial class PlayerWindow : FluentWindow
         PlayerLog.Write(
             $"[Seek] 重建 Media url={(urlForRebuild == url ? "video" : "listen-audio")} " +
             $"audio={(!string.IsNullOrEmpty(audioForRebuild) ? "slave" : "none")} " +
-            $"stall={stallRecovery} locate={startTimeLocate} target={targetMs}ms\n");
+            $"stall={stallRecovery} target={targetMs}ms\n");
         ShowLoading(loadingText);
         // ★ 重建前把"最后已知位置"清掉: 它记的是**旧 input** 的位置(比如 72 万 ms),
         //   留着的话补跳会拿它当"当前位置"算出荒谬的下一段(2026-10-17 实测踩到)。
         _lastKnownMs = 0;
-        // 起播后由 Playing 事件读到这个值并**只打看门狗、不再二次设 Time**
-        // (原因见 _resumeByStartTime 的说明)。
+        // 起播后由 Playing 事件读到这个值并设 Time + 起看门狗。
         _resumeAfterSwitchMs = targetMs;
-        _resumeByStartTime = startTimeLocate;
         _resumeIsSeekTarget = targetMs > 0;
-        // ★ 2026-11-20: 记下"这条 input 是靠 :start-time 定位的"。它没生效时
-        //   (见 _startTimeRebuildRetried) 下一次自救必须换策略, 不能再走同一条路。
-        _rebuiltViaStartTime = startTimeLocate;
         // ★★ 必须先 Stop: LibVLC 3 里已有 input 在播时 play() 会被**直接忽略**
         //    —— 漏掉这一步就是"黑屏 + 恢复进度丢失"(见方法说明)。
         // ★ 2026-11-05: 播完之后那条 input 已经停在 ENDED(EOF 时刻意不 Stop),
@@ -1337,19 +1321,12 @@ public partial class PlayerWindow : FluentWindow
         //   根本起不来(state 恒为 Ended、vout=0), 于是"画面全黑、没有画面"。
         //   ⇒ 播完后的跳转必须 Stop 掉那条死 input, 与上面那条路完全一致。
         try { _engine.Stop(); } catch { }
-        // ★ 2026-11-05: 重建时把目标交给 **Media 的 :start-time** —— 让解复用器在 open
-        //   阶段直接定位, 而不是"从 0 起播后再设一次 Time"。实测(探针 bd-probe-seekmode):
-        //   起播即落在目标附近(偏差 ~1.8s)且位置持续推进, 比"Playing 里的二次 seek"稳,
-        //   后者在 input 尚未稳定的窗口里设 Time 会再次落回开头 —— 正是用户报的"回到 8 秒"。
-        // ★ 2026-11-20: startTimeLocate=false 时**不传** :start-time, 让 input 正常起播,
-        //   起播后由 Playing 事件里的 `_engine.Time = resumeTarget` 完成定位(见 Fields 里
-        //   _startTimeRebuildRetried 的说明)。
-        if (!PlayMedia(BuildMedia(urlForRebuild, audioForRebuild,
-                startTimeLocate ? targetMs : 0)))
+        // ★ 2026-12: 不再把目标交给 Media 的 :start-time。mpv 下统一正常起播，
+        //   起播后由 Playing 事件里的 `_engine.Time = resumeTarget` 完成定位。
+        if (!PlayMedia(BuildMedia(urlForRebuild, audioForRebuild)))
         {
             _resumeAfterSwitchMs = 0;
             _resumeIsSeekTarget = false;
-            _resumeByStartTime = false;
             PlayerLog.Write("[Seek] 重建后 play() 未被接受(远端流)\n");
             // 起播没被接受 ⇒ 屏幕上不会有画面。此时必须把"重播"入口还回去,
             // 否则用户面对的是"遮罩收掉了但什么都没有"(这正是本次要修的那个症状)。
@@ -1582,38 +1559,6 @@ public partial class PlayerWindow : FluentWindow
         // 结束时 mpv 的 paused-for-cache 可能还停在 true; 本地遮罩不能因此被卡住。
         _mpvBuffering = false;
 
-        // ★★★ 2026-11-20: `:start-time` 重建"起播了却没定位"的兜底。
-        //
-        //   现象(用户报"长视频拖进度条回到开头, 时好时坏"): 重建后画面起来了,
-        //   但位置**始终停在 0 附近**, 紧接着 EOF。libvlc 原生日志是
-        //   `stream 0 ... partial file` —— 解复用器没能在 open 阶段定位到目标。
-        //   实测(见 .probes/bd-probe-vlcseek): 换过 host 的 fMP4 流上,
-        //   mirroraliov / estgoss 的成功率是 **0/5**, 而 mirrorali / mirrorhw /
-        //   mirrorbd 是 5/5。当次选到哪条线路, 决定了这次拖进度条灵不灵 ——
-        //   这正是"时好时坏"的来源。
-        //
-        //   救法: 同一条路再走一次只会同样失败, 所以换成"**正常起播 + 设 Time**"
-        //   (实测该路径在上述失败线路上能成功)。预算只给一次, 防死循环。
-        if (StartTimeLocatePolicy.ShouldRetryWithoutStartTime(
-                rebuiltViaStartTime: _rebuiltViaStartTime,
-                alreadyRetried: _startTimeRebuildRetried,
-                lastSeekTargetMs: _lastSeekTargetMs,
-                lastKnownMs: _lastKnownMs,
-                isLive: _isLive,
-                isLocal: _isLocalPlayback,
-                hasSource: !string.IsNullOrEmpty(_lastPlayUrl)))
-        {
-            _startTimeRebuildRetried = true;
-            PlayerLog.Write(
-                $"[EndReached] :start-time 定位没生效(pos={_lastKnownMs}ms " +
-                $"target={_lastSeekTargetMs}ms) → 改用「正常起播 + 设 Time」重试\n");
-            _ended = false;
-            ShowLoading("正在跳转…");
-            ClearSeekWatchdog(hideBuffering: false);
-            RebuildMediaAndSeek(_lastSeekTargetMs, startTimeLocate: false);
-            return;
-        }
-
         // ---- 提前结束(假 EOF)的处置 ----
         // 远端流可能在离结尾还很远时 EOF(网络截断 / 服务端只给到某一段 / seek 甩到流尾),
         // 这类事件绝不能当成"播完了"。具体走哪条路交给 PlaybackEndPolicy:
@@ -1686,7 +1631,6 @@ public partial class PlayerWindow : FluentWindow
                 // 起播后由 Playing 事件恢复到断点(见 _resumeAfterSwitchMs 那套机制)
                 _resumeAfterSwitchMs = resume;
                 _resumeIsSeekTarget = false;
-                _resumeByStartTime = false;
                 // ★★★ 必须先 Stop: EOF 后那条 input 停在 ENDED, 直接 play() 会被忽略
                 //   (与 RebuildMediaAndSeek 同一条 LibVLC 规则) —— 否则自救只是白转圈。
                 try { _engine.Stop(); } catch { }
