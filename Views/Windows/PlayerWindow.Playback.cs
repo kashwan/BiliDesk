@@ -1684,18 +1684,12 @@ public partial class PlayerWindow : FluentWindow
         //   半透明的「已播完」后面继续转圈(issue #88 截图)。
         HideLoading();
         EndStallWatch();
-        // ★ 把手势层切成不透明黑(2026-10-01, 用户报"浅色全屏全白/深色一层阴影遮罩"):
-        //   EOF 后 vout 被拆掉, 视频 HWND 露出**默认白底** —— 它在所有 WPF 元素之上
-        //   (airspace), RootGrid 切黑盖不住它。表现就是: 浅色主题全屏一块纯白;
-        //   深色主题上半透明的"重播"遮罩(#CC000000)盖在白底上 = "一层阴影遮罩"。
-        //   手势层在覆盖窗口(VideoView.Content)里, 位于 HWND **之上**, 切黑才真的盖得住。
-        //   ★ 2026-11-03: 这是**唯一**还压黑手势层的路径。resize/最大化/全屏的白闪已改为
-        //     在原生宿主窗口上根治(见 VideoBackdropInterop.EnsureLetterboxVideoHost), 不再压黑布。
-        //     所以这里只需记一个 `_eofBlackActive`, 起播时由 RestoreVideoAreaBackground() 撤掉。
+        // ★ 2026-12: keep-open=yes + keep-open-pause=yes => EOF 停在最后一帧,
+        //   不再需要把 VideoAreaRoot 压黑 (旧版 keep-open=no 时 vout 会被拆掉,
+        //   视频 HWND 露出白底, 才需要黑布)。最后帧保留在「已播完」半透明遮罩下,
+        //   观感比黑屏自然; 重播/换片时 loadfile replace 会正常替换。
         PlayerLog.Write(
-            $"[EndReached] 压黑手势层 time={_lastKnownMs} bgBefore={DescribeVideoAreaBg()}\n");
-        VideoAreaRoot.Background = Brushes.Black;
-        _eofBlackActive = true;
+            $"[EndReached] keep-open 保留最后帧 time={_lastKnownMs} bgBefore={DescribeVideoAreaBg()}\n");
         // 播完了: 跳转看门狗必须收掉 —— 它在外面的条件是 !_ended, 留着 _pendingSeekMs >= 0
         // 会让卡顿检测被永久跳过(那个判断里也有 _pendingSeekMs >= 0), 之后重播的卡顿就不再提示了。
         _pendingSeekMs = -1;

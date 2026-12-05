@@ -167,6 +167,14 @@ public class MpvOptionsTests
     }
 
     [Fact]
+    public void 播完停在最后一帧而不是拆掉视频输出()
+    {
+        var opts = MpvOptions.BuildGlobal(new MpvGlobalOptions());
+        Assert.Contains(opts, kv => kv.Key == "keep-open" && kv.Value == "yes");
+        Assert.Contains(opts, kv => kv.Key == "keep-open-pause" && kv.Value == "yes");
+    }
+
+    [Fact]
     public void 平滑播放开启时全局用display_resample并开插帧()
     {
         var opts = MpvOptions.BuildGlobal(new MpvGlobalOptions { SmoothMotion = true });

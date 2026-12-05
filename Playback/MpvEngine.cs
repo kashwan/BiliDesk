@@ -40,6 +40,7 @@ public sealed class MpvEngine : IDisposable
     private long _lastDecodeStallAt = -1;
     private bool _pausedForCache;
     private int _cachePercent;
+    private bool _endRaised;
     private PlayerState _state = PlayerState.Idle;
     private bool _disposed;
     private int _disposeStarted;
@@ -184,6 +185,7 @@ public sealed class MpvEngine : IDisposable
         _lastDecodeStallAt = -1;
         _pausedForCache = false;
         _cachePercent = 0;
+        _endRaised = false;
         _timeThrottle.Reset();
         return _player.Load(request) >= 0;
     }
@@ -377,7 +379,11 @@ public sealed class MpvEngine : IDisposable
         if (e.IsEof)
         {
             _state = PlayerState.Ended;
-            EndReached?.Invoke(this, EventArgs.Empty);
+            if (!_endRaised)
+            {
+                _endRaised = true;
+                EndReached?.Invoke(this, EventArgs.Empty);
+            }
         }
         else if (e.Reason == MpvNative.EndFileError)
         {
@@ -432,11 +438,12 @@ public sealed class MpvEngine : IDisposable
                         _pausedForCache = true;
                         _state = PlayerState.Buffering;
                     }
-                    else
+                    else if (_state != PlayerState.Ended && !_player.GetFlag("eof-reached"))
                     {
                         _state = PlayerState.Paused;
                         Paused?.Invoke(this, EventArgs.Empty);
                     }
+                    // keep-open-pause 的 EOF 暂停不当作“用户暂停”: 不弹 Paused 事件。
                 }
                 else if (_state is PlayerState.Paused or PlayerState.Opening or PlayerState.Buffering)
                 {
@@ -468,6 +475,11 @@ public sealed class MpvEngine : IDisposable
             }
             case "eof-reached" when e.Value is true:
                 _state = PlayerState.Ended;
+                if (!_endRaised)
+                {
+                    _endRaised = true;
+                    EndReached?.Invoke(this, EventArgs.Empty);
+                }
                 break;
         }
     }
