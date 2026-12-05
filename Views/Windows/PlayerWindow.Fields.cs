@@ -169,6 +169,9 @@ public partial class PlayerWindow : FluentWindow
     private long _seekDeadline;           // 本次跳转的确认截止时刻(TickCount64)
     private int _seekRetries;             // 已重发的次数
 
+    /// <summary>mpv 是否已收到本次 seek(用于 playback-restart 提前确认落地)。</summary>
+    private bool _seekCommandSeen;
+
     /// <summary>
     /// 本次跳转是否已经"重建 Media 救过一次"(2026-10-17 手术新增)。
     ///

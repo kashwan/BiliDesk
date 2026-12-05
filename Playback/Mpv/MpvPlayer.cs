@@ -148,6 +148,8 @@ public sealed class MpvPlayer : IDisposable
     public event EventHandler<MpvLogEventArgs>? LogMessage;
     /// <summary>文件加载/seek 后真正开始播放(首帧就绪/播放恢复)。</summary>
     public event EventHandler? PlaybackRestarted;
+    /// <summary>mpv 收到 seek 命令(已受理, 不代表画面已到位)。</summary>
+    public event EventHandler? Seeked;
 
     /// <summary>加载一个媒体。外部 DASH 音轨按 load 顺序排队, 在 FILE_LOADED 后 audio-add。</summary>
     public int Load(MpvMediaRequest request)
@@ -348,6 +350,9 @@ public sealed class MpvPlayer : IDisposable
                         break;
                     case MpvNative.EventPlaybackRestart:
                         Raise(PlaybackRestarted);
+                        break;
+                    case MpvNative.EventSeek:
+                        Raise(Seeked);
                         break;
                     case MpvNative.EventPropertyChange when ev.Data != IntPtr.Zero:
                         RaiseProperty(ev);

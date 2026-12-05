@@ -1875,6 +1875,7 @@ public partial class PlayerWindow : FluentWindow
             _mpvBuffering = false;
             _mpvCachePercent = -1;
             _mpvCachePercentAt = 0;
+            _seekCommandSeen = false;
             // 首帧计时只用于诊断日志: 每次起播(含切清晰度/重播/直播)都会重置。
             _playWatch = Stopwatch.StartNew();
             var ok = _engine.Play(media);

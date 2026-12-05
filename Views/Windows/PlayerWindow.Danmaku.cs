@@ -835,6 +835,8 @@ public partial class PlayerWindow : FluentWindow
     private readonly Stopwatch _dmWatch = Stopwatch.StartNew();
     /// <summary>上次真正推进过弹幕的媒体时刻。同一帧 WPF 可能多次触发 Rendering。</summary>
     private double _dmLastRenderClock = double.NaN;
+    /// <summary>上次推进弹幕的墙钟(毫秒)。高刷屏上把逐帧更新节流到约 72Hz。</summary>
+    private long _dmLastRenderWallMs = long.MinValue / 2;
     /// <summary>上次校准到的媒体时间(秒)</summary>
     private double _dmClockMedia;
     /// <summary>校准那一刻 <see cref="_dmWatch"/> 的毫秒读数 —— 走时的起点</summary>
@@ -1613,6 +1615,13 @@ public partial class PlayerWindow : FluentWindow
         if (!_dmClockRunning) return;
 
         // ★ 只读一次本地 Stopwatch, **一次原生调用都不做**(见 _dmWatch 那段说明)
+        // ★ 2026-12: CompositionTarget.Rendering 在高刷屏上可能 144/240Hz 触发;
+        //   每条弹幕每帧写一次 TranslateTransform/Opacity 是纯 UI 线程开销。
+        //   用墙钟做 13ms 下限: 60Hz 屏不受影响, 144Hz 屏降到约 72Hz, 视觉无感。
+        var wallMs = _dmWatch.ElapsedMilliseconds;
+        if (wallMs - _dmLastRenderWallMs < 13) return;
+        _dmLastRenderWallMs = wallMs;
+
         var now = DanmakuClock();
         // WPF 一帧可能多次触发 Rendering(嵌入视频覆盖窗口时尤其容易)。同一个媒体时刻
         // 重复写几十条弹幕的 TranslateTransform/Opacity 没有视觉收益, 只白占 UI 线程。

@@ -207,6 +207,11 @@ public partial class PlayerWindow : FluentWindow
             if (_closing || epoch != _mediaEpoch) return;
             OnEnginePlaybackRestarted();
         }), _mediaEpoch);
+        _engine.Seeked += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
+        {
+            if (_closing || epoch != _mediaEpoch) return;
+            _seekCommandSeen = true;
+        }), _mediaEpoch);
         _engine.BufferingChanged += (_, e) =>
         {
             var epoch = _mediaEpoch;

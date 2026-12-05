@@ -66,6 +66,7 @@ public sealed class MpvEngine : IDisposable
         _player.PropertyChanged += OnPropertyChanged;
         _player.LogMessage += OnLogMessage;
         _player.PlaybackRestarted += (_, _) => PlaybackRestarted?.Invoke(this, EventArgs.Empty);
+        _player.Seeked += (_, _) => Seeked?.Invoke(this, EventArgs.Empty);
     }
 
     public static bool IsAvailable => MpvPlayer.IsAvailable;
@@ -111,6 +112,9 @@ public sealed class MpvEngine : IDisposable
 
     /// <summary>文件加载/seek 后真正开始播放(首帧就绪/播放恢复)。</summary>
     public event EventHandler? PlaybackRestarted;
+
+    /// <summary>mpv 收到 seek 命令(已受理, 不代表画面已到位)。</summary>
+    public event EventHandler? Seeked;
 
     /// <summary>缓存缓冲状态变化(来自 mpv paused-for-cache, 不是我们自己推断的)。</summary>
     public event EventHandler<PlayerBufferingEventArgs>? BufferingChanged;

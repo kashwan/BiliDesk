@@ -600,6 +600,7 @@ public partial class PlayerWindow : FluentWindow
     private void ClearSeekWatchdog(bool hideBuffering = true)
     {
         _pendingSeekMs = -1;
+        _seekCommandSeen = false;
         _seekObservedMs = -1;
         _seekFromMs = -1;
         _seekElsewhereSeenMs = -1;
@@ -841,6 +842,21 @@ public partial class PlayerWindow : FluentWindow
             PlayerLog.Write($"[Timing] first-frame={_playWatch.ElapsedMilliseconds}ms\n");
             _playWatch = null;
         }
+        // ★ 2026-12: mpv 的 playback-restart 是 seek 后真正的“画面恢复”信号。
+        //   只在本次 seek 确实被 mpv 受理(EventSeek)且位置已贴近目标时提前收尾;
+        //   初始文件的 playback-restart 没有 EventSeek, 不会误伤续播/看门狗。
+        if (_pendingSeekMs >= 0 && _seekCommandSeen)
+        {
+            var target = _pendingSeekMs;
+            long time;
+            try { time = _engine.Time; } catch { time = -1; }
+            if (time >= 0 && SeekLandingPolicy.IsPinnedNearTarget(time, target, SeekSettledToleranceMs))
+            {
+                ClearSeekWatchdog();
+                SyncProgressNow(seekConfirmed: true);
+                PlayerLog.Write($"[Seek] playback-restart 确认落地 target={target}ms time={time}ms\n");
+            }
+        }
         _mpvBuffering = false;
         _mpvCachePercent = -1;
         _mpvCachePercentAt = 0;
@@ -1049,6 +1065,8 @@ public partial class PlayerWindow : FluentWindow
         MuteForSeek();
         // 启动/重置跳转看门狗: 超过 SeekConfirmTimeoutMs 还没回到目标附近就重发 seek
         _pendingSeekMs = targetMs;
+        // 新的一次 seek: 等 mpv 发 EventSeek 后才把 playback-restart 当作本次落地信号。
+        _seekCommandSeen = false;
         // 记下"跳转前的位置"给看门狗判"是不是真的丢了"(见 _seekFromMs 的说明)。
         // ★ 必须在这里取: 调用方通常已经先设过 `_engine.Time = target`, 那个属性读回来的是受理回执
         //   (= 目标值), 拿它当起点会让"落地偏早"永远判不出来。

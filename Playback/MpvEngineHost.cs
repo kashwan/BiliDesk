@@ -58,6 +58,9 @@ public sealed class MpvEngineHost : IDisposable
     /// <summary>mpv 文件加载/seek 后真正开始播放(首帧就绪/播放恢复)。</summary>
     public event EventHandler? PlaybackRestarted;
 
+    /// <summary>mpv 收到 seek 命令(已受理, 不代表画面已到位)。</summary>
+    public event EventHandler? Seeked;
+
     /// <summary>mpv 原生缓存缓冲状态。</summary>
     public event EventHandler<PlayerBufferingEventArgs>? BufferingChanged;
 
@@ -183,6 +186,7 @@ public sealed class MpvEngineHost : IDisposable
         _engine.EncounteredError += (_, e) => EncounteredError?.Invoke(this, e);
         _engine.VideoStalled += (_, _) => VideoStalled?.Invoke(this, EventArgs.Empty);
         _engine.PlaybackRestarted += (_, _) => PlaybackRestarted?.Invoke(this, EventArgs.Empty);
+        _engine.Seeked += (_, _) => Seeked?.Invoke(this, EventArgs.Empty);
         _engine.BufferingChanged += (_, e) => BufferingChanged?.Invoke(this, e);
 
         _log?.Invoke("[Engine] " + _engine.GetDiagnostics() + "\n");
