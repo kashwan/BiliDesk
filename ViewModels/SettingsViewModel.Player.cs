@@ -1,0 +1,338 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows.Input;
+using System.Windows.Media;
+using BiliDesk.Helpers;
+using BiliDesk.Models;
+using BiliDesk.Services;
+using BiliDesk.Views.Windows;
+
+namespace BiliDesk.ViewModels;
+
+/// <summary>设置页 ViewModel: 外观 + 账户 + 数据 + 关于</summary>
+public class SettingsViewModel : ObservableObject
+{
+    /// <summary>软件缩放百分比(已生效值, 80~150, 默认 100)。UI 滑杆不直接绑它, 见 UiScaleDraft。</summary>
+    public int UiScalePercent
+    {
+        get => Svc.Settings.UiScalePercent;
+        set
+        {
+            if (value == Svc.Settings.UiScalePercent) return;
+            Svc.Settings.SetUiScalePercent(value);
+            // 外部改值(测试/命令)时把草稿也拉齐, 免得滑杆还停在旧草稿上。
+            _uiScaleDraft = Svc.Settings.UiScalePercent;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(UiScaleDraft));
+            OnPropertyChanged(nameof(UiScaleText));
+        }
+    }
+
+    /// <summary>
+    /// 缩放滑杆双向绑定的**草稿值**: 拖动中只更新它和文字, 不触发全局缩放(见类注释)。
+    /// get 在未初始化(-1)时回落到已生效值; set 一律夹到合法范围。
+    /// </summary>
+    public int UiScaleDraft
+    {
+        get => _uiScaleDraft >= 0 ? _uiScaleDraft : Svc.Settings.UiScalePercent;
+        set
+        {
+            var v = Helpers.UiScale.ClampPercent(value);
+            if (_uiScaleDraft == v) return;
+            _uiScaleDraft = v;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(UiScaleText));
+        }
+    }
+
+    /// <summary>是否正在拖动缩放滑杆(决定说明文字是否带"松开鼠标生效")</summary>
+    private bool _uiScaleDragging;
+
+    /// <summary>草稿值; -1 = 尚未与已生效值同步(首次读取时回落)</summary>
+    private int _uiScaleDraft = -1;
+
+    /// <summary>缩放滑杆下方那行说明(拖动中显示"松开鼠标生效")</summary>
+    public string UiScaleText
+    {
+        get
+        {
+            var pct = UiScaleDraft;
+            if (_uiScaleDragging && pct != Svc.Settings.UiScalePercent)
+                return $"界面缩放 {pct}%（松开鼠标生效）";
+            return pct == 100
+                ? "界面缩放 100%（默认）"
+                : $"界面缩放 {pct}%";
+        }
+    }
+
+    /// <summary>滑杆开始拖动: 只改说明文字, 不动布局。</summary>
+    public void BeginUiScaleDrag()
+    {
+        if (_uiScaleDragging) return;
+        _uiScaleDragging = true;
+        OnPropertyChanged(nameof(UiScaleText));
+    }
+
+    /// <summary>
+    /// 提交草稿: 结束拖动并真正应用缩放。松手 / 点轨道 / 键盘改变都走这里。
+    /// ★ 与已生效值相同则 no-op(不 Save、不 ApplyAll), 避免初始化同步时白重排一次。
+    /// </summary>
+    public void CommitUiScaleDrag()
+    {
+        var wasDragging = _uiScaleDragging;
+        _uiScaleDragging = false;
+
+        var draft = UiScaleDraft;
+        if (Helpers.UiScale.NeedsApply(draft, Svc.Settings.UiScalePercent))
+            Svc.Settings.SetUiScalePercent(draft);
+
+        // 回读已生效值(夹取后), 让滑杆/文字与存储一致。
+        _uiScaleDraft = Svc.Settings.UiScalePercent;
+        OnPropertyChanged(nameof(UiScaleDraft));
+        OnPropertyChanged(nameof(UiScalePercent));
+        if (wasDragging) OnPropertyChanged(nameof(UiScaleText));
+    }
+
+    /// <summary>把草稿同步成已生效值(进入设置页 / 外部改值后调)。</summary>
+    public void SyncUiScaleDraft()
+    {
+        _uiScaleDraft = Svc.Settings.UiScalePercent;
+        OnPropertyChanged(nameof(UiScaleDraft));
+        OnPropertyChanged(nameof(UiScaleText));
+    }
+
+    /// <summary>缩放滑杆下限(取自 Helpers.UiScale, 单一来源)</summary>
+    public double UiScaleMin => Helpers.UiScale.MinPercent;
+    /// <summary>缩放滑杆上限</summary>
+    public double UiScaleMax => Helpers.UiScale.MaxPercent;
+
+    // ---------------- 滚轮速度(2026-11-07) ----------------
+    //
+    // ★ 语义是"每格滑多远"的百分比: 100% = 与引擎默认一格的距离相同, 250% = 2.5 倍。
+    //   缓动曲线(滑过去而不是瞬移)由 Helpers/WheelScroll 统一施加, 这里只调距离。
+    // ★ 条目滚动的虚拟化列表(动态页动态流等)不受影响, 保持引擎原生的"一格 3 条"。
+
+    /// <summary>滚轮速度百分比(100 = 原生距离; 默认 250)</summary>
+    public int WheelSpeedPercent
+    {
+        get => Svc.Settings.WheelSpeedPercent;
+        set
+        {
+            if (value == Svc.Settings.WheelSpeedPercent) return;
+            Svc.Settings.SetWheelSpeedPercent(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(WheelSpeedText));
+        }
+    }
+
+    /// <summary>滚轮速度滑杆下方那行说明(与其它滑杆同款: 数值写进描述行)</summary>
+    public string WheelSpeedText => WheelSpeedPercent == 100
+        ? "滚轮速度 100%（与系统默认距离相同）"
+        : $"滚轮速度 {WheelSpeedPercent}%（系统默认的 {WheelSpeedPercent / 100.0:0.##} 倍）";
+
+    /// <summary>滚轮速度滑杆下限(取自 Helpers/WheelScroll, 单一来源)</summary>
+    public double WheelSpeedMin => Helpers.WheelScroll.MinPercent;
+    /// <summary>滚轮速度滑杆上限</summary>
+    public double WheelSpeedMax => Helpers.WheelScroll.MaxPercent;
+
+    // ---------------- 卡片列数(2026-10-06) ----------------
+    //
+    // ★ 0 = 自动(按窗口宽度算, 沿用原有行为); 2~8 = 固定列数。
+    // ★ 作用于**所有**卡片页: 首页/历史/收藏/搜索/分区/稍后再看/关注/个人空间 共用同一套卡片墙。
+
+    /// <summary>卡片页每行显示几列(0 = 自动)</summary>
+    public int CardColumns
+    {
+        get => Svc.Settings.CardColumns;
+        set
+        {
+            if (value == Svc.Settings.CardColumns) return;
+            Svc.Settings.SetCardColumns(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CardColumnsText));
+            OnPropertyChanged(nameof(IsCardColumnsAuto));
+        }
+    }
+
+    /// <summary>列数是"自动"还是"固定几列"</summary>
+    public bool IsCardColumnsAuto => CardColumns <= 0;
+
+    /// <summary>列数滑杆下方那行说明(与其它滑杆同款: 数值写进描述行)</summary>
+    public string CardColumnsText => CardColumns <= 0
+        ? "自动（按窗口宽度排列）"
+        : $"固定每行 {CardColumns} 列";
+
+    /// <summary>列数滑杆下限(0 = 自动)</summary>
+    public double CardColumnsMin => 0;
+    /// <summary>列数滑杆上限(取自 Helpers.CardWall, 单一来源)</summary>
+    public double CardColumnsMax => Helpers.CardWall.FixedColumnsMax;
+
+    // ----------------- 首页推荐来源(网页版 / App 端) -----------------
+
+    /// <summary>推荐来源下拉框的显示项</summary>
+    private static readonly (string Label, RecommendSource Value)[] RecommendChoices =
+    {
+        ("网页版推荐", RecommendSource.Web),
+        ("App 端推荐", RecommendSource.App),
+    };
+
+    /// <summary>下拉框数据源(顺序即界面顺序)</summary>
+    public string[] RecommendOptions { get; } =
+        RecommendChoices.Select(c => c.Label).ToArray();
+
+    /// <summary>
+    /// 当前推荐来源(字符串投影, 理由同 ThemeSelected —— SettingsStore 没有变化通知)。
+    /// setter 里落盘 + 推自己的通知: 下拉框的 SelectedItem 靠 getter 读回显示文字。
+    /// </summary>
+    public string RecommendSelected
+    {
+        get
+        {
+            foreach (var c in RecommendChoices)
+                if (c.Value == Svc.Settings.RecommendSource) return c.Label;
+            return RecommendChoices[0].Label;
+        }
+        set
+        {
+            var hit = RecommendChoices.FirstOrDefault(c => c.Label == value);
+            if (hit.Label == null) return;
+            if (hit.Value == Svc.Settings.RecommendSource) return;
+            Svc.Settings.SetRecommendSource(hit.Value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(RecommendSourceHint));
+        }
+    }
+
+    /// <summary>
+    /// 当前来源的一句话说明。
+    /// ★ 不强推 App "更准": 历史实测它对第三方客户端可能返回更通用的内容,
+    ///   文案要如实说明差异, 由用户自己选。
+    /// </summary>
+    public string RecommendSourceHint => Svc.Settings.RecommendSource == RecommendSource.App
+        ? "使用 B 站手机客户端首页推荐流, 每次 10 条; 第三方客户端拿到的内容可能比网页版更通用"
+        : "使用网页版「为你推荐」流, 每次最多 30 条, 通常更贴近网页端口味";
+
+    // ----------------- 跳过赞助片段(SponsorBlock) -----------------
+
+    /// <summary>
+    /// 总开关。关掉之后: 播放器不再自动跳过任何片段, 也不会再向第三方服务查询。
+    /// ★ 默认关 —— 开着意味着每条视频的 BV 号都会被发到第三方服务器, 这必须由用户自己选。
+    /// </summary>
+    public bool SponsorBlockEnabled
+    {
+        get => Svc.Settings.SponsorBlockEnabled;
+        set
+        {
+            Svc.Settings.SetSponsorBlock(value, CurrentCategoryCsv());
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SponsorBlockSummary));
+        }
+    }
+
+    /// <summary>
+    /// 片段类别勾选项(多选)。列表本身来自 Models 里的 SponsorCategories.All ——
+    /// 界面顺序、id、中文名都只有那一处定义, 加一个类别不用改这里。
+    /// </summary>
+    public System.Collections.ObjectModel.ObservableCollection<SponsorCategoryOption> SponsorCategoryOptions { get; } = new();
+
+    /// <summary>当前勾选情况的一句话说明(让用户确认自己的勾选被解析成了什么)</summary>
+    public string SponsorBlockSummary
+    {
+        get
+        {
+            var n = SponsorCategoryOptions.Count(o => o.IsChecked);
+            if (n == 0) return "未勾选任何类别 —— 相当于不跳过";
+            var names = string.Join("、", SponsorCategoryOptions.Where(o => o.IsChecked).Select(o => o.Label));
+            return $"已勾选 {n} 类: {names}";
+        }
+    }
+
+    /// <summary>把勾选项拼成逗号分隔的 category 串(存进设置的那份)</summary>
+    private string CurrentCategoryCsv()
+        => string.Join(",", SponsorCategoryOptions.Where(o => o.IsChecked).Select(o => o.Id));
+
+    /// <summary>类别勾选变化: 重新落盘并刷新说明文字</summary>
+    private void OnCategoryOptionChanged()
+    {
+        Svc.Settings.SetSponsorBlock(Svc.Settings.SponsorBlockEnabled, CurrentCategoryCsv());
+        OnPropertyChanged(nameof(SponsorBlockSummary));
+    }
+
+    // ----------------- 托盘 -----------------
+
+    /// <summary>
+    /// 关闭主窗口时最小化到托盘(默认开)。
+    /// 关闭这个开关后, 点右上角关闭键就是真的退出程序 —— 一部分用户不接受"关了还在后台跑"。
+    /// </summary>
+    public bool CloseToTray
+    {
+        get => Svc.Settings.CloseToTray;
+        set
+        {
+            if (value == Svc.Settings.CloseToTray) return;
+            Svc.Settings.SetCloseToTray(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CloseToTrayHint));
+        }
+    }
+
+    public string CloseToTrayHint => Svc.Settings.CloseToTray
+        ? "点右上角关闭键会收进系统托盘, 双击托盘图标可恢复"
+        : "点右上角关闭键将直接退出程序";
+
+    /// <summary>立即把主界面收进托盘(等价于点关闭键的效果, 方便先试一下手感)</summary>
+    public ICommand MinimizeToTrayCommand { get; }
+
+    // ----------------- 链接打开方式(issue #111) -----------------
+
+    /// <summary>
+    /// 点击正文里的链接时用系统默认浏览器打开(默认关 = 用内置浏览器)。
+    /// ★ 只影响链接点击入口(<see cref="LinkLauncher.OpenInBrowser"/>); 内置浏览器里的
+    ///   "在浏览器中打开"按钮始终走系统浏览器, 不受这个开关影响。
+    /// </summary>
+    public bool OpenLinksInExternalBrowser
+    {
+        get => Svc.Settings.OpenLinksInExternalBrowser;
+        set
+        {
+            if (value == Svc.Settings.OpenLinksInExternalBrowser) return;
+            Svc.Settings.OpenLinksInExternalBrowser = value;
+            Svc.Settings.Save();
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(OpenLinksInExternalBrowserHint));
+        }
+    }
+
+    public string OpenLinksInExternalBrowserHint => Svc.Settings.OpenLinksInExternalBrowser
+        ? "链接交给系统默认浏览器打开; 内置浏览器里的「在浏览器中打开」也照旧可用"
+        : "链接在应用内置浏览器中打开, 共用 B 站登录态; 需要插件或下载时可改用系统浏览器";
+
+    // ----------------- 免登录 1080P -----------------
+
+    /// <summary>
+    /// 未登录时把匿名可见清晰度从 360P/480P 提到 720P/1080P(默认开)。
+    /// 已登录用户不受影响 —— 那种情况按账号等级取流, 开关不参与(见 ApiClient.ApplyTryLook)。
+    /// </summary>
+    public bool NoLogin1080P
+    {
+        get => Svc.Settings.NoLogin1080P;
+        set
+        {
+            if (value == Svc.Settings.NoLogin1080P) return;
+            Svc.Settings.SetNoLogin1080P(value);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>
+    /// 副标题随登录态变化 —— 这个开关只对未登录有意义, 登录用户看到"已登录, 按账号等级取流"
+    /// 才不会以为是开关坏了。
+    /// </summary>
+    public string NoLogin1080PHint => IsLoggedIn
+        ? "已登录, 按账号等级取流, 此开关不参与"
+        : "未登录也能看 1080P; 关闭后回到 360P/480P";
+
+    // ----------------- 播放器窗口大小记忆 -----------------
+
+}
