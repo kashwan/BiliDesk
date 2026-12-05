@@ -167,14 +167,7 @@ public sealed class MpvPlayer : IDisposable
         var serial = Interlocked.Increment(ref _loadSerial);
         lock (_audioQueueGate) _pendingAudio.Enqueue((request.AudioUrl, serial));
 
-        var loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url, request.StartMs, request.AudioUrl));
-        if (loadRc < 0 && !string.IsNullOrEmpty(request.AudioUrl))
-        {
-            // audio-files 若被当前 libmpv 拒绝, 不能让整条视频起播失败;
-            // 退回不带外部音轨的 loadfile, 由 FILE_LOADED 后的 audio-add 兜底。
-            _log?.Invoke($"[mpv] loadfile(audio-files) failed: {ErrorText(loadRc)}, retry without external audio\n");
-            loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url, request.StartMs));
-        }
+        var loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url, request.StartMs));
         if (loadRc < 0)
         {
             // loadfile 被拒时别把这条音轨留给下一次成功的加载(否则会挂到别的视频上)。
@@ -339,11 +332,9 @@ public sealed class MpvPlayer : IDisposable
                             var serial = _audioForCurrentFileSerial;
                             _audioForCurrentFile = null;
                             _audioForCurrentFileSerial = 0;
-                            // loadfile 的 audio-files 成功时音轨已经在 track-list 里;
-                            // 没有音轨才回退到 FILE_LOADED 后的 audio-add(旧路径)。
+                            // 文件自带音轨时不要重复 audio-add; 没有音轨才挂外部 DASH 音轨。
                             var hasAudio = !string.IsNullOrEmpty(GetString("audio-codec-name"));
-                            if (hasAudio) _log?.Invoke("[mpv] audio-files 已随文件加载\n");
-                            else if (!string.IsNullOrEmpty(audio))
+                            if (!hasAudio && !string.IsNullOrEmpty(audio))
                                 ThreadPool.QueueUserWorkItem(_ => AttachExternalAudio(audio, serial));
                         }
                         Raise(FileLoaded);

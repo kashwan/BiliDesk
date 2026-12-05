@@ -80,22 +80,6 @@ public class MpvOptionsTests
     }
 
     [Fact]
-    public void 外部音轨通过loadfile_audio_files随视频加载()
-    {
-        var args = MpvOptions.BuildLoadFileCommand("u", 12_345, "https://example.com/a.m4s");
-        Assert.Equal(
-            new[] { "loadfile", "u", "replace", "-1",
-                "start=12.345,audio-files=https://example.com/a.m4s" },
-            args);
-
-        var audioOnly = MpvOptions.BuildLoadFileCommand("u", 0, "https://example.com/a.m4s");
-        Assert.Equal(
-            new[] { "loadfile", "u", "replace", "-1",
-                "audio-files=https://example.com/a.m4s" },
-            audioOnly);
-    }
-
-    [Fact]
     public void 请求头按mpv格式拼成逗号分隔()
     {
         var opts = MpvOptions.BuildStreamOptions(new MpvMediaRequest

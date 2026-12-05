@@ -190,22 +190,19 @@ public static class MpvOptions
     public static string[] BuildAudioAddCommand(string audioUrl) => new[] { "audio-add", audioUrl };
 
     /// <summary>
-    /// 加载命令。start/audio-files 必须作为 loadfile 的第 4 个参数(options)传, 不能写成全局属性 ——
+    /// 加载命令。start 必须作为 loadfile 的第 4 个参数(options)传, 不能写成全局属性 ——
     /// 全局 start 会残留到下一个视频。options 参数自 mpv 0.38 起支持, 本项目内置 v0.42。
-    /// ★ audio-files 让外部音轨与视频在 open 阶段一起加载, 消除 FILE_LOADED 后 audio-add
-    ///   之前的“有画面没声音”窗口; 若该选项不生效, EventFileLoaded 仍会回退 audio-add。
+    /// ★ 2026-12: 外部音轨不再塞进 loadfile options —— 实测带查询串/逗号的 URL 会让
+    ///   options 解析器报 "Expected '=' and a value"，整条 loadfile 失败。改回 FILE_LOADED
+    ///   后的 audio-add（见 MpvPlayer.AttachExternalAudio）。
     /// </summary>
-    public static string[] BuildLoadFileCommand(string url, long startMs, string? audioUrl = null)
+    public static string[] BuildLoadFileCommand(string url, long startMs)
     {
-        var options = new List<string>();
-        if (startMs > 0)
-            options.Add("start=" + (startMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture));
-        if (!string.IsNullOrWhiteSpace(audioUrl))
-            options.Add("audio-files=" + EscapeHeaderValue(audioUrl));
+        if (startMs <= 0)
+            return new[] { "loadfile", url, "replace" };
 
-        return options.Count == 0
-            ? new[] { "loadfile", url, "replace" }
-            : new[] { "loadfile", url, "replace", "-1", string.Join(",", options) };
+        var start = (startMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+        return new[] { "loadfile", url, "replace", "-1", "start=" + start };
     }
 
     /// <summary>

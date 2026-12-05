@@ -1781,7 +1781,7 @@ public partial class PlayerWindow : FluentWindow
                 $"cdnWait=0\n");
 
             // B站 CDN 对 Referer 和 User-Agent 有校验, 通过 PlayerMedia 交给 mpv;
-            // DASH 流音视频分离, 外部音轨由 loadfile 的 audio-files / FILE_LOADED 后的 audio-add 挂上。
+            // DASH 流音视频分离, 外部音轨由 FILE_LOADED 后的 audio-add 挂上。
             // ★ 「听视频」开着时(user 开着聆听态点了下一条视频)要直接起播**音轨单流** ——
             //   否则会先起视频流再被 EnterListenMode 切一次, 白拉一段视频数据、还多闪一次画面。
             //
