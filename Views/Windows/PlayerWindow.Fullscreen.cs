@@ -187,7 +187,7 @@ public partial class PlayerWindow : FluentWindow
     //   ⇒ 现在改为在原生宿主窗口上根治: 给 Static 加 WS_CLIPCHILDREN + 子类化填近黑,
     //     由 mpv 的 HwndHost/wid 渲染路径直接处理。
     //   ★ 不要再把这里的黑布加回来 —— 它挡的只是表象, 而且会让"改大小"看起来像黑屏。
-    //   ★ EOF(播完)那一层黑不受影响, 见 OnEndReached / RestoreVideoAreaBackground。
+    //   ★ 2026-12: keep-open 后 EOF 停在最后一帧, 也不再额外压黑。
 
     /// <summary>当前是否处于全屏(顶栏已收起、右侧信息栏已收成 0 宽)</summary>
     private bool _isFullscreen;

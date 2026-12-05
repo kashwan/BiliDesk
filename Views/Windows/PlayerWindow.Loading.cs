@@ -942,7 +942,6 @@ public partial class PlayerWindow : FluentWindow
         ProgressSlider.Value = 0;
         // 新片子当然还没播完: 清掉结尾状态与"重播"遮罩, 否则切下一条视频时会挂着上一段的遮罩
         _ended = false;
-        _eofBlackActive = false;
         // "播完后的跳转"那个闸同样要清: 它描述的是**上一条**视频末尾那次操作。
         _seekAfterEndedGuard = false;
         if (VideoAreaRoot != null) VideoAreaRoot.Background = VideoAreaBackBrush;
@@ -1153,7 +1152,7 @@ public partial class PlayerWindow : FluentWindow
         nameof(_subtitleFontSliderSyncing),
         // 进度 / 时长 / EOF 自救
         nameof(_totalMs), nameof(_lastKnownMs), nameof(_eofResumeCount), nameof(_lastEofResumeMs),
-        nameof(_resumeAfterSwitchMs), nameof(_ended), nameof(_eofBlackActive), nameof(_anchorMs), nameof(_anchorWall),
+        nameof(_resumeAfterSwitchMs), nameof(_ended), nameof(_anchorMs), nameof(_anchorWall),
         nameof(_resumeIsSeekTarget),
         nameof(_displayedMs),
         // "播完后的跳转"那两个闸(见 SeekTo 里 _ended 的分支): 描述的是本片末尾那次操作

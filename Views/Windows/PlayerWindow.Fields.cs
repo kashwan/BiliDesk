@@ -119,13 +119,11 @@ public partial class PlayerWindow : FluentWindow
     ///
     ///   机理(探针 bd-probe-eofseek 实锤):
     ///     ① EOF 时 <see cref="OnEndReached"/> **刻意不调 `_engine.Stop()`**, 那条 input 就停在
-    ///        ENDED 状态(实测 `state=Ended` / `vout=0`), vout 已被拆掉 —— 这正是"重播页"
-    ///        需要一层不透明黑遮罩盖住白底的原因(见 RestoreVideoAreaBackground)。
+    ///        ENDED 状态(实测 `state=Ended` / `vout=0`), vout 已被拆掉。
     ///     ② 对一条 **ENDED 的 input** 发 seek, libvlc 只是把 `Time` 改成目标值当回执,
     ///        **不会重建任何东西**: 探针实测 `state` 一直是 Ended、`vout=0`、位置纹丝不动。
     ///     ③ 而 `MarkSeekIssued` 里那句 `EndOverlay.Visibility = Collapsed` 已经把"重播页"
     ///        收起来了 —— 于是"重播按钮消失"、遮罩没了、vout 又不在 ⇒ **屏幕上只剩一片黑**。
-    ///        (底层那层 EOF 黑手势层还压着, 所以是纯黑而不是白。)
     ///
     ///   ⇒ 结论: **在已结束的 input 上, seek 是无效操作**。要让画面回来只能起一条
     ///     **全新的 input**(与"点重播"走同一条路)。这条判断由 <see cref="_ended"/> 负责。
@@ -452,19 +450,9 @@ public partial class PlayerWindow : FluentWindow
     ///   想盖 vout 白底要用独立的遮罩层(EndOverlay / LoadingOverlay / FailOverlay 那几层,
     ///   平时 Collapsed), 手势层必须保持近透明。
     ///
-    /// EOF 时手势层会切黑盖住露出白底的 vout HWND(见 OnEndReached), 起播时用它还原。
+    /// EOF 时不再需要压黑(keep-open 保留最后一帧); 起播/换片时仍用它保持近透明底色。
     /// </summary>
     private static readonly Brush VideoAreaBackBrush = CreateVideoAreaBackBrush();
-
-    /// <summary>
-    /// EOF(播完)时手势层是否压成了不透明黑。
-    ///
-    /// ★ 2026-11-03 起播放器**不再**为"改窗口大小/最大化/全屏"压黑布 —— 那些白闪改由
-    ///   原生宿主窗口(`VideoBackdropInterop.EnsureLetterboxVideoHost`)在根上治掉。
-    ///   剩下唯一需要压黑的路径就是 EOF: 那时 vout 被拆掉, 视频 HWND 会露出白底,
-    ///   而"重播"遮罩是半透明的, 不垫一层黑就会变成"浅色主题下一片白"。
-    /// </summary>
-    private bool _eofBlackActive;
 
     private static Brush CreateVideoAreaBackBrush()
     {
@@ -477,16 +465,12 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 撤掉 EOF 时压上的不透明黑, 把手势层还原成常态的近透明底。
-    ///
-    /// ★ 2026-11-03: 这是**唯一**还允许切黑手势层的路径(播完时 vout 被拆掉, 会露白底)。
-    ///   改窗口大小/最大化/全屏的白闪已经改由 <see cref="ApplyHwndHostLetterboxBackground"/>
-    ///   在原生宿主窗口上治理, 不再走这里。
+    /// 把手势层恢复成常态的近透明底。
+    /// ★ 2026-12: keep-open 保留最后一帧后不再需要 EOF 压黑；保留方法给未来状态恢复用。
     /// </summary>
     private void RestoreVideoAreaBackground()
     {
-        if (VideoAreaRoot == null || !_eofBlackActive) return;
-        _eofBlackActive = false;
+        if (VideoAreaRoot == null) return;
         VideoAreaRoot.Background = VideoAreaBackBrush;
     }
 

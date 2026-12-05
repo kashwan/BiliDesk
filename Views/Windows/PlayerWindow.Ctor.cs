@@ -274,12 +274,10 @@ public partial class PlayerWindow : FluentWindow
                 if (_mpvBuffering) ShowLoading(BufferingText);
                 else HideLoading();
             }
-            // 把 EOF 时切黑的手势层还原成近透明(见 OnEndReached 里切黑的原因):
-            // 新 input 的 vout 已经起来, 后面要能看见画面。
-            // ★ 2026-11-03: 只处理 EOF 那一层; 改窗口大小/最大化/全屏不再压黑布。
+            // 把手势层还原成常态近透明底(keep-open 后 EOF 不再压黑)。
             RestoreVideoAreaBackground();
             PlayerLog.Write(
-                $"\n[Playing] eofBlack={_eofBlackActive} ended={_ended} " +
+                $"\n[Playing] ended={_ended} " +
                 $"bg={DescribeVideoAreaBg()} time={SafeReadTime()} state={_engine.State} " +
                 $"resume={resumeTarget}\n");
             // ★ 视频没填满时的白色边带(2026-10-17): 起播后要把那块原生窗口底色刷成近黑。

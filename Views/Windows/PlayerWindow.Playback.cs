@@ -160,12 +160,6 @@ public partial class PlayerWindow : FluentWindow
         // "播完后的跳转"那个闸一并清掉: 重播之后用户又能正常拖进度条了。
         // (不清的话, 上一次"播完后点进度条"留下的闸会挡住之后的正常跳转。)
         _seekAfterEndedGuard = false;
-        // 揭掉 EOF 那层黑(见上面说明: 重播期间不需要它, 遮罩由 LoadingOverlay 负责)
-        if (_eofBlackActive)
-        {
-            RestoreVideoAreaBackground();
-            PlayerLog.Write("[Replay] 起播前揭掉 EOF 黑层\n");
-        }
     }
     private void OnReplayClick(object sender, RoutedEventArgs e) => RestartFromBeginning();
 
