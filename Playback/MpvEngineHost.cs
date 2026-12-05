@@ -22,6 +22,7 @@ public sealed class MpvEngineHost : IDisposable
     private readonly PlayerVideoView _view;
     private readonly Action<string>? _log;
     private MpvEngine? _engine;
+    private PlayerMedia? _pendingMedia;
     private int _volume = 100;
     private float _rate = 1.0f;
     private bool _mute;
@@ -38,6 +39,10 @@ public sealed class MpvEngineHost : IDisposable
     {
         _view = view ?? throw new ArgumentNullException(nameof(view));
         _log = log;
+        // 本地文件是同步起播路径: PlayerService 刚 Show() 完窗口就调 Play, 此时
+        // HwndHost 可能还没 BuildWindowCore。等 SurfaceReady 再真正起播, 否则 mpv
+        // 会因为 wid=0 自己开一个独立窗口。
+        _view.SurfaceReady += OnSurfaceReady;
     }
 
     public event EventHandler<PlayerTimeChangedEventArgs>? TimeChanged;
@@ -107,8 +112,23 @@ public sealed class MpvEngineHost : IDisposable
     public bool Play(PlayerMedia media)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_engine == null && _view.SurfaceHandle == IntPtr.Zero)
+        {
+            // 还没有引擎、宿主句柄也没就绪: 先记住最新一条, 等 SurfaceReady 后播。
+            _pendingMedia = media;
+            _log?.Invoke("[mpv] 视频宿主句柄未就绪, 等 SurfaceReady 后起播\n");
+            return true;
+        }
         EnsureEngine();
         return _engine?.Play(media) ?? false;
+    }
+
+    private void OnSurfaceReady(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        var pending = _pendingMedia;
+        _pendingMedia = null;
+        if (pending != null) _ = Play(pending);
     }
 
     /// <summary>继续播放(VLC 的 `_mp.Play()` 无参版本)。</summary>
@@ -137,7 +157,8 @@ public sealed class MpvEngineHost : IDisposable
         var hwnd = _view.SurfaceHandle;
         if (hwnd == IntPtr.Zero)
         {
-            _log?.Invoke("[mpv] 视频宿主句柄还没建好, 视频可能不会嵌入窗口\n");
+            _log?.Invoke("[mpv] 视频宿主句柄还没建好, 放弃创建引擎(等 SurfaceReady 重试)\n");
+            return;
         }
 
         var verbose = Environment.GetEnvironmentVariable("BILIDESK_MPV_DEBUG") == "1";
@@ -171,6 +192,8 @@ public sealed class MpvEngineHost : IDisposable
         if (Interlocked.Exchange(ref _disposeStarted, 1) != 0) return;
         if (_disposed) return;
         _disposed = true;
+        try { _view.SurfaceReady -= OnSurfaceReady; } catch { }
+        _pendingMedia = null;
         _engine?.Dispose();
         _engine = null;
     }
