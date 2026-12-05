@@ -30,9 +30,9 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 把视频覆盖层从屏幕上摘下来。
     ///
-    /// 背景 —— LibVLCSharp.WPF 的 airspace 方案: VideoView 会把它的 Content
-    /// (也就是弹幕层 + 底部播放控制栏 + 各种遮罩) **搬运到一个独立的透明顶层窗口**
-    /// (ForegroundWindow)里, 并把它设成 PlayerWindow 的 owned window 来跟随移动。
+    /// 背景 —— 视频区是原生 HWND, 弹幕层 + 底部播放控制栏 + 各种遮罩被
+    /// <see cref="Views.Controls.PlayerVideoView"/> **搬进一个跟随视频区的透明顶层窗口**
+    /// (OverlayWindow), 并把它设成 PlayerWindow 的 owned window 来跟随移动。
     ///
     /// 坑在于: Windows 只在 owner **最小化**时才连带隐藏被它拥有的窗口, 单纯 Hide() 不会。
     /// 我们的"秒关"走的正是 Hide(), 于是那层不透明内容(视觉上就是底部控制栏那一条,
@@ -40,15 +40,13 @@ public partial class PlayerWindow : FluentWindow
     /// 才被 VideoView.Dispose() 关掉。
     ///
     /// 这里做两件事, 任何一件单独都足以让残影消失, 一起做是保险:
-    ///   1. 清空 VideoView.Content -> ForegroundWindow 里的内容被移除, 该窗口变成全透明
+    ///   1. 清空 VideoView.OverlayContent -> 覆盖层里的内容被移除, 该窗口变成全透明
     ///      (空间上仍占着原位, 所以第 2 步还是有意义的 —— 否则它会吞掉那块区域的鼠标输入);
-    ///   2. 反射把那个浮动窗口 Hide() 掉。属性是库的 private 成员, 拿不到就跳过,
-    ///      此时第 1 步已经保证了"看不见"。
+    ///   2. 把那个浮动窗口 Hide() 掉(PlayerVideoView 暴露了 OverlayWindow)。
     /// </summary>
     private void DetachVideoOverlay()
     {
-        // 2026-11-22(mpv): 覆盖层现在由 PlayerVideoView 自己持有, 清内容 + 隐藏即可,
-        // 不再需要反射 LibVLCSharp 的 ForegroundWindow。
+        // 2026-11-22(mpv): 覆盖层由 PlayerVideoView 自己持有, 清内容 + 隐藏即可。
         try { VideoView.OverlayContent = null; } catch { }
 
         try
@@ -244,7 +242,7 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>
     /// 把键盘焦点从原生子窗口抢回 WPF 树。
-    /// 只有"WPF 侧完全没有焦点元素"时才动手 —— 那说明焦点落在 LibVLC 的原生视频窗口上了;
+    /// 只有"WPF 侧完全没有焦点元素"时才动手 —— 那说明焦点落在播放内核的原生视频窗口上了;
     /// 平时不能抢, 否则在评论框里打字时点一下视频区就丢焦点。
     /// </summary>
     private void RestoreKeyboardFocus()
@@ -263,10 +261,10 @@ public partial class PlayerWindow : FluentWindow
     /// 覆盖层窗口被"点击"激活时, 补一次被它吞掉的视频区手势。
     ///
     /// ★★★ 根因(2026-11-12 实测, 用户报"第一次点击只是把窗口叫到前面, 第二次才暂停"):
-    ///   弹幕层 + 控制栏渲染在 LibVLCSharp 的 ForegroundWindow 里 —— 那是**独立的顶层窗口**
+    ///   弹幕层 + 控制栏渲染在 PlayerVideoView 的覆盖层窗口里 —— 那是**独立的顶层窗口**
     ///   (见 HookOverlayKeyboard)。它不是激活窗口时, 用户点视频区的**第一次点击只用于把它激活**,
-    ///   WPF 不会把这次点击报成 MouseDown/MouseUp(实测: 点击后 GetForegroundWindow 立刻变成
-    ///   "LibVLCSharp.WPF", 播放状态不变; 第二次点击才暂停)。
+    ///   WPF 不会把这次点击报成 MouseDown/MouseUp(实测: 点击后前台窗口立刻变成覆盖层,
+    ///   播放状态不变; 第二次点击才暂停)。
     ///
     /// ★ 修法: 激活事件里若左键正按着、指针在视频区(且不在控制栏/跳过条/弹层上), 就起一个
     ///   40ms 的轮询:

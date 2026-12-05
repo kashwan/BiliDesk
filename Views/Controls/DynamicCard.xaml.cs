@@ -45,9 +45,8 @@ public partial class DynamicCard : UserControl
     public event EventHandler<DynamicDetailRequestedEventArgs>? DetailRequested;
 
     /// <summary>本次左键手势是否从这张卡片上按下(虚拟化回收复用容器时防误触)。</summary>
-    private bool _pressInside;
+    private readonly PressPair _press = new();
 
-    private bool _prewarmRequested;
     private bool _expanded;
     private ContextMenu? _menu;
 
@@ -57,7 +56,7 @@ public partial class DynamicCard : UserControl
         ContextMenuOpening += OnContextMenuOpening;
         DataContextChanged += (_, _) =>
         {
-            _pressInside = false;
+            _press.Cancel();
             _expanded = false;
             _menu = null;
             ContextMenu = null;
@@ -70,13 +69,6 @@ public partial class DynamicCard : UserControl
                 // 富文本是按需灌的: 回收时一并清掉, 免得下一条卡片展开瞬间闪一下旧正文
                 ContentRichText.Text = "";
             }
-        };
-        // 鼠标在卡片上真实移动 = 可能要看视频: 预热 LibVLC。
-        MouseMove += (_, _) =>
-        {
-            if (_prewarmRequested) return;
-            _prewarmRequested = true;
-
         };
         SizeChanged += (_, _) =>
         {
@@ -98,15 +90,10 @@ public partial class DynamicCard : UserControl
 
     private void OnCardPress(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Left) _pressInside = true;
+        if (e.ChangedButton == MouseButton.Left) _press.Press();
     }
 
-    private bool TakePress()
-    {
-        if (!_pressInside) return false;
-        _pressInside = false;
-        return true;
-    }
+    private bool TakePress() => _press.Take();
 
     /// <summary>点卡片空白处 → 打开动态详情(图文/文字看全文与评论, 视频看评论)。</summary>
     private void OnCardClick(object sender, MouseButtonEventArgs e)

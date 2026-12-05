@@ -67,7 +67,7 @@ public static class Mp4ChapterWriter
                 return false;
             }
 
-            var moovBytes = ReadAt(path, checked((int)moov.Offset), checked((int)moov.Size));
+            var moovBytes = Mp4Io.ReadAt(path, checked((int)moov.Offset), checked((int)moov.Size));
             var newMoov = AddChpl(moovBytes, list, out error);
             if (newMoov == null) return false;
 
@@ -185,17 +185,17 @@ public static class Mp4ChapterWriter
         if (oldChpl != null)
         {
             // 替换已有 chpl, 保留 udta 里其它元数据。
-            var before = ReadAt(moov, checked((int)udta.Offset + 8),
+            var before = Mp4Io.ReadAt(moov, checked((int)udta.Offset + 8),
                 checked((int)(oldChpl.Offset - udta.Offset - 8)));
             var afterOffset = oldChpl.Offset + oldChpl.Size;
-            var after = ReadAt(moov, checked((int)afterOffset),
+            var after = Mp4Io.ReadAt(moov, checked((int)afterOffset),
                 checked((int)(udta.Offset + udta.Size - afterOffset)));
             udtaPayload = Concat(before, chpl, after);
         }
         else
         {
             // udta 里还没有 chpl: 追加进去, 保留它原有的其它元数据。
-            var existing = ReadAt(moov, checked((int)udta.Offset + 8),
+            var existing = Mp4Io.ReadAt(moov, checked((int)udta.Offset + 8),
                 checked((int)udta.Size - 8));
             udtaPayload = Concat(existing, chpl);
         }
@@ -257,12 +257,12 @@ public static class Mp4ChapterWriter
     private static void PatchStco(byte[] data, BoxInfo box, long delta, long moovEnd)
     {
         var p = checked((int)(box.Offset + 8));
-        var count = checked((int)ReadU32(data, p + 4));
+        var count = checked((int)Mp4Io.ReadU32(data, p + 4));
         p += 8;
         if (p + count * 4 > box.Offset + box.Size) throw new InvalidDataException("stco 越界");
         for (var i = 0; i < count; i++)
         {
-            var old = ReadU32(data, checked((int)(p + i * 4)));
+            var old = Mp4Io.ReadU32(data, checked((int)(p + i * 4)));
             // ★ 指向 moov 之前的数据: 绝对偏移没有变(moov 变长只把**后面**的东西推后)。
             if (old < moovEnd) continue;
             var value = old + delta;
@@ -275,12 +275,12 @@ public static class Mp4ChapterWriter
     private static void PatchCo64(byte[] data, BoxInfo box, long delta, long moovEnd)
     {
         var p = checked((int)(box.Offset + 8));
-        var count = checked((int)ReadU32(data, p + 4));
+        var count = checked((int)Mp4Io.ReadU32(data, p + 4));
         p += 8;
         if (p + count * 8 > box.Offset + box.Size) throw new InvalidDataException("co64 越界");
         for (var i = 0; i < count; i++)
         {
-            var old = checked((long)ReadU64(data, checked((int)(p + i * 8))));
+            var old = checked((long)Mp4Io.ReadU64(data, checked((int)(p + i * 8))));
             // 同 stco: moov 之前的数据不动。
             if (old < moovEnd) continue;
             var value = old + delta;
@@ -332,13 +332,13 @@ public static class Mp4ChapterWriter
         var p = start;
         while (p + 8 <= end)
         {
-            var size = ReadU32(data, p);
+            var size = Mp4Io.ReadU32(data, p);
             var type = Encoding.ASCII.GetString(data, p + 4, 4);
             long header = 8;
             if (size == 1)
             {
                 if (p + 16 > end) break;
-                var large = ReadU64(data, p + 8);
+                var large = Mp4Io.ReadU64(data, p + 8);
                 if (large > int.MaxValue) break;
                 size = (uint)large;
                 header = 16;
@@ -352,29 +352,6 @@ public static class Mp4ChapterWriter
             p += (int)size;
         }
         return result;
-    }
-
-    private static byte[] ReadAt(string path, int offset, int count)
-    {
-        var buf = new byte[count];
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read,
-            FileShare.Read, 64 * 1024, FileOptions.RandomAccess);
-        fs.Position = offset;
-        var read = 0;
-        while (read < count)
-        {
-            var n = fs.Read(buf, read, count - read);
-            if (n <= 0) throw new EndOfStreamException();
-            read += n;
-        }
-        return buf;
-    }
-
-    private static byte[] ReadAt(byte[] data, int offset, int count)
-    {
-        var buf = new byte[count];
-        Buffer.BlockCopy(data, offset, buf, 0, count);
-        return buf;
     }
 
     private static void CopyRange(Stream src, Stream dst, long offset, long count)
@@ -411,12 +388,6 @@ public static class Mp4ChapterWriter
         }
         return result;
     }
-
-    private static uint ReadU32(byte[] data, int offset)
-        => BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset, 4));
-
-    private static ulong ReadU64(byte[] data, int offset)
-        => BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(offset, 8));
 
     private static void WriteU32(byte[] data, int offset, uint value)
         => BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(offset, 4), value);

@@ -52,7 +52,7 @@ public partial class FollowPage : UserControl, IRefreshable
     private DispatcherTimer? _liveBoardTimer;
 
     /// <summary>
-    /// 左栏本次左键手势是否从页面内按下(与 VideoCard 的 _pressInside 同款)。
+    /// 左栏本次左键手势是否从页面内按下(与卡片的 PressPair 闸门同款)。
     /// 窗口最大化/页面重排后, 一个没有配对 Down 的 Up 可能落到某一行上;
     /// 没有这道闸会误触发"选中 UP"。
     /// </summary>

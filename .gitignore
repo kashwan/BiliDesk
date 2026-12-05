@@ -9,10 +9,9 @@ obj/
 *.suo
 *.userosscache
 
-# 发布产物(便携版 zip / 安装器载荷都在这里, 不进仓库)
+# 发布产物(安装器载荷与安装包都在这里, 不进仓库; installer.iss 在仓库根)
 发布包/
-Publish/*
-!Publish/installer.iss
+Publish/
 
 # 运行期临时文件
 *.log

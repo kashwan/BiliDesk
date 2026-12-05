@@ -2,7 +2,6 @@ using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -295,7 +294,7 @@ public partial class HomePage : UserControl, IRefreshable
         {
             if (FilterPopup.IsOpen) return;
             // 点别处 / 点面板里的按钮 / Esc 引起的收起不记, 否则下次点筛选会被误吞一下。
-            if (IsCursorOverElement(BtnFilter)) _filterPopupClosedAt = Environment.TickCount64;
+            if (CursorHitTest.IsOver(BtnFilter)) _filterPopupClosedAt = Environment.TickCount64;
         };
         descriptor.AddValueChanged(FilterPopup, onIsOpenChanged);
 
@@ -308,32 +307,6 @@ public partial class HomePage : UserControl, IRefreshable
             _filterPopupClosedAt = null;
             e.Handled = true;
         };
-    }
-
-    /// <summary>
-    /// 光标此刻是否落在元素范围内(GetCursorPos + PointToScreen, 都是屏幕物理像素)。
-    /// 与播放器弹层里的同名判定同一套理由: 收起回调里 WPF 的命中测试未必已刷新。
-    /// </summary>
-    private static bool IsCursorOverElement(FrameworkElement element)
-    {
-        try
-        {
-            if (!GetCursorPos(out var pt)) return false;
-            var tl = element.PointToScreen(new Point(0, 0));
-            var br = element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight));
-            return pt.X >= tl.X && pt.X <= br.X && pt.Y >= tl.Y && pt.Y <= br.Y;
-        }
-        catch { return false; /* 元素已脱离可视树: 不记时刻即可 */ }
-    }
-
-    [DllImport("user32.dll")]
-    private static extern bool GetCursorPos(out NativePoint pt);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativePoint
-    {
-        public int X;
-        public int Y;
     }
 
     private void OnFilterClick(object sender, RoutedEventArgs e)

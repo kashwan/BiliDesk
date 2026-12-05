@@ -274,20 +274,7 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     /// 口径刻意与 B 站动态接口的原文措辞对齐(见 ApiClient.ParseDynamicTime)—— 两处显示同一套语言。
     /// </summary>
     public static string FormatPubRelative(long pubdate)
-    {
-        if (pubdate <= 0) return "";
-        try
-        {
-            var t = DateTimeOffset.FromUnixTimeSeconds(pubdate).LocalDateTime;
-            var span = DateTime.Now - t;
-            if (span.TotalMinutes < 1) return "刚刚";
-            if (span.TotalHours < 1) return $"{(int)span.TotalMinutes}分钟前";
-            if (span.TotalDays < 1) return $"{(int)span.TotalHours}小时前";
-            if (span.TotalDays < 2) return $"昨天 {t:HH:mm}";
-            return t.Year == DateTime.Now.Year ? t.ToString("MM-dd") : t.ToString("yyyy-MM-dd");
-        }
-        catch { return ""; }
-    }
+        => Helpers.RelativeTime.Format(pubdate);
 
     /// <summary>
     /// 悬停提示用的完整时间("2026-09-20 14:30")。拿不到时回落到 PubText。

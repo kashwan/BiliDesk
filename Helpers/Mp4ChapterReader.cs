@@ -42,7 +42,7 @@ public static class Mp4ChapterReader
                 return false;
             }
 
-            var moovBytes = ReadAt(path, checked((int)moov.Offset), checked((int)moov.Size));
+            var moovBytes = Mp4Io.ReadAt(path, checked((int)moov.Offset), checked((int)moov.Size));
             var chpl = FindChpl(moovBytes);
             if (chpl == null) return false;
 
@@ -135,13 +135,13 @@ public static class Mp4ChapterReader
         long timescale, duration;
         if (version == 1)
         {
-            timescale = ReadU32(moov, p + 20);
-            duration = checked((long)ReadU64(moov, p + 24));
+            timescale = Mp4Io.ReadU32(moov, p + 20);
+            duration = checked((long)Mp4Io.ReadU64(moov, p + 24));
         }
         else
         {
-            timescale = ReadU32(moov, p + 12);
-            duration = ReadU32(moov, p + 16);
+            timescale = Mp4Io.ReadU32(moov, p + 12);
+            duration = Mp4Io.ReadU32(moov, p + 16);
         }
         if (timescale <= 0 || duration <= 0) return 0;
         return checked(duration * 1000L / timescale);
@@ -184,13 +184,13 @@ public static class Mp4ChapterReader
         var p = start;
         while (p + 8 <= end)
         {
-            var size = ReadU32(data, p);
+            var size = Mp4Io.ReadU32(data, p);
             var type = Encoding.ASCII.GetString(data, p + 4, 4);
             long header = 8;
             if (size == 1)
             {
                 if (p + 16 > end) break;
-                size = checked((uint)ReadU64(data, p + 8));
+                size = checked((uint)Mp4Io.ReadU64(data, p + 8));
                 header = 16;
             }
             else if (size == 0) size = (uint)(end - p);
@@ -200,28 +200,6 @@ public static class Mp4ChapterReader
         }
         return result;
     }
-
-    private static byte[] ReadAt(string path, int offset, int count)
-    {
-        var buf = new byte[count];
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read,
-            FileShare.Read, 64 * 1024, FileOptions.RandomAccess);
-        fs.Position = offset;
-        var read = 0;
-        while (read < count)
-        {
-            var n = fs.Read(buf, read, count - read);
-            if (n <= 0) throw new EndOfStreamException();
-            read += n;
-        }
-        return buf;
-    }
-
-    private static uint ReadU32(byte[] data, int offset)
-        => BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(offset, 4));
-
-    private static ulong ReadU64(byte[] data, int offset)
-        => BinaryPrimitives.ReadUInt64BigEndian(data.AsSpan(offset, 8));
 
     private sealed record BoxInfo(string Type, long Offset, long Size);
 }

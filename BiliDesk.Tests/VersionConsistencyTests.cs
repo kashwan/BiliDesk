@@ -9,7 +9,7 @@ namespace BiliDesk.Tests;
 /// 版本号"单一来源"契约测试。
 ///
 /// 背景: App.AppVersion 的注释里写明有 4 个同步点 ——
-///   BiliDesk.csproj 的 &lt;Version&gt;、Publish\installer.iss 的 MyAppVersion、
+///   BiliDesk.csproj 的 &lt;Version&gt;、installer.iss 的 MyAppVersion、
 ///   发布.ps1 的默认 $Version。
 /// 漏改任何一处, 出现的就是"关于页 1.6.4、安装包文件名还是 1.6.3"这种不一致。
 /// 人工记忆不可靠, 用测试钉死: 四处不一致时这里直接红。
@@ -42,7 +42,7 @@ public class VersionConsistencyTests
     [Fact]
     public void AppVersion_与installer一致()
     {
-        var iss = ReadAllText(RepoRoot, "Publish", "installer.iss");
+        var iss = ReadAllText(RepoRoot, "installer.iss");
         var m = Regex.Match(iss, @"#define\s+MyAppVersion\s+""([\d\.]+)""");
         Assert.True(m.Success, "installer.iss 里没有 MyAppVersion 定义");
         Assert.Equal(BiliDesk.App.AppVersion, m.Groups[1].Value);

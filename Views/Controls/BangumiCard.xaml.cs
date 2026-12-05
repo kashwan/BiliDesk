@@ -18,9 +18,8 @@ namespace BiliDesk.Views.Controls;
 ///   影视页的电影/电视剧同样需要先看简介与选集, 所以两种卡片共用这一套行为
 ///   (见 <see cref="Views.Pages.BangumiPage"/>) —— 这也是 B 站网页版的行为。
 ///
-/// 动画与 VideoCard 同一套做法(入场淡入 160ms / 悬停封面放大 1.04), 两处各写一份而不是
-/// 抽公共基类: 两者除了比例与角标语义不同, 继承树里并没有第三个用户, 抽出去只是把
-/// 两条互不相干的卡片耦合到同一个基类上。
+/// 入场淡入 160ms / 悬停封面放大 1.04 与 VideoCard 一致; 缩放动画共用 CoverZoom,
+/// 但不抽公共基类 —— 两者比例与角标语义不同, 继承树里没有第三个用户。
 /// </summary>
 public partial class BangumiCard : UserControl
 {
@@ -69,34 +68,9 @@ public partial class BangumiCard : UserControl
         _trans.Y = 0;
     }
 
-    private void OnMouseEnter(object sender, MouseEventArgs e) => AnimateCoverScale(1.04);
+    private void OnMouseEnter(object sender, MouseEventArgs e) => CoverZoom.Animate(_coverScale, 1.04);
 
-    /// <summary>
-    /// 鼠标在卡片上真实移动过之后再预热 LibVLC(与 VideoCard.OnHoverMove 同款)。
-    /// 不用 MouseEnter: 窗口出现在鼠标下方时 WPF 会补发 MouseEnter, 那会误触发 28MB 预热。
-    /// </summary>
-    private void OnHoverMove(object sender, MouseEventArgs e)
-    {
-        if (_prewarmRequested) return;
-        _prewarmRequested = true;
-
-    }
-
-    private bool _prewarmRequested;
-
-    private void OnMouseLeave(object sender, MouseEventArgs e) => AnimateCoverScale(1);
-
-    private void AnimateCoverScale(double zoom)
-    {
-        if (_coverScale == null) return;
-        var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-        var ms = TimeSpan.FromMilliseconds(180);
-        _coverScale.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(_coverScale.ScaleX, zoom, ms) { EasingFunction = ease });
-        _coverScale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(_coverScale.ScaleY, zoom, ms) { EasingFunction = ease });
-    }
-
+    private void OnMouseLeave(object sender, MouseEventArgs e) => CoverZoom.Animate(_coverScale, 1);
     private void OnClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;

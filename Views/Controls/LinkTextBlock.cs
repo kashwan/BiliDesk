@@ -4,7 +4,6 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
-using BiliDesk.Utils;
 
 namespace BiliDesk.Views.Controls;
 
@@ -56,27 +55,6 @@ public class LinkTextBlock : TextBlock
     private void Rebuild()
     {
         Inlines.Clear();
-        var text = SourceText ?? "";
-        if (text.Length == 0) return;
-
-        // 绝大多数正文没有链接: 一次便宜的判断先挡掉, 省掉切分的分配
-        if (!LinkParser.MightContainLink(text))
-        {
-            RichTextBuilder.AppendTextWithEmotes(Inlines, text, Emotes, FontSize);
-            return;
-        }
-
-        foreach (var seg in LinkParser.Split(text))
-        {
-            if (seg.IsLink)
-            {
-                // 链接段不扫表情: 地址里的 [xx] 是查询参数, 不是表情
-                Inlines.Add(RichTextBuilder.CreateLink(seg.Text, seg.Url, this));
-            }
-            else
-            {
-                RichTextBuilder.AppendTextWithEmotes(Inlines, seg.Text, Emotes, FontSize);
-            }
-        }
+        RichTextBuilder.AppendLinkified(Inlines, SourceText ?? "", Emotes, FontSize, this);
     }
 }

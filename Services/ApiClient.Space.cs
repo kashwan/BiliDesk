@@ -291,24 +291,30 @@ public partial class ApiClient
             if (code != 0 || data == null)
                 return (false, msg ?? $"请求失败 (code {code})", null);
 
-            var items = new List<VideoItem>();
-            if (data.Value.TryGetProperty("archives", out var arr) && arr.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var e in arr.EnumerateArray())
-                {
-                    // ★ 走通用解析器(2026-10-15): 这里原先是手抄的一份, 只认 owner/pubdate,
-                    //   而这个接口的 archives 给的是 **upMid + pubdate + duration(秒)** ——
-                    //   手抄版把 OwnerMid 读成 0、头像/名字全丢。通用解析器两种写法都认, 不必两份。
-                    var item = ParseVideoItem(e);
-                    if (item == null) continue;
-                    // 空间投稿: 没给 mid 时就用当前空间主(这条列表本来就是他的)
-                    if (item.OwnerMid <= 0) item.OwnerMid = mid;
-                    items.Add(item);
-                }
-            }
-            return (true, null, items);
+            return (true, null, ParseArchives(data.Value, mid));
         }
         catch (Exception ex) { return (false, ex.Message, null); }
+    }
+
+    /// <summary>
+    /// 解析空间投稿类接口的 <c>data.archives</c> 数组(搜索降级与合集/系列共用)。
+    /// ★ 走通用解析器(2026-10-15): 这些接口的 archives 字段名并不完全一致,
+    ///   手抄版只认 owner/pubdate 会把 OwnerMid 读成 0; 通用解析器两种写法都认。
+    /// </summary>
+    private static List<VideoItem> ParseArchives(JsonElement data, long mid)
+    {
+        var items = new List<VideoItem>();
+        if (!data.TryGetProperty("archives", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return items;
+        foreach (var e in arr.EnumerateArray())
+        {
+            var item = ParseVideoItem(e);
+            if (item == null) continue;
+            // 空间投稿: 没给 mid 时就用当前空间主(这条列表本来就是他的)
+            if (item.OwnerMid <= 0) item.OwnerMid = mid;
+            items.Add(item);
+        }
+        return items;
     }
 
     // ---------------------------------------------------------------- 合集和系列
@@ -433,18 +439,7 @@ public partial class ApiClient
             if (data.Value.TryGetProperty("page", out var page) && page.ValueKind == JsonValueKind.Object)
                 total = GetInt(page, "total");
 
-            var items = new List<VideoItem>();
-            if (data.Value.TryGetProperty("archives", out var arr) && arr.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var e in arr.EnumerateArray())
-                {
-                    var item = ParseVideoItem(e);
-                    if (item == null) continue;
-                    if (item.OwnerMid <= 0) item.OwnerMid = mid;
-                    items.Add(item);
-                }
-            }
-            return (true, null, items, total);
+            return (true, null, ParseArchives(data.Value, mid), total);
         }
         catch (Exception ex) { return (false, ex.Message, null, 0); }
     }

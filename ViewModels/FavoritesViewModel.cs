@@ -654,7 +654,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         // ★ 权威总数在收藏夹列表里就有(media_count), 不必等内容回来才知道页数 ——
         //   于是页码栏可以立刻按真实页数画出来, 而不是先猜一个再改。
         SetTotal(folder.MediaCount);
-        RecalcPages(1);
+        PageItemList.Rebuild(PageItems, 1, TotalPages);
 
         await LoadPageAsync(1);
 
@@ -801,7 +801,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             {
                 var fallback = Math.Max(1, page - 1);
                 TotalPages = fallback;
-                RecalcPages(fallback);
+                PageItemList.Rebuild(PageItems, fallback, TotalPages);
                 return await LoadPageAsync(fallback, allowFallback: false, raiseScrollToTop);
             }
 
@@ -823,7 +823,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             // 兜底用: 总数拿不到时(0)至少按 has_more 让"下一页"可用。
             if (TotalPages <= 1 && hasMore) TotalPages = page + 1;
 
-            RecalcPages(page);
+            PageItemList.Rebuild(PageItems, page, TotalPages);
             // ★ 搜索无结果不是"收藏夹为空" —— 给空字符串, 由 ShowNoMatch 那个轻量提示接管,
             //   不能把整页错误面板(带「重试」)盖上来。
             Error = Items.Count == 0 ? (keyword.Length > 0 ? "" : "这个收藏夹还是空的") : "";
@@ -858,25 +858,12 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         //   请求失败时再回滚。
         var previous = CurrentPage;
         CurrentPage = page;
-        RecalcPages(page);
+        PageItemList.Rebuild(PageItems, page, TotalPages);
 
         if (!await LoadPageAsync(page))
         {
             CurrentPage = previous;
-            RecalcPages(previous);
-        }
-    }
-
-    /// <summary>按当前总页数重建页码序列(0 表示省略号)</summary>
-    private void RecalcPages(int current)
-    {
-        PageItems.Clear();
-        if (TotalPages <= 1) return;
-        foreach (var p in PageBar.Build(current, TotalPages))
-        {
-            PageItems.Add(p == PageBar.Ellipsis
-                ? new PageItem { IsEllipsis = true, Display = "…" }
-                : new PageItem { Page = p, Display = p.ToString(), IsCurrent = p == current });
+            PageItemList.Rebuild(PageItems, previous, TotalPages);
         }
     }
 
@@ -944,7 +931,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         ShrinkFolderCount(1);
         // 总条数少了一条 ⇒ 总页数可能要少一页(删到末页最后一条时)
         SetTotal(Math.Max(0, _totalCount - 1));
-        RecalcPages(CurrentPage);
+        PageItemList.Rebuild(PageItems, CurrentPage, TotalPages);
 
         // ★ 本页被删空(只可能发生在末页只剩一条时): 退回上一页, 否则会停在一张空页上。
         //   这里只在"真的空了"时补一次请求 —— 普通情况不做重取, 右键移出保持即时反馈。

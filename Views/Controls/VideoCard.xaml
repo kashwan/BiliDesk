@@ -6,7 +6,7 @@
              Margin="8,10"
              Background="Transparent" Focusable="False"
              PreviewMouseLeftButtonDown="OnCardPress"
-             MouseEnter="OnMouseEnter" MouseLeave="OnMouseLeave" MouseMove="OnHoverMove">
+             MouseEnter="OnMouseEnter" MouseLeave="OnMouseLeave">
     <StackPanel x:Name="Root">
         <!-- ===== 封面卡片(卡片本体) =====
              用户要求: 卡片只保留封面, 标题等文字挪到封面**下方**; 封面四角圆角。

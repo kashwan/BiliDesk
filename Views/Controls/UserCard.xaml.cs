@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
 
@@ -12,31 +13,24 @@ namespace BiliDesk.Views.Controls;
 /// </summary>
 public partial class UserCard : UserControl
 {
-    /// <summary>
-    /// 本次左键手势是否从这一行上按下。
-    ///
-    /// ★ 与 VideoCard._pressInside 同款(issue #50): 打开动作挂在 MouseLeftButtonUp 上,
-    ///   而 Up 是按抬起坐标重新命中测试的 —— 窗口最大化/列表重排后, 同一个屏幕坐标可能
-    ///   落到另一行上。没有配对 Down 的 Up 一律丢弃, 避免误打开别人的主页。
-    /// </summary>
-    private bool _pressInside;
+    /// <summary>本次左键手势是否从这一行上按下(issue #50)。</summary>
+    private readonly PressPair _press = new();
 
     public UserCard()
     {
         InitializeComponent();
         // 容器复用/换数据时清掉手势标记, 避免上一行残留的"已按下"状态误开下一个用户。
-        DataContextChanged += (_, _) => _pressInside = false;
+        DataContextChanged += (_, _) => _press.Cancel();
     }
 
-    private void OnCardPress(object sender, MouseButtonEventArgs e) => _pressInside = true;
+    private void OnCardPress(object sender, MouseButtonEventArgs e) => _press.Press();
 
-    private void OnCardLeave(object sender, MouseEventArgs e) => _pressInside = false;
+    private void OnCardLeave(object sender, MouseEventArgs e) => _press.Cancel();
 
     private void OnOpen(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;
-        if (!_pressInside) return;
-        _pressInside = false;
+        if (!_press.Take()) return;
 
         if (DataContext is not SearchUserItem u || u.Mid <= 0) return;
 

@@ -551,18 +551,15 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 应用侧的音量权威值(0~100)。
     ///
-    /// 为什么不直接读 _engine.Volume(反编译 LibVLCSharp 3.8.0 确认):
-    /// getter 是纯原生调用 libvlc_audio_get_volume, **没有 aout(音频输出)时返回 -1**;
-    /// setter 在无 aout 时也是静默丢弃。aout 的生命周期跟媒体流走 ——
-    /// 长视频走远端 DASH 双流, 起播/缓冲/拖动/换清晰度期间 aout 可能尚未就绪或刚被重建,
-    /// 这时拿 _engine.Volume 当滚轮基数, 基数就是 -1/旧值, 步进全乱(用户报的"长视频滚轮调音量不灵敏")。
-    /// 短视频是本地合流文件, aout 几乎秒建, 所以从来感觉不到 —— 时长相关性由此而来。
-    /// 滚轮/键盘/滑块一律以本字段为基数, 原生侧只在 SetVolume 里单向写、在 Playing(aout 就绪)时补写。
+    /// 为什么不直接读 _engine.Volume:
+    /// 原生音频输出未就绪或刚重建时, 读回值可能是 -1/旧值; 起播/缓冲/拖动/切清晰度期间都可能发生。
+    /// 这时拿它当滚轮基数, 步进会全乱(用户报的"长视频滚轮调音量不灵敏")。
+    /// 滚轮/键盘/滑块一律以本字段为基数, 原生侧只在 SetVolume 里单向写、在 Playing 时补写。
     /// </summary>
     private int _volumeCache = 80;
 
     /// <summary>
-    /// 设置音量: 同步 LibVLC 与滑块, 并弹出音量提示。
+    /// 设置音量: 同步播放内核与滑块, 并弹出音量提示。
     /// 统一入口是必要的 —— 之前 ↑↓/静音键各自改一遍 _engine.Volume 和 VolumeSlider.Value,
     /// 再加一条滚轮路径就会变成三份容易走偏的代码。
     /// </summary>
@@ -1015,7 +1012,7 @@ public partial class PlayerWindow : FluentWindow
             // 收起这一刻光标正压在入口按钮上 ⇒ 这次收起就是"再点一下收起"的那次按压,
             // 记下时刻供 Click 判定; 点别处/选条目/Esc 的收起不记(见 _popupClosedTicks 说明)。
             // 回调与 IsOpen 赋值同步, 光标还停在按压位置, 物理像素比较不受 WPF 输入态影响。
-            if (IsCursorOverElement(trigger)) _popupClosedTicks[popup] = Environment.TickCount64;
+            if (CursorHitTest.IsOver(trigger)) _popupClosedTicks[popup] = Environment.TickCount64;
         };
         descriptor.AddValueChanged(popup, onIsOpenChanged);
         _popupToggleHooks.Add((popup, descriptor, onIsOpenChanged));
@@ -1027,23 +1024,6 @@ public partial class PlayerWindow : FluentWindow
             // 吞掉这一下: 不吞的话 Click 还会走一遍开关判定, 白白多一次状态翻转
             e.Handled = true;
         };
-    }
-
-    /// <summary>
-    /// 光标此刻是否落在元素范围内(GetCursorPos + PointToScreen, 都是屏幕物理像素)。
-    /// 与 HitTestResizeEdge 同款理由: 判定发生在弹层收起的回调里, 事件可能来自另一层
-    /// 浮动窗口, WPF 的 IsMouseOver/命中测试此刻未必刷新, 直接比物理坐标最稳。
-    /// </summary>
-    private static bool IsCursorOverElement(FrameworkElement element)
-    {
-        try
-        {
-            if (!GetCursorPos(out var pt)) return false;
-            var tl = element.PointToScreen(new Point(0, 0));
-            var br = element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight));
-            return pt.X >= tl.X && pt.X <= br.X && pt.Y >= tl.Y && pt.Y <= br.Y;
-        }
-        catch { return false; /* 元素已脱离可视树(窗口正在关): 不记时刻即可 */ }
     }
 
     /// <summary>

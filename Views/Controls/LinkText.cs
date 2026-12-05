@@ -8,7 +8,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
-using BiliDesk.Utils;
 
 namespace BiliDesk.Views.Controls;
 
@@ -130,28 +129,6 @@ public class LinkText : RichTextBox
         var p = new Paragraph { Margin = new Thickness(0) };
         Document.Blocks.Clear();
         Document.Blocks.Add(p);
-
-        var text = Text ?? "";
-        if (text.Length == 0) return;
-
-        // 绝大多数正文没有链接: 先做一次便宜的判断, 再决定要不要逐段切
-        if (!LinkParser.MightContainLink(text))
-        {
-            RichTextBuilder.AppendTextWithEmotes(p.Inlines, text, Emotes, FontSize);
-            return;
-        }
-
-        foreach (var seg in LinkParser.Split(text))
-        {
-            if (seg.IsLink)
-            {
-                // 链接段不扫表情: URL 里的 [xx] 是查询参数, 不是表情
-                p.Inlines.Add(RichTextBuilder.CreateLink(seg.Text, seg.Url, this));
-            }
-            else
-            {
-                RichTextBuilder.AppendTextWithEmotes(p.Inlines, seg.Text, Emotes, FontSize);
-            }
-        }
+        RichTextBuilder.AppendLinkified(p.Inlines, Text ?? "", Emotes, FontSize, this);
     }
 }

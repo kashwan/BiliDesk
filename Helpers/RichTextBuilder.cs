@@ -9,6 +9,7 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using BiliDesk.Models;
 using BiliDesk.Services;
+using BiliDesk.Utils;
 
 namespace BiliDesk.Helpers;
 
@@ -127,6 +128,36 @@ public static class RichTextBuilder
                 inlines.Add(BuildEmoteInline(seg.Emote, fontSize));
             else
                 AppendInlines(inlines, seg.Text);
+        }
+    }
+
+    /// <summary>
+    /// 写入一段可能含链接与表情短代码的正文(播放器简介 / 图文动态正文共用)。
+    /// 没有链接时走 <see cref="AppendTextWithEmotes"/> 的快路径; 有链接时才按段切分。
+    /// </summary>
+    public static void AppendLinkified(InlineCollection inlines, string text,
+        IReadOnlyDictionary<string, MsgEmote>? emotes, double fontSize, DependencyObject host)
+    {
+        if (text.Length == 0) return;
+
+        // 绝大多数正文没有链接: 先做一次便宜的判断, 再决定要不要逐段切
+        if (!LinkParser.MightContainLink(text))
+        {
+            AppendTextWithEmotes(inlines, text, emotes, fontSize);
+            return;
+        }
+
+        foreach (var seg in LinkParser.Split(text))
+        {
+            if (seg.IsLink)
+            {
+                // 链接段不扫表情: URL 里的 [xx] 是查询参数, 不是表情
+                inlines.Add(CreateLink(seg.Text, seg.Url, host));
+            }
+            else
+            {
+                AppendTextWithEmotes(inlines, seg.Text, emotes, fontSize);
+            }
         }
     }
 

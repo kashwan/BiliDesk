@@ -409,21 +409,20 @@ public static class UpdateChecker
         if (string.Equals(Svc.Settings.SkippedVersion, info.Version.ToString(),
                 StringComparison.Ordinal)) return;
 
-        // 从线程池回到 UI 线程再弹窗 —— 弹窗是 UI 对象
-        await App.Current.Dispatcher.InvokeAsync(() =>
+        await ShowOwnedAsync(new Views.Windows.UpdatePromptWindow(info));
+    }
+
+    /// <summary>从线程池回到 UI 线程, 以主窗口为 owner 显示弹窗。</summary>
+    private static Task ShowOwnedAsync(System.Windows.Window win)
+        => App.Current.Dispatcher.InvokeAsync(() =>
         {
             var owner = App.Current.MainWindow;
-            var win = new Views.Windows.UpdatePromptWindow(info)
-            {
-                Owner = owner,
-                WindowStartupLocation =
-                    owner is null
-                        ? System.Windows.WindowStartupLocation.CenterScreen
-                        : System.Windows.WindowStartupLocation.CenterOwner
-            };
+            win.Owner = owner;
+            win.WindowStartupLocation = owner is null
+                ? System.Windows.WindowStartupLocation.CenterScreen
+                : System.Windows.WindowStartupLocation.CenterOwner;
             win.Show();
-        });
-    }
+        }).Task;
 
     /// <summary>
     /// 自动检查失败后的提示流程。
@@ -450,19 +449,7 @@ public static class UpdateChecker
 
         try
         {
-            await App.Current.Dispatcher.InvokeAsync(() =>
-            {
-                var owner = App.Current.MainWindow;
-                var win = new Views.Windows.UpdateCheckFailedWindow(ex)
-                {
-                    Owner = owner,
-                    WindowStartupLocation =
-                        owner is null
-                            ? System.Windows.WindowStartupLocation.CenterScreen
-                            : System.Windows.WindowStartupLocation.CenterOwner
-                };
-                win.Show();
-            });
+            await ShowOwnedAsync(new Views.Windows.UpdateCheckFailedWindow(ex));
         }
         catch (Exception uiEx)
         {

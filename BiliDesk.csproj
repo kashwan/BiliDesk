@@ -28,7 +28,7 @@
       RollForward=Major: 框架依赖版(安装器)在机器上没有 .NET 10 桌面运行时、
       但装了更高大版本(如 .NET 11)时, 允许直接跑在上面, 不再强求用户装对应版本的
       Desktop Runtime。(Major 语义是滚到*最低*的可用大版本), 不会一觉醒来换到没验证过的最新版本。
-      安装器侧的检测逻辑同步放在 Publish\installer.iss。
+      安装器侧的检测逻辑同步放在仓库根的 installer.iss。
     -->
     <RollForward>Major</RollForward>
     <ApplicationManifest>app.manifest</ApplicationManifest>

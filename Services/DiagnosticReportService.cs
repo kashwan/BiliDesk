@@ -367,7 +367,7 @@ public static class DiagnosticReportService
     /// 显卡型号。
     ///
     /// ★ 为什么显卡型号重要: 用户报的"卡死"高度怀疑与显卡驱动/覆盖层有关
-    ///   (NVIDIA overlay 会把本程序当成游戏注入, 见 VlcCore 的诊断笔记)。
+    ///   (NVIDIA overlay 会把本程序当成游戏注入, 见 PlayerLog 的诊断笔记)。
     ///
     /// ★★★ 为什么读**注册表**而不是 WMI(2026-11-28 审查时推翻的上一版):
     ///   上一版用 COM late binding 调 <c>WbemScripting.SWbemLocator</c>, 探针一测

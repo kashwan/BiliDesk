@@ -889,7 +889,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
                         TotalVideos = VideoCount;
                         TotalPages = Math.Max(1, (int)Math.Ceiling(VideoCount / (double)PageSize));
                         if (CurrentPage > TotalPages) CurrentPage = TotalPages;
-                        RecalcPages(CurrentPage);
+                        PageItemList.Rebuild(PageItems, CurrentPage, TotalPages);
                         OnPropertyChanged(nameof(ShowPager));
                     }
                 }
@@ -1000,7 +1000,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
                     Error = err ?? (keyword.Length > 0 ? "没有找到匹配的视频" : "该 UP 主暂无投稿视频");
                 else Error = "";
 
-                RecalcPages(page);
+                PageItemList.Rebuild(PageItems, page, TotalPages);
                 OnPropertyChanged(nameof(ShowPager));
                 if (page > 1) ScrollToTopRequested?.Invoke();
             });
@@ -1032,27 +1032,14 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         //   "不知道点了有没有")。请求失败时再回滚到原页, 不会停在错误的高亮上。
         var previous = CurrentPage;
         CurrentPage = page;
-        RecalcPages(page);
+        PageItemList.Rebuild(PageItems, page, TotalPages);
 
         await LoadPageAsync(page);
 
         if (Error.Length > 0 && CurrentPage == page && page != previous)
         {
             CurrentPage = previous;
-            RecalcPages(previous);
-        }
-    }
-
-    /// <summary>按当前总页数重建页码序列(0 表示省略号)</summary>
-    private void RecalcPages(int current)
-    {
-        PageItems.Clear();
-        if (TotalPages <= 1) return;
-        foreach (var p in PageBar.Build(current, TotalPages))
-        {
-            PageItems.Add(p == PageBar.Ellipsis
-                ? new PageItem { IsEllipsis = true, Display = "…" }
-                : new PageItem { Page = p, Display = p.ToString(), IsCurrent = p == current });
+            PageItemList.Rebuild(PageItems, previous, TotalPages);
         }
     }
 

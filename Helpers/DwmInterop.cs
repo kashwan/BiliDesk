@@ -89,23 +89,32 @@ public static class DwmInterop
     ///   **只补样式位、不动 WPF 的 WindowStyle** 才是安全的下手点。
     /// </summary>
     public static bool RestoreCaptionForDwmAnimation(Window window)
+        => SetStyleBit(window, WS_CAPTION, true, notifyShell: false);
+
+    /// <summary>
+    /// 设置/清除一个窗口样式位, 并按需要让外壳重算框架。
+    /// ★ 不能用 SetWindowLongPtr 的返回值判断成败 —— 它返回的是**旧值**,
+    ///   而旧值完全可能恰好是 0。改完**读回来**核对才算数。
+    /// </summary>
+    private static bool SetStyleBit(Window window, long bit, bool set, bool notifyShell = true)
     {
         try
         {
             var hwnd = GetHwnd(window);
             if (hwnd == IntPtr.Zero) return false;
-
             var style = GetWindowLongPtr(hwnd, GWL_STYLE);
-            if ((style & WS_CAPTION) == WS_CAPTION) return true;   // 已经有, 无需重设
-
-            // ★ 不能用 SetWindowLongPtr 的返回值判断成败 —— 它返回的是**旧值**,
-            //   而旧值完全可能恰好是 0。补完**读回来**核对才算数。
-            SetWindowLongPtr(hwnd, GWL_STYLE, style | WS_CAPTION);
-            return (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
+            var has = (style & bit) != 0;
+            if (has == set) return true;
+            SetWindowLongPtr(hwnd, GWL_STYLE, set ? style | bit : style & ~bit);
+            if (notifyShell)
+            {
+                SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                    SwpNomove | SwpNosize | SwpNozorder | SwpNoactivate | SwpFramechanged);
+            }
+            return ((GetWindowLongPtr(hwnd, GWL_STYLE) & bit) != 0) == set;
         }
         catch
         {
-            // 补不上不致命: 只是没有窗口过渡动画, 功能不受影响
             return false;
         }
     }
@@ -236,43 +245,11 @@ public static class DwmInterop
     ///   又不动动画所依赖的样式位。
     /// </summary>
     private static bool HideSystemCaptionButtons(Window window)
-    {
-        try
-        {
-            var hwnd = GetHwnd(window);
-            if (hwnd == IntPtr.Zero) return false;
-            var style = GetWindowLongPtr(hwnd, GWL_STYLE);
-            if ((style & WS_SYSMENU) == 0) return true;
-            SetWindowLongPtr(hwnd, GWL_STYLE, style & ~WS_SYSMENU);
-            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
-                SwpNomove | SwpNosize | SwpNozorder | SwpNoactivate | SwpFramechanged);
-            return (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_SYSMENU) == 0;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+        => SetStyleBit(window, WS_SYSMENU, false);
 
     /// <summary>把 <c>WS_SYSMENU</c> 补回来(关掉亚克力时)</summary>
     private static bool RestoreSystemCaptionButtons(Window window)
-    {
-        try
-        {
-            var hwnd = GetHwnd(window);
-            if (hwnd == IntPtr.Zero) return false;
-            var style = GetWindowLongPtr(hwnd, GWL_STYLE);
-            if ((style & WS_SYSMENU) == WS_SYSMENU) return true;
-            SetWindowLongPtr(hwnd, GWL_STYLE, style | WS_SYSMENU);
-            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
-                SwpNomove | SwpNosize | SwpNozorder | SwpNoactivate | SwpFramechanged);
-            return (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_SYSMENU) == WS_SYSMENU;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+        => SetStyleBit(window, WS_SYSMENU, true);
 
 
     /// <summary>
@@ -477,41 +454,9 @@ public static class DwmInterop
     ///   不会立刻反映到外壳的窗口判定上(样式改了但框架没重算, 任务栏该露还露)。
     /// </summary>
     public static bool SuppressCaptionForFullscreen(Window window)
-    {
-        try
-        {
-            var hwnd = GetHwnd(window);
-            if (hwnd == IntPtr.Zero) return false;
-            var style = GetWindowLongPtr(hwnd, GWL_STYLE);
-            if ((style & WS_CAPTION) == 0) return true;   // 本来就没有, 无需动
-            SetWindowLongPtr(hwnd, GWL_STYLE, style & ~WS_CAPTION);
-            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
-                SwpNomove | SwpNosize | SwpNozorder | SwpNoactivate | SwpFramechanged);
-            return (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_CAPTION) == 0;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+        => SetStyleBit(window, WS_CAPTION, false);
 
     /// <summary>把 <c>WS_CAPTION</c> 补回来(退全屏用)。与 <see cref="RestoreCaptionForDwmAnimation"/> 相同的核对方式。</summary>
     public static bool RestoreCaption(Window window)
-    {
-        try
-        {
-            var hwnd = GetHwnd(window);
-            if (hwnd == IntPtr.Zero) return false;
-            var style = GetWindowLongPtr(hwnd, GWL_STYLE);
-            if ((style & WS_CAPTION) == WS_CAPTION) return true;
-            SetWindowLongPtr(hwnd, GWL_STYLE, style | WS_CAPTION);
-            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
-                SwpNomove | SwpNosize | SwpNozorder | SwpNoactivate | SwpFramechanged);
-            return (GetWindowLongPtr(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+        => SetStyleBit(window, WS_CAPTION, true);
 }

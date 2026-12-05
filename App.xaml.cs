@@ -19,7 +19,7 @@ public partial class App : Application
     /// <summary>
     /// 程序版本号 —— **单一来源**, 改版本只动这一处。
     /// 同步点(漏一个就会出现"关于页写 1.2.3、安装包文件名还是 1.2.2"这种不一致):
-    ///   BiliDesk.csproj 的 &lt;Version&gt;、Publish\installer.iss 的 MyAppVersion、发布.ps1 的默认 $Version,
+    ///   BiliDesk.csproj 的 &lt;Version&gt;、installer.iss 的 MyAppVersion、发布.ps1 的默认 $Version,
     ///   以及 release tag(去掉 v 前缀)必须完全一致; CI 会校验。
     /// </summary>
     public const string AppVersion = "1.9.1";
@@ -112,9 +112,9 @@ public partial class App : Application
         ReportNote("OnStartup begin");
 
         // ★★★ 全局异常兜底必须放在**最前面**。
-        //   2026-11-07 修: 原来它注册在 Svc.Settings.Load()/Session.Load()/VlcCore.Prewarm()
-        //   之后 —— 初始化阶段的任何异常(配置文件被手改坏、LibVLC 原生库加载失败、
-        //   数据目录不可写)会直接闪退, 且 errors.txt 里一个字都不会有, 用户与作者都拿不到线索。
+        //   2026-11-07 修: 原来它注册在 Svc.Settings.Load()/Session.Load()/播放内核预热之后 ——
+        //   初始化阶段的任何异常(配置文件被手改坏、原生库加载失败、数据目录不可写)会直接闪退,
+        //   且 errors.txt 里一个字都不会有, 用户与作者都拿不到线索。
         //   处理器自身只引用 AppPaths/App.ReportError, 不依赖任何服务, 前移无副作用。
         DispatcherUnhandledException += (_, args) =>
         {
@@ -195,11 +195,8 @@ public partial class App : Application
         // 本机收藏夹(favorites.json)已整体移除: 收藏统一走 B 站账号的云端收藏夹。
         // 旧文件不再读取, 也不主动删除 —— 万一用户日后需要, 数据还在原处。
 
-        // 后台预热 LibVLC 原生库。
-        // ★★★ 2026-11-09: 不再在启动时预热(会让"只看列表"的用户白付约 28MB 常驻内存)。
-        //   改为第一次悬停视频卡片时预热(见 VlcCore.PrewarmOnDemand 的说明) ——
-        //   "悬停→点击"通常有几百毫秒, 足够把插件扫描跑完; 真没跑完也只是首次打开稍慢。
-        //   (VlcCore 仍是进程级单例, 避免播放器反复开关导致的原生崩溃。)
+        // 播放内核不在启动时预热(2026-11-09): 避免"只看列表"的用户白付常驻内存,
+        // 首次打开播放器时再初始化。历史上曾用悬停卡片预热过渡, 该预热点已随内核迁移移除。
 
         // 全局中键自动滚动(浏览器同款): 注册 ScrollViewer 类处理器, 一次装好全应用生效
         MiddleClickAutoscroll.Install();

@@ -42,7 +42,7 @@ public partial class VideoCard : UserControl
     ///   ★ 播放器视频区已经在用同一套判据(见 PlayerWindow.OnVideoAreaMouseLeftUp 的
     ///     _videoGestureActive), 这里是列表侧的对应实现。
     /// </summary>
-    private bool _pressInside;
+    private readonly PressPair _press = new();
 
     /// <summary>
     /// 已经"亮过相"的视频条目。
@@ -305,7 +305,7 @@ public partial class VideoCard : UserControl
         ContextMenuOpening += OnContextMenuOpening;
         // 卡片被复用/换数据时清掉手势标记: 列表容器回收时旧的一次 Down 可能没有配对的 Up,
         // 不清的话下一条视频会带着上一张卡片的"已按下"状态, 一个漏进来的 Up 就能误播。
-        DataContextChanged += (_, _) => _pressInside = false;
+        DataContextChanged += (_, _) => _press.Cancel();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -347,31 +347,15 @@ public partial class VideoCard : UserControl
 
     private void OnMouseEnter(object sender, MouseEventArgs e)
     {
-        AnimateCoverScale(1.04);
+        CoverZoom.Animate(_coverScale, 1.04);
         ShowLaterBar(true);
     }
-
-    /// <summary>
-    /// 鼠标在卡片上**真的移动**过之后再预热 LibVLC(见 VlcCore.PrewarmOnDemand)。
-    ///
-    /// ★ 为什么不用 MouseEnter: 窗口刚出现时如果鼠标正好停在某张卡上, WPF 会补一个
-    ///   MouseEnter —— 那不是用户想看的信号, 却会立刻把 LibVLC 的 ~28MB 常驻内存拉起来。
-    ///   MouseMove 只由真实移动触发, 是更可靠的"意图"判据。
-    /// </summary>
-    private void OnHoverMove(object sender, MouseEventArgs e)
-    {
-        if (_prewarmRequested) return;
-        _prewarmRequested = true;
-
-    }
-
-    private bool _prewarmRequested;
 
     private void OnMouseLeave(object sender, MouseEventArgs e)
     {
         // 按下后拖出卡片, 这一次抬起不再算点击(否则松手时如果恰好又滑回封面会误播)
-        _pressInside = false;
-        AnimateCoverScale(1);
+        _press.Cancel();
+        CoverZoom.Animate(_coverScale, 1);
         ShowLaterBar(false);
     }
 
@@ -426,30 +410,13 @@ public partial class VideoCard : UserControl
     private static readonly Brush LaterNormalBrush = new SolidColorBrush(Color.FromArgb(0xB3, 0, 0, 0));
 
     /// <summary>左键在卡片上按下: 记下"这一次手势是我的"。Up 命中测试换了目标也不会误认。</summary>
-    private void OnCardPress(object sender, MouseButtonEventArgs e) => _pressInside = true;
+    private void OnCardPress(object sender, MouseButtonEventArgs e) => _press.Press();
 
     /// <summary>
     /// 消费一次有效点击。返回 false = 这个 Up 没有配对的 Down(标题栏/浮层/最大化重排漏进来的),
     /// 调用方直接丢弃。
     /// </summary>
-    private bool TakePress()
-    {
-        if (!_pressInside) return false;
-        _pressInside = false;
-        return true;
-    }
-
-    /// <summary>悬停放大(作用在封面卡片上, 用户要求"放大效果不要删")</summary>
-    private void AnimateCoverScale(double zoom)
-    {
-        if (_coverScale == null) return;
-        var ease = new QuadraticEase { EasingMode = EasingMode.EaseOut };
-        var ms = TimeSpan.FromMilliseconds(180);
-        _coverScale.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(_coverScale.ScaleX, zoom, ms) { EasingFunction = ease });
-        _coverScale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(_coverScale.ScaleY, zoom, ms) { EasingFunction = ease });
-    }
+    private bool TakePress() => _press.Take();
 
     // ------------------------------------------------------------ 右上角「稍后再看」悬浮按钮
 
@@ -517,7 +484,7 @@ public partial class VideoCard : UserControl
     private void OnClick(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;
-        if (!TakePress()) return;   // 没有配对 Down 的 Up, 丢弃(见 _pressInside)
+        if (!TakePress()) return;   // 没有配对 Down 的 Up, 丢弃(见 PressPair)
         OpenVideo();
     }
 

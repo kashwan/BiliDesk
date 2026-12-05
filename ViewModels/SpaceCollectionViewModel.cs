@@ -182,7 +182,7 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
                 {
                     Error = err ?? "加载失败";
                     TotalPages = 0;
-                    RecalcPages(page);
+                    PageItemList.Rebuild(PageItems, page, TotalPages);
                     return;
                 }
 
@@ -194,7 +194,7 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
                     TotalPages = Videos.Count >= PageSize ? page + 1 : page;
 
                 if (Videos.Count == 0) Error = "这里暂时没有视频";
-                RecalcPages(page);
+                PageItemList.Rebuild(PageItems, page, TotalPages);
                 OnPropertyChanged(nameof(ShowPager));
                 OnPropertyChanged(nameof(ShowErrorOverlay));
                 if (page > 1) ScrollToTopRequested?.Invoke();
@@ -227,26 +227,14 @@ public class SpaceCollectionViewModel : ObservableObject, IPagedViewModel
         // 先把高亮移到目标页, 失败时再回滚
         var previous = CurrentPage;
         CurrentPage = page;
-        RecalcPages(page);
+        PageItemList.Rebuild(PageItems, page, TotalPages);
 
         await LoadPageAsync(page);
 
         if (Error.Length > 0 && CurrentPage == page && page != previous)
         {
             CurrentPage = previous;
-            RecalcPages(previous);
-        }
-    }
-
-    private void RecalcPages(int current)
-    {
-        PageItems.Clear();
-        if (TotalPages <= 1) return;
-        foreach (var p in PageBar.Build(current, TotalPages))
-        {
-            PageItems.Add(p == PageBar.Ellipsis
-                ? new PageItem { IsEllipsis = true, Display = "…" }
-                : new PageItem { Page = p, Display = p.ToString(), IsCurrent = p == current });
+            PageItemList.Rebuild(PageItems, previous, TotalPages);
         }
     }
 }

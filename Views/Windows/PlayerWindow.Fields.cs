@@ -40,7 +40,7 @@ namespace BiliDesk.Views;
 //     .Lifetime.cs    关闭/定时器清理/诊断    .Recovery.cs   卡顿自愈/地址保鲜
 //     .Subtitle.cs    字幕(CC/AI)全链路
 /// <summary>
-/// 原生视频播放器窗口 (LibVLC 内核): 不再使用 WebView2, 视频流由 B 站 playurl 接口获取
+/// 原生视频播放器窗口 (mpv 内核): 不再使用 WebView2, 视频流由 B 站 playurl 接口获取
 /// 周边 UI 仍然是 WPF 原生(标题/UP 主卡片/点赞/收藏/评论/弹幕层), 视觉与应用主题一致
 /// </summary>
 public partial class PlayerWindow : FluentWindow
@@ -48,11 +48,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 播放器**只让右侧信息栏参与**全局软件缩放(2026-10-06 用户决定): 视频画面与顶栏都保持原尺寸。
     ///
-    /// ★ 为什么不能缩整窗: 本窗口的**视频区是原生 HWND**(HwndHost), 而 LibVLCSharp.WPF 还会把
-    ///   `VideoView.Content`(控制栏 + 弹幕层)**搬进一棵独立的顶层浮层可视树**。整窗加 LayoutTransform
-    ///   时那棵浮层树跟不上, 实测会与视频区错位 195×186px(还正好差一个系统 DPI 的 1/1.25):
-    ///   `.probes/bd-probe-uiscale-player`。视频 HWND 本身其实是**跟得上**变换的(实测 0px 偏差),
-    ///   出问题的只有浮层 —— 但浮层里有控制栏, 错位不可接受。
+    /// ★ 为什么不能缩整窗: 视频区是原生 HWND(HwndHost), 而叠在上面的 WPF 层(控制栏/弹幕层)
+    ///   不跟原生 HWND 一起参与布局变换。整窗加 LayoutTransform 时实测会与视频区错位
+    ///   195×186px(还正好差一个系统 DPI 的 1/1.25): `.probes/bd-probe-uiscale-player`。
+    ///   视频 HWND 本身其实是**跟得上**变换的(实测 0px 偏差), 出问题的只有 WPF 层 ——
+    ///   但控制栏/弹幕层在那里, 错位不可接受。
     /// ★ 所以缩放的落点是 <see cref="InfoPanel"/>: 右侧那 400px 一列(标题/UP 主卡/操作栏/
     ///   简介与评论 Tab/评论列表, 以及盖在它上面的合集面板与 Toast)全在它里面。
     ///   宽度仍是父容器给的 400(固定), LayoutTransform 只把内部按 1/倍率 排版再放大 ⇒

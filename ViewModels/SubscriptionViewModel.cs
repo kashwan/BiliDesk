@@ -70,7 +70,7 @@ public class SubscriptionViewModel : ObservableObject, IPagedViewModel
             OnPropertyChanged(nameof(CanGoNext));
             OnPropertyChanged(nameof(CanChangePage));
             OnPropertyChanged(nameof(SummaryText));
-            RecalcPageItems();
+            PageItemList.Rebuild(PageItems, CurrentPage, TotalPages);
             TabChanged?.Invoke(value);
         }
     }
@@ -519,20 +519,7 @@ public class SubscriptionViewModel : ObservableObject, IPagedViewModel
         OnPropertyChanged(nameof(CanGoPrev));
         OnPropertyChanged(nameof(CanGoNext));
         OnPropertyChanged(nameof(CanChangePage));
-        RecalcPageItems();
-    }
-
-    /// <summary>按当前 tab 的总页数重建页码序列(0 = 省略号)。</summary>
-    private void RecalcPageItems()
-    {
-        PageItems.Clear();
-        if (TotalPages <= 1) return;
-        foreach (var p in PageBar.Build(CurrentPage, TotalPages))
-        {
-            PageItems.Add(p == PageBar.Ellipsis
-                ? new PageItem { IsEllipsis = true, Display = "…" }
-                : new PageItem { Page = p, Display = p.ToString(), IsCurrent = p == CurrentPage });
-        }
+        PageItemList.Rebuild(PageItems, CurrentPage, TotalPages);
     }
 
     private void ResetAll()

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
 
@@ -18,24 +19,23 @@ namespace BiliDesk.Views.Controls;
 public partial class FollowUserCard : UserControl
 {
     /// <summary>本次左键手势是否从这一行上按下(见类注释)。</summary>
-    private bool _pressInside;
+    private readonly PressPair _press = new();
 
     public FollowUserCard()
     {
         InitializeComponent();
         // 容器复用/换数据时清掉手势标记, 避免上一行残留的"已按下"状态误开下一个用户。
-        DataContextChanged += (_, _) => _pressInside = false;
+        DataContextChanged += (_, _) => _press.Cancel();
     }
 
-    private void OnCardPress(object sender, MouseButtonEventArgs e) => _pressInside = true;
+    private void OnCardPress(object sender, MouseButtonEventArgs e) => _press.Press();
 
-    private void OnCardLeave(object sender, MouseEventArgs e) => _pressInside = false;
+    private void OnCardLeave(object sender, MouseEventArgs e) => _press.Cancel();
 
     private void OnOpen(object sender, MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Left) return;
-        if (!_pressInside) return;
-        _pressInside = false;
+        if (!_press.Take()) return;
 
         if (DataContext is not FollowUser u || u.Mid <= 0) return;
 

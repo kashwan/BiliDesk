@@ -50,7 +50,7 @@ jobs:
           $app = (Select-String -Path App.xaml.cs -Pattern 'AppVersion\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           $csproj = ([xml](Get-Content BiliDesk.csproj -Raw)).Project.PropertyGroup |
             ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1
-          $iss = (Select-String -Path Publish/installer.iss -Pattern '#define\s+MyAppVersion\s+"([^"]+)"').Matches[0].Groups[1].Value
+          $iss = (Select-String -Path installer.iss -Pattern '#define\s+MyAppVersion\s+"([^"]+)"').Matches[0].Groups[1].Value
           if ($app -ne $expected -or $csproj -ne $expected -or $iss -ne $expected) {
             throw "版本号不一致: tag=$expected, App=$app, csproj=$csproj, 安装器=$iss"
           }
@@ -94,7 +94,7 @@ jobs:
       - name: Compile installer
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          & $iscc Publish\installer.iss
+          & $iscc installer.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
           powershell -ExecutionPolicy Bypass -File 发布.ps1 -FixIntegrity
 
@@ -118,9 +118,9 @@ jobs:
             - 程序版本：`${{ inputs.tag }}`（安装器与「关于」页显示同一版本；tag 去掉 `v` 前缀即程序版本）
             - 同步说明：${{ inputs.sync_note }}
             - 播放内核：libmpv，已移除 VLC；使用 shinchiro x86-64-v3 / AVX2 构建，需要 CPU 支持 AVX2。
-            - 更新镜像源支持开关、预设（gh-proxy）与单独的自定义地址；旧配置自动迁移。
-            - 从本版本起只提供安装器，不再提供便携版 zip；安装器需要 .NET 10+ 桌面运行时（会自动检测并引导下载）。
-            - 默认关闭自动更新；如需更新请到本项目 Releases 页手动检查。
-            - 源码与说明：https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core
+            - 功能与快捷键：https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core#-功能特性
+            - 源码与维护说明：https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core
+
+            安装包需要 .NET 10+ 桌面运行时，安装器会自动检测并引导下载；默认关闭自动更新，可在设置中开启。
           files: |
             Publish/BiliDesk-*-setup.exe

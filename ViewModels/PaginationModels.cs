@@ -28,6 +28,24 @@ public sealed class PageItem : ObservableObject
 }
 
 /// <summary>
+/// 把 <see cref="PageItem"/> 序列填充到宿主的集合里(收藏/订阅/合集/UP 主页共用)。
+/// </summary>
+internal static class PageItemList
+{
+    public static void Rebuild(ObservableCollection<PageItem> items, int current, int totalPages)
+    {
+        items.Clear();
+        if (totalPages <= 1) return;
+        foreach (var p in Helpers.PageBar.Build(current, totalPages))
+        {
+            items.Add(p == Helpers.PageBar.Ellipsis
+                ? new PageItem { IsEllipsis = true, Display = "…" }
+                : new PageItem { Page = p, Display = p.ToString(), IsCurrent = p == current });
+        }
+    }
+}
+
+/// <summary>
 /// 「底部页码栏」宿主页面要提供的成员(2026-11-19)。
 ///
 /// ★ 为什么要有这个接口: <c>Views/Controls/PagerBar</c> 是**一个**控件, 绑定的是它继承到的

@@ -1,7 +1,7 @@
 ; ============================================================
 ; BiliDesk 安装器 (Inno Setup 6)
 ;
-; 前提: 先跑 发布.ps1 生成 "BiliDesk-安装器-files" (框架依赖版, 不含 .NET)。
+; 前提: 先跑 发布.ps1 生成 "Publish\BiliDesk-安装器-files" (框架依赖版, 不含 .NET)。
 ; 本脚本把它打包成安装器, 并在安装前检测 .NET 桌面运行时 —— 10 及以上任何大版本
 ; 都可以(程序在 csproj 里配了 RollForward=Major, 没有运行时 10 时可直接跑在 11+ 上),
 ; 一个都没有才引导下载 .NET 10 桌面运行时(所以安装器本体能保持 ~30MB,
@@ -13,8 +13,8 @@
 #define MyAppVersion "1.9.1"
 #define MyAppPublisher "ABing"
 #define MyAppExeName "BiliDesk.exe"
-; 指向发布脚本生成的框架依赖目录(相对本 .iss 所在目录)
-#define MySourceDir "BiliDesk-安装器-files"
+; 指向发布脚本生成的框架依赖目录(相对仓库根)
+#define MySourceDir "Publish\BiliDesk-安装器-files"
 
 [Setup]
 ; AppId 的字面 "{" 必须写成 "{{"(Inno 常量转义), 否则编译报 Unknown constant
@@ -26,7 +26,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-OutputDir=.
+OutputDir=Publish
 ; 文件名用纯 ASCII: GitHub 会把非 ASCII 的资产名截掉(1.2.0 的 zip 在下载页显示成 "BiliDesk-1.2.0-.zip")
 OutputBaseFilename=BiliDesk-{#MyAppVersion}-setup
 Compression=lzma2
@@ -40,7 +40,7 @@ ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 ; 应用是 x64-only
 PrivilegesRequired=admin
-SetupIconFile=..\Assets\app.ico
+SetupIconFile=Assets\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 ; 安装向导语言。Inno 默认不带简体中文语言包 —— 想要中文向导的话：

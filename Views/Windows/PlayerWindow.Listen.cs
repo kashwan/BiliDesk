@@ -103,7 +103,7 @@ public partial class PlayerWindow : FluentWindow
     ///   绝不能放在 UI 线程上: 一旦它和"刚设好的遮罩/聆听画面"挤在同一个消息里,
     ///   WPF 一帧都画不出来 —— 用户看到的就是"点听视频先卡一下(窗口定格),
     ///   等 Stop 返回后界面才突然变成听视频"。
-    ///   停流本身省不掉(LibVLC 3 里已有 input 时 play() 会被忽略), 但可以丢到后台等。
+    ///   停流本身省不掉(已有 input 时直接 Play 会被忽略), 但可以丢到后台等。
     /// </summary>
     private Task StopPlayerAsync() => Task.Run(() =>
     {
@@ -114,9 +114,9 @@ public partial class PlayerWindow : FluentWindow
     /// 进入「听视频」: 切到 DASH 音轨单流播放, 画面区盖上聆听视觉。
     ///
     /// ★ 为什么真的换流(而不是只给 Media 加 :no-video):
-    ///   加 :no-video 只是让 LibVLC 不解码画面, **视频流照样在下载** —— 该省的流量一点没省,
+    ///   加 :no-video 只是让播放内核不解码画面, **视频流照样在下载** —— 该省的流量一点没省,
     ///   而"听视频"这个功能的全部价值恰恰是省流量(以及省电/让笔记本安静)。
-    ///   所以我们改播 playurl 里那条音频地址(input-slave 用的同一条), 视频流一个字节都不拉。
+    ///   所以我们改播 playurl 里那条音频地址(与点播音频流同一条), 视频流一个字节都不拉。
     ///
     /// ★ 起播必然要重建 Media, 所以进度必须自己接上: 走 _resumeAfterSwitchMs 那套
     ///   (Playing 事件里恢复), 与切清晰度完全同一条路 —— 别在这里再写一份恢复逻辑。

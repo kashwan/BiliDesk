@@ -1,17 +1,17 @@
 ﻿# BiliDesk 发布脚本
 #
 # 只产出安装器载荷(2026-11-29 定):
-#   框架依赖(只含 app + libmpv) —— 配 Publish\installer.iss 打 Inno 安装包,
+#   框架依赖(只含 app + libmpv) —— 配仓库根的 installer.iss 打 Inno 安装包,
 #   .NET 桌面运行时(10+)由安装器检测、全无时引导下载 .NET 10(见 installer.iss 的 [Code];
 #   程序在 csproj 配了 RollForward=Major, 只有 .NET 10+ 也能跑)。
 #   从 2026-11-29 起不再提供便携版 zip。
 #
-# 产物统一落在仓库根的 Publish\ (installer.iss 就在那里, 它的相对路径按同级目录写):
+# 产物统一落在仓库根的 Publish\ (纯产物目录, 可整体清空; installer.iss 在仓库根):
 #   Publish\BiliDesk-安装器-files\
 # (2026-10-03 由 "Pulish" 更正为 "Publish" —— 这是拼写错误, 目录、脚本、.gitignore、.iss 一起改。)
 #
 # 用法(在仓库根目录):
-#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.9.1]
+#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.9.1] [-FixIntegrity]
 #
 # 注意: 这里的默认版本号要跟 App.AppVersion / csproj 的 <Version> / installer.iss 的
 # MyAppVersion 一起改 —— 它只用于版本一致性检查, 不参与文件名。
@@ -22,13 +22,27 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Out = Join-Path $Root "Publish"
 $InstallerDir = Join-Path $Out "BiliDesk-安装器-files"
 
+# 独立开关: 只给 Publish\ 下全部文件补一次 Medium 完整性, 然后退出。
+# setup.exe 是 ISCC 在发布脚本跑完之后才生成的, 正常流程覆盖不到它。
+if ($FixIntegrity) {
+    if (-not (Test-Path $Out)) { throw "Publish 目录不存在, 没有可修复的产物" }
+    Write-Host "== 补完整性标签(Publish\ 下全部文件) =="
+    icacls $Out /setintegritylevel Medium /T /C | Out-Null
+    foreach ($f in Get-ChildItem $Out -Filter *.exe) {
+        icacls $f.FullName /setintegritylevel Medium | Out-Null
+        Write-Host ("  {0}" -f $f.Name)
+    }
+    Write-Host "完成。"
+    return
+}
+
 # 版本号单一来源校验: 发布前就把 tag/程序/安装器/脚本四处不一致挡下来。
 $appSource = Get-Content (Join-Path $Root "App.xaml.cs") -Raw
 if ($appSource -notmatch 'AppVersion\s*=\s*"([^"]+)"') { throw "无法从 App.xaml.cs 读取 AppVersion" }
 $appVersion = $Matches[1]
 $csprojXml = [xml](Get-Content (Join-Path $Root "BiliDesk.csproj") -Raw)
 $csprojVersion = @($csprojXml.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ }) | Select-Object -First 1
-$issSource = Get-Content (Join-Path $Root "Publish\installer.iss") -Raw
+$issSource = Get-Content (Join-Path $Root "installer.iss") -Raw
 if ($issSource -notmatch '#define\s+MyAppVersion\s+"([^"]+)"') { throw "无法从 installer.iss 读取 MyAppVersion" }
 $issVersion = $Matches[1]
 if ($Version -ne $appVersion -or $Version -ne $csprojVersion -or $Version -ne $issVersion) {
@@ -38,7 +52,7 @@ Write-Host "  版本号校验通过: $Version"
 
 # libmpv 是必需载荷: 缺失或哈希不符时直接失败, 避免打出"没有播放内核"的包。
 $LibMpvPath = Join-Path $Root "libmpv\win-x64\libmpv-2.dll"
-$LibMpvSha256 = "fd80c3f48015a6956b8b13c05fa1599a8e3df2d3c76e1d58ee19ccc2cdb56ce4"
+$LibMpvSha256 = "88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b"
 if (-not (Test-Path $LibMpvPath)) {
     throw "缺少 libmpv-2.dll: 请按 README 放到 $LibMpvPath"
 }
@@ -48,8 +62,7 @@ if ($libMpvActual -ne $LibMpvSha256) {
 }
 Write-Host "  libmpv 校验通过: $libMpvActual"
 
-# Publish 根目录只建不清理: 里面还放着 installer.iss, 任何 Remove-Item Publish\* 都会连带删掉它。
-if (-not (Test-Path $Out)) { New-Item -ItemType Directory -Path $Out -Force | Out-Null }
+# Publish 是纯产物目录(installer.iss 已移到仓库根), 每次发布前整体清空。
 
 # ============================================================
 # ★★★ **产物目录**必须先清空 —— 2026-11-02 的事故就是漏了这一步
@@ -65,9 +78,8 @@ if (-not (Test-Path $Out)) { New-Item -ItemType Directory -Path $Out -Force | Ou
 #     at System.Windows.Interop.HwndTarget..ctor(...)   ← 首个窗口一显示就炸
 # 1.5.1 便携版就是这么发出去的(1.5.0 同样中招)。清目录, 再配合下面第 2 步的版本校验。
 # ============================================================
-foreach ($dir in @($InstallerDir)) {
-    if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
-}
+if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
+New-Item -ItemType Directory -Path $Out -Force | Out-Null
 
 Write-Host "== 1/4 安装器载荷(依赖 .NET 10+ 桌面运行时) =="
 dotnet publish (Join-Path $Root "BiliDesk.csproj") -c Release -r win-x64 `
@@ -84,6 +96,25 @@ foreach ($dir in @($InstallerDir)) {
     }
 }
 Write-Host "  载荷校验通过: libmpv + 许可/第三方说明齐全"
+
+# 安装包里的第三方说明必须对应当前 DLL 的实际版本。
+# shinchiro 每次构建的版本号会变, 而仓库里的文本是上次的记录 —— 发布前按 DLL 内的字符串回填,
+# 这样 CI 使用最新构建时, 安装包里的 mpv / FFmpeg 版本与源码 commit 不会漂移。
+$dllText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($LibMpvPath))
+$mpvVer = [regex]::Match($dllText, 'mpv v[0-9.]+-[0-9]+-g[0-9a-f]+').Value
+$ffVer = [regex]::Match($dllText, 'N-[0-9]+-g[0-9a-f]+').Value
+$mpvCommit = [regex]::Match($mpvVer, '-g([0-9a-f]+)$').Groups[1].Value
+if (-not $mpvVer -or -not $ffVer -or -not $mpvCommit) {
+    throw "无法从 libmpv-2.dll 读取 mpv / FFmpeg 版本, 不能生成准确的第三方说明"
+}
+$noticesPath = Join-Path $InstallerDir "THIRD-PARTY-NOTICES.txt"
+$notices = [System.IO.File]::ReadAllText($noticesPath)
+$notices = [regex]::Replace($notices, 'mpv v[0-9.]+-[0-9]+-g[0-9a-f]+', $mpvVer)
+$notices = [regex]::Replace($notices, 'N-[0-9]+-g[0-9a-f]+', $ffVer)
+$notices = [regex]::Replace($notices, 'commit [0-9a-f]{7,40}', "commit $mpvCommit")
+$notices = [regex]::Replace($notices, '\(shinchiro 构建 [^)]+\)', '(shinchiro Windows 构建)')
+[System.IO.File]::WriteAllText($noticesPath, $notices, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "  第三方说明已按实际 DLL 回填: $mpvVer / $ffVer"
 Write-Host "== 2/4 校验 WPF 原生库版本(防旧 .NET 残留混进包) =="
 # 只查 WPF 那三个 dll: 它们的文件版本大版本号必须等于 app 目标框架的大版本(net10.0 → 10)。
 # D3DCompiler_47_cor3.dll 是 Windows SDK 的、vcruntime140_cor3.dll 是 VC 运行时的,
@@ -130,30 +161,13 @@ icacls $Out /setintegritylevel Medium /T /C | Out-Null
 #   ISCC 在 Publish\ 下新建的 exe 没有显式完整性标签(只继承目录的 ACE),
 #   而 `icacls <文件>` 查不到标签行时看起来像"没问题", 实际要靠父目录兜底。
 #   2026-11-07 连续两次发布都发现 setup.exe 缺标签, 所以这里在脚本末尾**再补一次**
-#   (见文件末尾的 -FixIntegrity)。宁可多跑一条无害的命令, 也不要发一个可能打不开的安装包。
+#   (见脚本开头的 -FixIntegrity)。宁可多跑一条无害的命令, 也不要发一个可能打不开的安装包。
 
 Write-Host ""
 Write-Host "完成:"
 Write-Host "  安装器载荷 : $InstallerDir"
-Write-Host "  下一步     : 用 Inno Setup 编译 Publish\installer.iss (载荷目录与它同级)"
+Write-Host "  下一步     : 用 Inno Setup 编译仓库根的 installer.iss"
 Write-Host ""
 Write-Host "★ 编译完安装器后, 记得再跑一次(ISCC 新建的 setup.exe 不带完整性标签):"
 Write-Host "    powershell -ExecutionPolicy Bypass -File 发布.ps1 -FixIntegrity"
 Write-Host ""
-
-# ============================================================
-# 独立开关: 只给 Publish\ 下**所有文件**补一次 Medium 完整性。
-#
-# 为什么需要单独一个入口: setup.exe 是 ISCC 在发布脚本**跑完之后**才生成的,
-# 上面 3/4 那一步根本覆盖不到它。2026-11-07 连续两次发布都发现 setup.exe
-# 缺显式标签(靠父目录兜底才没出事), 所以留一个可以随时补跑的命令。
-# ============================================================
-if ($FixIntegrity) {
-    Write-Host "== 补完整性标签(Publish\ 下全部文件) =="
-    icacls $Out /setintegritylevel Medium /T /C | Out-Null
-    foreach ($f in Get-ChildItem $Out -Filter *.exe) {
-        icacls $f.FullName /setintegritylevel Medium | Out-Null
-        Write-Host ("  {0}" -f $f.Name)
-    }
-    Write-Host "完成。"
-}

@@ -15,27 +15,20 @@
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white&style=flat-square)](#-从源码构建)
 [![License](https://img.shields.io/github/license/kashwan/BiliDesk?style=flat-square)](LICENSE)
 
-[下载](https://github.com/kashwan/BiliDesk/releases/latest) · [mpv 内核版说明](https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core#-仓库关系与维护方式) · [功能特性](#-功能特性) · [快捷键](#-快捷键) · [从源码构建](#-从源码构建)
+[下载](https://github.com/kashwan/BiliDesk/releases/latest) · [功能特性](#-功能特性) · [快捷键](#-快捷键) · [从源码构建](#-从源码构建) · [维护说明](docs/maintenance.md)
 
 <br>
 
-<img width="100%" alt="BiliDesk 首页" src="docs/screenshot-home-rounded.png">
+<img width="100%" alt="BiliDesk 首页" src="docs/screenshot-home.webp">
 
 </div>
 
 > [!IMPORTANT]
 > 本项目为非官方、非商业的开源软件，与哔哩哔哩官方无任何关联；视频内容与版权归哔哩哔哩及各 UP 主所有。
 
-> [!NOTE]
-> 本项目是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `restructure-mpv-core` mpv 分支：已移除 VLC，只保留 mpv 播放内核；源码目录在仓库根目录，不使用原仓库 `main` 的嵌套结构。
+## 🔀 仓库关系
 
-## 🔀 仓库关系与维护方式
-
-- 上游基线：[`ABING1111/BiliDesk`](https://github.com/ABING1111/BiliDesk) 的 `main`；仅选择性 cherry-pick 与 mpv 分支无关的修复，不整支合并。
-- 每次 cherry-pick 上游提交后都必须检查冲突与旧 VLC 名词/API：把 `WriteLibVLCDebug` 改成 `PlayerLog.Write`，删掉 `StartVideoBackdropFix` / `ApplyHwndHostLetterboxBackground` 等 VLC 专用调用，并重新构建 + 跑测试后再发布。
-- 技术来源：[`ABING1111/BiliDesk#117`](https://github.com/ABING1111/BiliDesk/pull/117)（`YuiYuK1:feat/mpv-core`）。该 PR 仍是 Draft，本发行线在其基础上重构并继续独立维护。
-- `main` 保留为历史/CI 过渡分支，不再用于源码发布。
-- 上游旧版本 tag/Release 仅作历史记录；当前安装包只从本发行线产生。
+本项目是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `restructure-mpv-core` mpv 分支：已移除 VLC，只保留 mpv 播放内核；源码在仓库根目录，不使用原仓库 `main` 的嵌套结构。上游基线、cherry-pick 检查单与分支维护方式见 [`docs/maintenance.md`](docs/maintenance.md)。
 
 ## ✨ 功能特性
 
@@ -102,13 +95,7 @@
 
 ## 📥 下载安装
 
-前往 [**Releases**](https://github.com/kashwan/BiliDesk/releases/latest) 获取该分支的 mpv-only 正式发行包：
-
-| 发行包 | 说明 |
-| :--- | :--- |
-| **安装器** | 需要 .NET 10 或更高版本的桌面运行时（安装器会自动检测并引导下载；只装了 .NET 11 也可以直接用） |
-
-从 1.9.0 起只提供安装器，不再提供便携版 zip。
+前往 [**Releases**](https://github.com/kashwan/BiliDesk/releases/latest) 获取该分支的 mpv-only 安装包。需要 .NET 10 或更高版本的桌面运行时（安装器会自动检测并引导下载；只装了 .NET 11 也可以直接用）。从 1.9.0 起只提供安装器，不再提供便携版 zip。
 
 ## 🧰 从源码构建
 
@@ -135,9 +122,10 @@ libmpv 原生库**不进仓库**（约 122MB），需要自行下载并放到固
 
 > 本地源码构建按 [`docs/libmpv-build.md`](docs/libmpv-build.md) 记录的参考版本放置 DLL；
 > 发布工作流每次构建都会从 shinchiro 的最新 Release 解析 `mpv-dev-x86_64-v3-*.7z`，
-> 用 GitHub 提供的 digest 校验归档，并把实际 DLL SHA-256 写入发布脚本再校验一次。
+> 用 GitHub 提供的 digest 校验归档，再把实际 DLL SHA-256 写入发布脚本并校验；
+> 发布脚本还会按实际 DLL 回填安装包里的 `THIRD-PARTY-NOTICES.txt`。
 
-完整发布（Inno 安装器载荷）运行仓库根目录的 `发布.ps1`。
+完整发布（Inno 安装器载荷）运行仓库根目录的 `发布.ps1`，再用 Inno Setup 编译仓库根的 `installer.iss`。
 
 ## ⚖️ 许可
 
