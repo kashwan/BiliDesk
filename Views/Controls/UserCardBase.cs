@@ -10,7 +10,7 @@ namespace BiliDesk.Views.Controls;
 /// 用户行卡片的共用点击逻辑: 左键按下/抬起配对 + 打开 UP 主主页。
 /// 具体从 DataContext 里取哪个模型、哪个 Mid, 由派生卡片决定。
 /// </summary>
-public abstract class UserCardBase : UserControl
+public class UserCardBase : UserControl
 {
     private readonly PressPair _press = new();
 
@@ -20,7 +20,11 @@ public abstract class UserCardBase : UserControl
         DataContextChanged += (_, _) => _press.Cancel();
     }
 
-    protected abstract bool TryGetUserId(out long mid);
+    protected virtual bool TryGetUserId(out long mid)
+    {
+        mid = 0;
+        return false;
+    }
 
     protected void OnCardPress(object sender, MouseButtonEventArgs e) => _press.Press();
 
