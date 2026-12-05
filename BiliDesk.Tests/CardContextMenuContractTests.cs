@@ -35,7 +35,7 @@ public class CardContextMenuContractTests
         return dir?.FullName ?? throw new InvalidOperationException("找不到 BiliDesk.sln, 无法定位仓库根");
     }
 
-    private static string Read(string file) => File.ReadAllText(Path.Combine(RepoRoot, "BiliDesk", "Views", "Controls", file));
+    private static string Read(string file) => File.ReadAllText(Path.Combine(RepoRoot, "Views", "Controls", file));
 
     /// <summary>
     /// 截出某个方法的源码(从签名到方法体收尾的 4 空格缩进大括号)。
