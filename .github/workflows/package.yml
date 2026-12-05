@@ -2,8 +2,6 @@ name: package
 
 on:
   workflow_dispatch:
-  push:
-    branches: [cleanup/d-batch]
 
 permissions:
   contents: read
