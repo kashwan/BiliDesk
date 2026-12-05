@@ -27,84 +27,25 @@ permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  package:
+    uses: ./.github/workflows/build-package.yml
+    with:
+      ref: ${{ inputs.ref }}
+      tag: ${{ inputs.tag }}
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          ref: ${{ inputs.ref }}
+          name: BiliDesk-installer
+          path: dist
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/download-artifact@v4
         with:
-          dotnet-version: '10.0.x'
-
-      - name: Verify version consistency
-        shell: pwsh
-        run: |
-          $tag = "${{ inputs.tag }}"
-          if ($tag -notmatch '^v?\d+\.\d+\.\d+$') {
-            Write-Host "非正式版本 tag($tag)，跳过版本一致性检查"
-            exit 0
-          }
-          $expected = $tag -replace '^v', ''
-          $app = (Select-String -Path App.xaml.cs -Pattern 'AppVersion\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-          $csproj = ([xml](Get-Content BiliDesk.csproj -Raw)).Project.PropertyGroup |
-            ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1
-          $iss = (Select-String -Path installer.iss -Pattern '#define\s+MyAppVersion\s+"([^"]+)"').Matches[0].Groups[1].Value
-          if ($app -ne $expected -or $csproj -ne $expected -or $iss -ne $expected) {
-            throw "版本号不一致: tag=$expected, App=$app, csproj=$csproj, 安装器=$iss"
-          }
-          Write-Host "版本号一致: $expected"
-
-      - name: Install Inno Setup
-        run: choco install innoSetup --no-progress -y
-
-      - name: Download latest libmpv v3
-        shell: pwsh
-        run: |
-          $release = Invoke-RestMethod -Headers @{ "User-Agent" = "BiliDesk-release" } `
-            -Uri "https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases/latest"
-          $asset = $release.assets | Where-Object {
-            $_.name -match '^mpv-dev-x86_64-v3-.*\.7z$' -and $_.digest -match '^sha256:'
-          } | Select-Object -First 1
-          if (-not $asset) { throw "No mpv-dev x86-64-v3 asset with digest in latest release" }
-          $expectedArchive = $asset.digest.Substring(7)
-          Write-Host "Using $($asset.name) ($expectedArchive)"
-          New-Item -ItemType Directory -Force -Path libmpv\win-x64 | Out-Null
-          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile "$env:RUNNER_TEMP\mpv-dev.7z"
-          $actualArchive = (Get-FileHash "$env:RUNNER_TEMP\mpv-dev.7z" -Algorithm SHA256).Hash
-          if ($actualArchive -ne $expectedArchive) { throw "mpv archive hash mismatch: $actualArchive" }
-          7z x "$env:RUNNER_TEMP\mpv-dev.7z" -o"$env:RUNNER_TEMP\mpv-dev" libmpv-2.dll -y | Out-Null
-          Copy-Item "$env:RUNNER_TEMP\mpv-dev\libmpv-2.dll" libmpv\win-x64\libmpv-2.dll
-          $dllHash = (Get-FileHash libmpv\win-x64\libmpv-2.dll -Algorithm SHA256).Hash
-          $scriptPath = Join-Path $env:GITHUB_WORKSPACE "发布.ps1"
-          $bytes = [System.IO.File]::ReadAllBytes($scriptPath)
-          $text = [System.Text.Encoding]::UTF8.GetString($bytes)
-          $text = [regex]::Replace($text, '(\$LibMpvSha256 = ")[0-9A-Fa-f]{64}(")', "`${1}$dllHash`${2}")
-          [System.IO.File]::WriteAllBytes($scriptPath, [System.Text.Encoding]::UTF8.GetBytes($text))
-
-      - name: Build and verify
-        run: |
-          dotnet build BiliDesk.sln -c Release
-          dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
-
-      - name: Publish
-        run: powershell -ExecutionPolicy Bypass -File 发布.ps1
-
-      - name: Compile installer
-        run: |
-          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          & $iscc installer.iss
-          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
-          powershell -ExecutionPolicy Bypass -File 发布.ps1 -FixIntegrity
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: BiliDesk-mpv-core-${{ inputs.tag }}
-          path: |
-            Publish/BiliDesk-*-setup.exe
-          if-no-files-found: error
+          name: BiliDesk-provenance
+          path: dist
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@v2
@@ -123,4 +64,5 @@ jobs:
 
             安装包需要 .NET 10+ 桌面运行时，安装器会自动检测并引导下载；默认关闭自动更新，可在设置中开启。
           files: |
-            Publish/BiliDesk-*-setup.exe
+            dist/BiliDesk-*-setup.exe
+            dist/libmpv-provenance.json

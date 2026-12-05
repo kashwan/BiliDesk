@@ -19,5 +19,6 @@
 
 - 在仓库根目录运行 `发布.ps1` 生成安装器载荷，再用 Inno Setup 编译仓库根的 `installer.iss`。
 - `Publish/` 是纯产物目录，每次发布由脚本整体清空；安装器源码 `installer.iss` 不在其中。
-- CI 的 `release.yml` 会下载 shinchiro 最新的 `mpv-dev-x86_64-v3-*.7z`，校验归档与 DLL 哈希，并把实际 DLL 的版本回填到安装包内的 `THIRD-PARTY-NOTICES.txt`。
+- CI 的 `build-package.yml` 会下载 shinchiro 最新的 `mpv-dev-x86_64-v3-*.7z`，校验归档与 DLL 哈希，把实际 DLL 的版本回填到安装包内的 `THIRD-PARTY-NOTICES.txt`，并生成 `libmpv-provenance.json`（asset、归档 SHA256、DLL SHA256、mpv/FFmpeg 版本）。
+- `release.yml` 调用 `build-package.yml`，把安装包与 provenance 一起附加到 Release；`package.yml` 是手动打包入口。
 - 版本号必须与 `App.xaml.cs`、`BiliDesk.csproj`、`installer.iss`、`发布.ps1` 一致；`VersionConsistencyTests` 会检查这一点。

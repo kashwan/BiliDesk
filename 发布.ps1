@@ -115,6 +115,25 @@ $notices = [regex]::Replace($notices, 'commit [0-9a-f]{7,40}', "commit $mpvCommi
 $notices = [regex]::Replace($notices, '\(shinchiro 构建 [^)]+\)', '(shinchiro Windows 构建)')
 [System.IO.File]::WriteAllText($noticesPath, $notices, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "  第三方说明已按实际 DLL 回填: $mpvVer / $ffVer"
+
+# libmpv 来源快照: 随 Release 附件/安装包发布, 供审计与复现。
+# CI 会通过 LIBMPV_ASSET / LIBMPV_ARCHIVE_SHA256 传入实际下载的资产信息。
+$assetName = if ($env:LIBMPV_ASSET) { $env:LIBMPV_ASSET } else { "local libmpv-2.dll" }
+$archiveSha = if ($env:LIBMPV_ARCHIVE_SHA256) { $env:LIBMPV_ARCHIVE_SHA256 } else { "" }
+$provenancePath = Join-Path $Out "libmpv-provenance.json"
+$provenance = [ordered]@{
+    generated_at = [DateTimeOffset]::UtcNow.ToString("o")
+    asset = $assetName
+    archive_sha256 = $archiveSha
+    dll_sha256 = $libMpvActual
+    dll_size = (Get-Item $LibMpvPath).Length
+    mpv = $mpvVer
+    ffmpeg = $ffVer
+    mpv_commit = $mpvCommit
+} | ConvertTo-Json
+[System.IO.File]::WriteAllText($provenancePath, $provenance, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "  libmpv 来源快照: $provenancePath"
+
 Write-Host "== 2/4 校验 WPF 原生库版本(防旧 .NET 残留混进包) =="
 # 只查 WPF 那三个 dll: 它们的文件版本大版本号必须等于 app 目标框架的大版本(net10.0 → 10)。
 # D3DCompiler_47_cor3.dll 是 Windows SDK 的、vcruntime140_cor3.dll 是 VC 运行时的,
