@@ -250,30 +250,15 @@ public partial class MessagesPage : UserControl, IRefreshable
         }), System.Windows.Threading.DispatcherPriority.Input);
 
         var menu = new ContextMenu();
-        menu.Items.Add(MakeMenuItem("打开 UP 主主页", "\uE77B", () => OpenUserSpace(session.TalkerId)));
+        menu.Items.Add(CardMenu.MakeItem("打开 UP 主主页", "\uE77B", () => OpenUserSpace(session.TalkerId)));
         menu.Items.Add(new Separator());
 
         // 打开官方消息页: 内置浏览器里有"举报/撤回"这类我们没做的操作
-        menu.Items.Add(MakeMenuItem("在官方消息页打开", "\uE8A7", () =>
+        menu.Items.Add(CardMenu.MakeItem("在官方消息页打开", "\uE8A7", () =>
             Services.LinkLauncher.OpenInBrowser("https://message.bilibili.com/", Window.GetWindow(this))));
 
         // 每次右键都按当前行重建: ListBoxItem 会被虚拟化复用, 旧菜单的闭包指向旧会话。
         row.ContextMenu = menu;
-    }
-
-    /// <summary>与 VideoCard.MakeMenuItem 同款: 图标 + 文字(首页右键菜单的观感)</summary>
-    private static MenuItem MakeMenuItem(string header, string glyph, System.Action onClick)
-    {
-        var item = new MenuItem { Header = header };
-        item.Icon = new TextBlock
-        {
-            Text = glyph,
-            FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-            FontSize = 13,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        item.Click += (_, _) => onClick();
-        return item;
     }
 
     /// <summary>

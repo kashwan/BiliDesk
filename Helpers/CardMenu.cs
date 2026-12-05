@@ -1,3 +1,4 @@
+using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -22,4 +23,7 @@ internal static class CardMenu
         item.Click += onClick;
         return item;
     }
+
+    public static MenuItem MakeItem(string header, string glyph, Action onClick)
+        => MakeItem(header, glyph, (_, _) => onClick());
 }
