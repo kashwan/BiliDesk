@@ -60,7 +60,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     protected override FrameworkElement? ScaleRoot => InfoPanel;
 
-    private readonly PlayerEngineAdapter _engine;
+    private readonly MpvEngineHost _engine;
     private readonly DispatcherTimer _progressTimer;
     private string _currentBvid = "";
     /// <summary>当前播的是离线缓存里的本地文件(没有 aid/cid, 也没有在线互动)</summary>

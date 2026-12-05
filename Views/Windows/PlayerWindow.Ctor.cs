@@ -182,12 +182,12 @@ public partial class PlayerWindow : FluentWindow
         UpdateSubtitleDelayText();
         UpdateSubtitleButton();
 
-        // 2026-11-22(feat/mpv-core): 播放内核换成 libmpv。PlayerEngineAdapter 保留现有
+        // 2026-11-22(feat/mpv-core): 播放内核换成 libmpv。MpvEngineHost 保留现有
         // 调用面(_engine.Time / Length / Volume / ...), 交互逻辑一行不改; 引擎在第一次 Play
         // 时才创建 —— 那时 PlayerVideoView 的宿主 HWND 已建好, mpv 的 wid 才有意义。
         PlayerLog.SessionHeader("mpv", "(libmpv)", BiliDesk.Mpv.MpvNative.LibraryPath);
 
-        _engine = new PlayerEngineAdapter(VideoView, msg => PlayerLog.Write(msg + "\n"))
+        _engine = new MpvEngineHost(VideoView, msg => PlayerLog.Write(msg + "\n"))
         {
             Hwdec = Svc.Settings.HwdecMode.ToMpvValue(),
             AudioStreamSilence = Svc.Settings.AudioStreamSilence,

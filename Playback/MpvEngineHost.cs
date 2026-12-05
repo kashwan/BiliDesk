@@ -5,20 +5,19 @@ using BiliDesk.Views.Controls;
 namespace BiliDesk.Playback;
 
 /// <summary>
-/// 迁移期适配器(2026-11-22, feat/mpv-core): 给 PlayerWindow 提供它现在用的那套成员名,
+/// mpv 引擎宿主(2026-11-22, feat/mpv-core): 给 PlayerWindow 提供它现在用的那套成员名,
 /// 内部全部转发到 <see cref="MpvEngine"/>。
 ///
-/// 为什么要这层:
-///   PlayerWindow 有 171 处 `_mp.*` 调用, 直接改成新接口等于把"交互逻辑"整体重写一遍。
-///   这一层的存在**只为了不改交互**: 所有调用点的语义保持不变, 底下换成 mpv。
-///   P4 删 VLC 的时候, 这层可以逐步改名成 `_engine` 并最终删掉。
+/// ★ 这层不是过渡残留: PlayerWindow 的交互逻辑依赖它的**延迟创建**与成员名稳定性。
+///   延迟创建/绑定 HWND/事件转发/首次 Play 前的音量/速率/静音补写都集中在这里;
+///   删掉它会把生命周期摊回 PlayerWindow, 风险远大于收益。
 ///
 /// 生命周期:
 ///   · 构造时**不创建引擎**(那时 VideoView 的 HWND 还没建好);
 ///   · 第一次 Play 时才创建 mpv, 并绑定 <see cref="PlayerVideoView.SurfaceHandle"/>;
 ///   · 构造到首次 Play 之间设置的音量/速率会被记住并补写。
 /// </summary>
-public sealed class PlayerEngineAdapter : IDisposable
+public sealed class MpvEngineHost : IDisposable
 {
     private readonly PlayerVideoView _view;
     private readonly Action<string>? _log;
@@ -35,7 +34,7 @@ public sealed class PlayerEngineAdapter : IDisposable
     /// <summary>暂停时保持音频流(mpv --audio-stream-silence)。</summary>
     public bool AudioStreamSilence { get; init; }
 
-    public PlayerEngineAdapter(PlayerVideoView view, Action<string>? log = null)
+    public MpvEngineHost(PlayerVideoView view, Action<string>? log = null)
     {
         _view = view ?? throw new ArgumentNullException(nameof(view));
         _log = log;
