@@ -42,7 +42,7 @@ public partial class TabSearchBox : UserControl
     private bool _expanded;
 
     /// <summary>展开期间挂上去的窗口级"点外面就收起"监听(收起/卸载时必须退掉)。</summary>
-    private Window? _hookedWindow;
+    private readonly WindowMouseDownHook _windowHook = new();
 
     public static readonly DependencyProperty TextProperty = DependencyProperty.Register(
         nameof(Text), typeof(string), typeof(TabSearchBox),
@@ -234,20 +234,7 @@ public partial class TabSearchBox : UserControl
 
     /// <summary>宽度动画。用 ActualWidth 当起点: 连续开合时从"当前画面上的宽度"接着走, 不跳。</summary>
     private void AnimateWidth(double to, int ms, Action? done = null)
-    {
-        var from = ActualWidth > 0 ? ActualWidth : Width;
-        var anim = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms))
-        {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        anim.Completed += (_, _) =>
-        {
-            BeginAnimation(WidthProperty, null);
-            Width = to;
-            done?.Invoke();
-        };
-        BeginAnimation(WidthProperty, anim);
-    }
+        => SearchBoxAnimation.AnimateWidth(this, to, ms, done);
 
     private void OnTextChanged(object sender, TextChangedEventArgs e) => SyncTextUi();
 
@@ -285,21 +272,9 @@ public partial class TabSearchBox : UserControl
         if (Box.Text.Trim().Length == 0) Collapse();
     }
 
-    private void AttachWindowHook()
-    {
-        var win = Window.GetWindow(this);
-        if (win == null || ReferenceEquals(win, _hookedWindow)) return;
-        DetachWindowHook();
-        _hookedWindow = win;
-        win.PreviewMouseDown += OnWindowMouseDown;
-    }
+    private void AttachWindowHook() => _windowHook.Attach(this, OnWindowMouseDown);
 
-    private void DetachWindowHook()
-    {
-        if (_hookedWindow == null) return;
-        _hookedWindow.PreviewMouseDown -= OnWindowMouseDown;
-        _hookedWindow = null;
-    }
+    private void DetachWindowHook() => _windowHook.Detach();
 
     /// <summary>点页面其它地方: 只有内容为空才收起(避免把用户刚输入的关键词藏起来)。</summary>
     private void OnWindowMouseDown(object sender, MouseButtonEventArgs e)

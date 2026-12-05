@@ -370,24 +370,24 @@ public partial class DynamicCard : UserControl
         var menu = new ContextMenu();
         var item = Current;
 
-        menu.Items.Add(MakeMenuItem("查看动态详情", "\uE8A7", (_, _) =>
+        menu.Items.Add(CardMenu.MakeItem("查看动态详情", "\uE8A7", (_, _) =>
         {
             if (Current is { } it) RequestDetail(it);
         }));
-        menu.Items.Add(MakeMenuItem("复制动态链接", "\uE8C8", (_, _) => OnForwardClick(this, new RoutedEventArgs())));
+        menu.Items.Add(CardMenu.MakeItem("复制动态链接", "\uE8C8", (_, _) => OnForwardClick(this, new RoutedEventArgs())));
         menu.Items.Add(new Separator());
 
         if (item?.HasAnyVideo == true)
         {
-            menu.Items.Add(MakeMenuItem("预览封面", "\uE8B9", (_, _) =>
+            menu.Items.Add(CardMenu.MakeItem("预览封面", "\uE8B9", (_, _) =>
             {
                 if (Current is { } it) MediaActions.ShowImage(it.VideoCover, it.VideoTitle, Window.GetWindow(this));
             }));
-            menu.Items.Add(MakeMenuItem("下载封面到本地", "\uE896", async (_, _) =>
+            menu.Items.Add(CardMenu.MakeItem("下载封面到本地", "\uE896", async (_, _) =>
             {
                 if (Current is { } it) await MediaActions.SaveImageAsync(it.VideoCover, it.VideoTitle);
             }));
-            menu.Items.Add(MakeMenuItem("下载视频到本地", "\uE896", async (_, _) =>
+            menu.Items.Add(CardMenu.MakeItem("下载视频到本地", "\uE896", async (_, _) =>
             {
                 if (Current is not { } it) return;
                 var bvid = it.VideoBvid;
@@ -396,12 +396,12 @@ public partial class DynamicCard : UserControl
                     bvid, 0, it.VideoTitle, QualityPreference.RequestQn(Svc.Settings.PreferredQualityQn),
                     Window.GetWindow(this));
             }, "可选清晰度与保存位置"));
-            menu.Items.Add(MakeMenuItem("加入稍后再看", "\uE7C1", async (_, _) => await AddWatchLaterAsync()));
+            menu.Items.Add(CardMenu.MakeItem("加入稍后再看", "\uE7C1", async (_, _) => await AddWatchLaterAsync()));
             menu.Items.Add(new Separator());
         }
         else if (item?.HasImages == true)
         {
-            menu.Items.Add(MakeMenuItem("预览第一张图片", "\uE8B9", (_, _) =>
+            menu.Items.Add(CardMenu.MakeItem("预览第一张图片", "\uE8B9", (_, _) =>
             {
                 if (Current is { Images.Count: > 0 } it)
                 {
@@ -411,7 +411,7 @@ public partial class DynamicCard : UserControl
                     MediaActions.ShowImage(urls, 0, "动态图片", Window.GetWindow(this));
                 }
             }));
-            menu.Items.Add(MakeMenuItem("下载第一张图片", "\uE896", async (_, _) =>
+            menu.Items.Add(CardMenu.MakeItem("下载第一张图片", "\uE896", async (_, _) =>
             {
                 if (Current is { Images.Count: > 0 } it)
                     await MediaActions.SaveImageAsync(it.Images[0].Url, "动态图片");
@@ -419,31 +419,16 @@ public partial class DynamicCard : UserControl
             menu.Items.Add(new Separator());
         }
 
-        menu.Items.Add(MakeMenuItem("屏蔽此 UP 主", "\uE77B", (_, _) => BlockUp(),
+        menu.Items.Add(CardMenu.MakeItem("屏蔽此 UP 主", "\uE77B", (_, _) => BlockUp(),
             "所有列表里都不再显示这个 UP 主"));
         var title = item?.VideoTitle;
         if (string.IsNullOrEmpty(title)) title = item?.Title;
         if (!string.IsNullOrEmpty(title))
         {
-            menu.Items.Add(MakeMenuItem("屏蔽此标题", "\uE7BA", (_, _) => BlockTitle(),
+            menu.Items.Add(CardMenu.MakeItem("屏蔽此标题", "\uE7BA", (_, _) => BlockTitle(),
                 "只隐藏标题完全相同的这一条"));
         }
         return menu;
-    }
-
-    private static MenuItem MakeMenuItem(string header, string glyph, RoutedEventHandler onClick, string? toolTip = null)
-    {
-        var item = new MenuItem { Header = header };
-        if (!string.IsNullOrEmpty(toolTip)) item.ToolTip = toolTip;
-        item.Icon = new TextBlock
-        {
-            Text = glyph,
-            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-            FontSize = 13,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        item.Click += onClick;
-        return item;
     }
 
     private async Task AddWatchLaterAsync()

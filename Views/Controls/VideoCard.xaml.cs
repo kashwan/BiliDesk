@@ -193,19 +193,19 @@ public partial class VideoCard : UserControl
     private ContextMenu BuildMenu()
     {
         var menu = new ContextMenu();
-        menu.Items.Add(MakeMenuItem("预览封面", "\uE8B9", OnPreviewCover));
-        menu.Items.Add(MakeMenuItem("下载封面到本地", "\uE896", OnDownloadCover));
+        menu.Items.Add(CardMenu.MakeItem("预览封面", "\uE8B9", OnPreviewCover));
+        menu.Items.Add(CardMenu.MakeItem("下载封面到本地", "\uE896", OnDownloadCover));
         menu.Items.Add(new Separator());
-        _downloadVideoMenu = MakeMenuItem("下载视频到本地", "\uE896", OnDownloadVideo,
+        _downloadVideoMenu = CardMenu.MakeItem("下载视频到本地", "\uE896", OnDownloadVideo,
             "可选清晰度与保存位置");
         menu.Items.Add(_downloadVideoMenu);
         menu.Items.Add(new Separator());
-        _watchLaterMenu = MakeMenuItem("加入稍后再看", "\uE7C1", OnAddWatchLater);
+        _watchLaterMenu = CardMenu.MakeItem("加入稍后再看", "\uE7C1", OnAddWatchLater);
         menu.Items.Add(_watchLaterMenu);
         menu.Items.Add(new Separator());
-        menu.Items.Add(MakeMenuItem("屏蔽此 UP 主", "\uE77B", OnBlockUp,
+        menu.Items.Add(CardMenu.MakeItem("屏蔽此 UP 主", "\uE77B", OnBlockUp,
             "所有列表里都不再显示这个 UP 主"));
-        menu.Items.Add(MakeMenuItem("屏蔽此标题", "\uE7BA", OnBlockTitle,
+        menu.Items.Add(CardMenu.MakeItem("屏蔽此标题", "\uE7BA", OnBlockTitle,
             "只隐藏标题完全相同的这一条"));
         _extraSeparator = new Separator { Visibility = Visibility.Collapsed };
         menu.Items.Add(_extraSeparator);
@@ -214,21 +214,6 @@ public partial class VideoCard : UserControl
         //   自己读 _menu 会直接早退, 收藏/稍后再看的「移出」项就永远进不了菜单(issue #84)。
         ApplyExtraMenuItems(menu, _extraSource as System.Collections.ObjectModel.ObservableCollection<BiliDesk.Models.CardMenuItem>);
         return menu;
-    }
-
-    private static MenuItem MakeMenuItem(string header, string glyph, RoutedEventHandler onClick, string? toolTip = null)
-    {
-        var item = new MenuItem { Header = header };
-        if (!string.IsNullOrEmpty(toolTip)) item.ToolTip = toolTip;
-        item.Icon = new TextBlock
-        {
-            Text = glyph,
-            FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-            FontSize = 13,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        item.Click += onClick;
-        return item;
     }
 
     /// <summary>

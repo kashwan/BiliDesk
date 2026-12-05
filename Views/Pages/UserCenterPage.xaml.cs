@@ -348,23 +348,10 @@ public partial class UserCenterPage : UserControl, IRefreshable
     {
         var vm = Vm;
         if (vm == null) return null;
-        if (vm.IsDynamicsTab) return FindChild<ScrollViewer>(DynamicsList);
+        if (vm.IsDynamicsTab) return VisualTreeUtil.FindDescendant<ScrollViewer>(DynamicsList);
         if (vm.IsFollowingsTab)
-            return FindChild<ScrollViewer>(vm.HasFollowingsSearch ? FollowingsSearchList : FollowingsList);
-        return FindChild<ScrollViewer>(FollowersList);
-    }
-
-    private static T? FindChild<T>(DependencyObject root) where T : DependencyObject
-    {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T hit) return hit;
-            var nested = FindChild<T>(child);
-            if (nested != null) return nested;
-        }
-        return null;
+            return VisualTreeUtil.FindDescendant<ScrollViewer>(vm.HasFollowingsSearch ? FollowingsSearchList : FollowingsList);
+        return VisualTreeUtil.FindDescendant<ScrollViewer>(FollowersList);
     }
 
     /// <summary>屏蔽条件落地后, 等布局量完再判断要不要补一页。</summary>

@@ -547,21 +547,8 @@ public partial class SearchPage : UserControl, IRefreshable
             if (!_open || !IsVisible) return;
             if (!_ready) { _needRemeasure = true; return; }
             UpdateLayout();
-            ResizeOpenCard(ComputeOpenHeight());
+            SearchCardResize.Animate(SearchCard, ComputeOpenHeight(), SearchResizeMs);
         }));
-    }
-
-    /// <summary>已展开的卡片改高度 —— 顶部固定、往下长, 居中是布局自己保持的, 所以不用补偿任何位移</summary>
-    private void ResizeOpenCard(double newHeight)
-    {
-        var h0 = SearchCard.Height;
-        if (double.IsNaN(h0) || h0 <= 0 || Math.Abs(newHeight - h0) < 1) return;
-
-        SearchCard.BeginAnimation(FrameworkElement.HeightProperty,
-            new DoubleAnimation(h0, newHeight, TimeSpan.FromMilliseconds(SearchResizeMs))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
     }
 
     // ------------------------------------------------------------ 动画小工具

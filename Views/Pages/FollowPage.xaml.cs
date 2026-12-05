@@ -347,7 +347,7 @@ public partial class FollowPage : UserControl, IRefreshable
         if (AllDynamicEntry == null || UsersList == null) return;
         if (AllDynamicEntry.Parent is not FrameworkElement host) return;
 
-        var sv = FindChild<ScrollViewer>(UsersList);
+        var sv = VisualTreeUtil.FindDescendant<ScrollViewer>(UsersList);
         var width = sv?.ViewportWidth ?? 0;
         if (width <= 0) return;      // 还没进布局: 等 SizeChanged / Loaded 那一拍再来, 不写错值
 
@@ -434,7 +434,7 @@ public partial class FollowPage : UserControl, IRefreshable
     private static ScrollViewer? ScrollViewerOf(RoutedEventArgs e, object? sender)
     {
         if (e.OriginalSource is ScrollViewer sv) return sv;
-        return sender is DependencyObject d ? FindChild<ScrollViewer>(d) : null;
+        return sender is DependencyObject d ? VisualTreeUtil.FindDescendant<ScrollViewer>(d) : null;
     }
 
     /// <summary>右栏: 滚动到底自动补下一页(全部动态 = 游标; 单 UP = 页码)</summary>
@@ -618,20 +618,7 @@ public partial class FollowPage : UserControl, IRefreshable
     {
         var vm = DataContext as FollowViewModel;
         var list = vm?.UseCardWall == true ? (DependencyObject?)FeedWallList : FeedList;
-        return list == null ? null : FindChild<ScrollViewer>(list);
-    }
-
-    private static T? FindChild<T>(DependencyObject root) where T : DependencyObject
-    {
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T hit) return hit;
-            var nested = FindChild<T>(child);
-            if (nested != null) return nested;
-        }
-        return null;
+        return list == null ? null : VisualTreeUtil.FindDescendant<ScrollViewer>(list);
     }
 
     // ------------------------------------------------------------ 左栏条目的右键操作

@@ -1037,24 +1037,8 @@ public partial class HomePage : UserControl, IRefreshable
             if (!_searchOpen) return;
             if (!_searchInputReady) { _searchNeedRemeasure = true; return; }
             UpdateLayout();
-            ResizeOpenCard(ComputeOpenHeight());
+            SearchCardResize.Animate(SearchCard, ComputeOpenHeight(), SearchResizeMs);
         }));
-    }
-
-    /// <summary>
-    /// 已展开的卡片改高度 —— 顶部固定, 只往下长, 所以**不用补偿位移**
-    /// (之前是"中心钉在页面正中", 长高要同步上移 ΔH/2; 现在顶部不动, 那一半补偿就没了)。
-    /// </summary>
-    private void ResizeOpenCard(double newHeight)
-    {
-        var h0 = SearchCard.Height;
-        if (double.IsNaN(h0) || h0 <= 0 || Math.Abs(newHeight - h0) < 1) return;
-
-        SearchCard.BeginAnimation(FrameworkElement.HeightProperty,
-            new DoubleAnimation(h0, newHeight, TimeSpan.FromMilliseconds(SearchResizeMs))
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            });
     }
 
     /// <summary>

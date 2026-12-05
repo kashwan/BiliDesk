@@ -477,10 +477,11 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>音量提示浮层的停留时长</summary>
     private static readonly TimeSpan VolumeOsdHold = TimeSpan.FromMilliseconds(1100);
 
-    private DispatcherTimer? _volumeOsdTimer;
+    private OsdFader? _volumeOsdFader;
+    private OsdFader? _speedOsdFader;
 
-    /// <summary>倍速提示的淡出计时器(松手后"已恢复 1.0x"亮一下就靠它收场)</summary>
-    private DispatcherTimer? _speedOsdTimer;
+    private OsdFader VolumeFader => _volumeOsdFader ??= new OsdFader(VolumeOsd, () => _closing);
+    private OsdFader SpeedFader => _speedOsdFader ??= new OsdFader(SpeedOsd, () => _closing);
 
     /// <summary>
     /// 滚轮调音量: 上滑 +5, 下滑 -5; **长按倍速期间改为切档**(上滑加速 / 下滑减速), 与 ↑/↓ 同语义。
@@ -589,11 +590,6 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>
-    /// 浮出音量提示。调音量时画面之外没有任何反馈(音量条在底部偶尔还是自动隐藏的),
-    /// 所以给一个"音量 65%"的短提示; 连续调节时只重置计时器, 不重播淡入动画,
-    /// 否则每滚一格都闪一下。
-    /// </summary>
-    /// <summary>
     /// 浮出倍速提示(长按快进开始 / 恢复时调用)。
     ///
     /// ★ 与音量提示的差别(所以没有复用 ShowVolumeHint):
@@ -615,51 +611,17 @@ public partial class PlayerWindow : FluentWindow
         if (SpeedOsdLabel != null) SpeedOsdLabel.Text = text;
         if (SpeedOsdSelector != null)
             SpeedOsdSelector.Visibility = hold ? Visibility.Visible : Visibility.Collapsed;
-        if (hold) SyncSpeedOsdChips(animate: false);
-        _speedOsdTimer?.Stop();
-        _speedOsdTimer = null;
 
-        // 每次都从"当前透明度"补到 1(同 ShowVolumeHint 的理由:
-        // 上一次的淡出可能还没跑完, 从当前值补最稳, 不会出现"提示淡到一半卡住")
-        SpeedOsd.Visibility = Visibility.Visible;
-        SpeedOsd.BeginAnimation(OpacityProperty, null);
-        // ★★★ 淡入动画**绝不能写 FillBehavior=Stop**(2026-10-14 修"缓存中长按 2x,
-        //   缓存结束后倍速提示消失"): XAML 里 SpeedOsd 的基准值是 `Opacity="0"`,
-        //   而 Stop 语义是"播完动画把属性还原成**基准值**" —— 于是 120ms 淡入一结束,
-        //   Opacity 立刻掉回 0, 提示虽然 Visibility=Visible 却整块透明。
-        //   探针 bd-probe-speedosd 实测: 第一次显示 +180ms 后 Opacity=0.00。
-        //   ★ 这解释了为什么"第二次显示是好的": 上一次淡出的 Completed 里写了
-        //     `Opacity = 1`, 把基准值改成了 1, 之后所有淡入的 Stop 都还原到 1。
-        //     ⇒ 只有**每个进程的第一次显示**中招, 与"缓存期间长按"完全对得上
-        //       (缓存期间恰好是打开视频后的第一次长按)。
-        //   ★ 与 ShowVolumeHint 保持一致: 它的淡入也没写 FillBehavior(默认 Hold)。
-        SpeedOsd.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(Math.Min(1.0, SpeedOsd.Opacity), 1, TimeSpan.FromMilliseconds(120)));
-
-        if (hold) return;   // 长按期间: 挂着等松手
+        if (hold)
+        {
+            // 长按期间: 挂着等松手, 不自动淡出
+            SyncSpeedOsdChips(animate: false);
+            SpeedFader.ShowPersistent(clearAnimation: true);
+            return;
+        }
 
         // 松手了: 亮一下"已恢复"再淡出
-        _speedOsdTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
-        _speedOsdTimer.Tick += (_, _) =>
-        {
-            _speedOsdTimer?.Stop();
-            _speedOsdTimer = null;
-            if (_closing) return;
-            var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(240))
-            { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
-            fade.Completed += (_, _) =>
-            {
-                // 淡出期间用户可能又按住了(ShowSpeedHint 已重开): 那时不能藏
-                if (_closing || _speedOsdTimer != null) return;
-                // ★ 摘动画 + 归位(2026-10-13 清理动画 bug 时的同款问题):
-                //   DoubleAnimation 默认 Hold 会把 Opacity 钉在 0, 下次常显就整块透明。
-                SpeedOsd.BeginAnimation(OpacityProperty, null);
-                SpeedOsd.Opacity = 1;
-                SpeedOsd.Visibility = Visibility.Collapsed;
-            };
-            SpeedOsd.BeginAnimation(OpacityProperty, fade);
-        };
-        _speedOsdTimer.Start();
+        SpeedFader.Show(TimeSpan.FromMilliseconds(650), clearAnimation: true);
     }
 
     // ------------------------------------------------------------ 长按倍速: ↑/↓ 与滚轮切档(2026-11-21)
@@ -737,6 +699,11 @@ public partial class PlayerWindow : FluentWindow
     private string RestoredSpeedText()
         => "已恢复 " + FormatRate(_rateBeforeFastForward > 0 ? _rateBeforeFastForward : 1.0f);
 
+    /// <summary>
+    /// 浮出音量提示。调音量时画面之外没有任何反馈(音量条在底部偶尔还是自动隐藏的),
+    /// 所以给一个"音量 65%"的短提示; 连续调节时只重置计时器, 不重播淡入动画,
+    /// 否则每滚一格都闪一下。
+    /// </summary>
     private void ShowVolumeHint(int volume)
     {
         if (_closing || VolumeOsd == null) return;
@@ -744,72 +711,27 @@ public partial class PlayerWindow : FluentWindow
         VolumeOsdText.Text = volume + "%";
         // 0 用静音图标, 其余用喇叭: 一眼就能看出"是没声还是声音小"
         VolumeOsdIcon.Text = volume == 0 ? "\uE74F" : "\uE767";
-
-        // 每次都从"当前透明度"补到 1。
-        // 不要在"已经 Visible 就跳过"上做判断 —— 淡出动画还没跑完时(计时器已被置空)
-        // 用户再滚一下, 浮层仍是 Visible 于是不重播, 结果它继续淡到 0 卡住,
-        // 用户反而看不到任何音量反馈。从当前值补到 1 在这两种情况下都正确:
-        // 已经在 1 上就是原地不动(连滚不闪), 淡出中途则接着淡回来。
-        VolumeOsd.Visibility = Visibility.Visible;
-        VolumeOsd.BeginAnimation(OpacityProperty,
-            new DoubleAnimation(Math.Min(1.0, VolumeOsd.Opacity), 1, TimeSpan.FromMilliseconds(120)));
-
-        _volumeOsdTimer?.Stop();
-        _volumeOsdTimer = new DispatcherTimer { Interval = VolumeOsdHold };
-        _volumeOsdTimer.Tick += (_, _) =>
-        {
-            _volumeOsdTimer?.Stop();
-            _volumeOsdTimer = null;
-            if (_closing) return;
-            var fade = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(240))
-            { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop };
-            fade.Completed += (_, _) =>
-            {
-                // 淡出期间用户又调了一次 -> ShowVolumeHint 已经重开计时器并重播淡入,
-                // 这时绝对不能把浮层藏掉(表现就是"滚轮调音量提示闪一下就不见了")
-                if (_closing || _volumeOsdTimer != null) return;
-                // ★ 摘动画 + 归位(2026-10-13 修): 原来这里是裸 Collapsed,
-                //   而 DoubleAnimation 默认 FillBehavior=Hold ⇒ Opacity 被钉死在 0,
-                //   下次滚轮时浮层虽 Visible 却整块透明 —— 提示像"消失"了一样。
-                VolumeOsd.BeginAnimation(OpacityProperty, null);
-                VolumeOsd.Opacity = 1;
-                VolumeOsd.Visibility = Visibility.Collapsed;
-            };
-            VolumeOsd.BeginAnimation(OpacityProperty, fade);
-        };
-        _volumeOsdTimer.Start();
+        VolumeFader.Show(VolumeOsdHold, clearAnimation: false);
     }
 
     /// <summary>隐藏音量提示并停掉它的计时器(关闭流程用)</summary>
-    private void StopVolumeOsd()
-    {
-        _volumeOsdTimer?.Stop();
-        _volumeOsdTimer = null;
-    }
+    private void StopVolumeOsd() => _volumeOsdFader?.Stop();
 
     /// <summary>隐藏倍速提示并停掉它的计时器(关闭流程用)</summary>
-    private void StopSpeedOsd()
-    {
-        _speedOsdTimer?.Stop();
-        _speedOsdTimer = null;
-    }
+    private void StopSpeedOsd() => _speedOsdFader?.Stop();
 
     /// <summary>
     /// 立刻收掉倍速浮层(手势被外部打断时用: 失焦 / 鼠标移出 / 换片)。
     ///
     /// ★ 与 <see cref="ShowSpeedHint"/>(hold: false) 的区别: 不亮「已恢复」, 直接收起 ——
     ///   打断发生时用户多半已经不在看这个窗口, 再补一次收场提示只会在切回来时变成残影。
-    /// ★ 必须"摘动画 + 归位": XAML 里 SpeedOsd 的基准 Opacity 是 0(见 ShowSpeedHint 里
+    /// ★ 必须"摘动画 + 归位": XAML 里 SpeedOsd 的基准 Opacity 是 0(见 OsdFader 里
     ///   那段 FillBehavior 的说明), 只 Collapsed 会让下一次淡入整块透明。
     /// </summary>
     private void HideSpeedOsd()
     {
-        _speedOsdTimer?.Stop();
-        _speedOsdTimer = null;
         if (SpeedOsd == null) return;
-        SpeedOsd.BeginAnimation(OpacityProperty, null);
-        SpeedOsd.Opacity = 1;
-        SpeedOsd.Visibility = Visibility.Collapsed;
+        SpeedFader.Hide();
         // 选择区归位: 下一次 ShowSpeedHint(hold:false) 的收场胶囊不应该还带着三档列表
         if (SpeedOsdSelector != null) SpeedOsdSelector.Visibility = Visibility.Collapsed;
     }
