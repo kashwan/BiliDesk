@@ -172,6 +172,7 @@ public sealed class MpvEngine : IDisposable
         _stallStreak = 0;
         _decodeErrors = 0;
         _decodeWindowAt = -1;
+        _lastDecodeStallAt = -1;
         _pausedForCache = false;
         _cachePercent = 0;
         _timeThrottle.Reset();
@@ -233,6 +234,13 @@ public sealed class MpvEngine : IDisposable
     /// </summary>
     private void CheckVideoStall(long timeMs)
     {
+        // mpv 自己说在等缓存: 这不是“画面冻结”, 不能触发解码/视频流自愈。
+        if (_pausedForCache)
+        {
+            _stallWindowAt = -1;
+            _stallStreak = 0;
+            return;
+        }
         if (string.IsNullOrEmpty(_videoCodec))
         {
             _stallWindowAt = -1;
