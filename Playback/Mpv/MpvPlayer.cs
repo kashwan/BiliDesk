@@ -166,6 +166,13 @@ public sealed class MpvPlayer : IDisposable
         lock (_audioQueueGate) _pendingAudio.Enqueue((request.AudioUrl, serial));
 
         var loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url, request.StartMs, request.AudioUrl));
+        if (loadRc < 0 && !string.IsNullOrEmpty(request.AudioUrl))
+        {
+            // audio-files 若被当前 libmpv 拒绝, 不能让整条视频起播失败;
+            // 退回不带外部音轨的 loadfile, 由 FILE_LOADED 后的 audio-add 兜底。
+            _log?.Invoke($"[mpv] loadfile(audio-files) failed: {ErrorText(loadRc)}, retry without external audio\n");
+            loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url, request.StartMs));
+        }
         if (loadRc < 0)
         {
             // loadfile 被拒时别把这条音轨留给下一次成功的加载(否则会挂到别的视频上)。
