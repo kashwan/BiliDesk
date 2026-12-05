@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using BiliDesk.Models;
@@ -26,6 +27,36 @@ public partial class ApiClient
     /// </summary>
     internal static class PlayUrlSelection
     {
+        // playurl 的 fnval 是位掩码(见 B 站 API 文档):
+        //   16=DASH, 64=HDR, 128=4K, 256=杜比音频, 512=杜比视界, 1024=8K, 2048=AV1。
+        // ★ 4048 = 以上全部; 旧代码只在"优先高音质音频"时才用 4048, 否则用 16。
+        //   这会把视频能力位(4K/HDR/DV/8K)和音频偏好绑在一起: 用户关掉高音质音频时,
+        //   连 4K 的 fnval 位都一起丢了。现在把音频位单独控制, 视频位始终保留。
+        internal const int FnvalDash = 16;
+        internal const int FnvalHdr = 64;
+        internal const int Fnval4K = 128;
+        internal const int FnvalDolbyAudio = 256;
+        internal const int FnvalDolbyVision = 512;
+        internal const int Fnval8K = 1024;
+        internal const int FnvalAv1 = 2048;
+
+        private const int AllVideoBits = FnvalDash | FnvalHdr | Fnval4K
+                                       | FnvalDolbyVision | Fnval8K | FnvalAv1;
+
+        /// <summary>
+        /// 拼 playurl 的 fnval。视频能力位(4K/HDR/DV/8K/AV1)与音频偏好解耦;
+        /// 只有杜比/无损音频位(256)由 wantHighQualityAudio 控制。
+        /// ★ 这里仍然带上 64/512/1024: 它们只影响服务端返回哪些视频流, 播放器侧的
+        ///   <see cref="QualityPreference.IsUnsupportedTier"/> 会把这些档从菜单/选流中滤掉;
+        ///   保留它们是为了和旧的 4048 行为一致, 也给以后的能力开关留位。
+        /// </summary>
+        internal static string BuildFnval(bool wantHighQualityAudio)
+        {
+            var bits = AllVideoBits;
+            if (wantHighQualityAudio) bits |= FnvalDolbyAudio;
+            return bits.ToString(CultureInfo.InvariantCulture);
+        }
+
         internal static (JsonElement best, int bestId, List<(int qn, string label)> qualities)
             SelectDashVideo(JsonElement videos, int requestedQn)
         {

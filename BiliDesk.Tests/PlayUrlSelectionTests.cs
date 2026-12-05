@@ -13,6 +13,22 @@ namespace BiliDesk.Tests;
 public class PlayUrlSelectionTests
 {
     [Fact]
+    public void fnval_视频能力位不随高音质音频开关丢失()
+    {
+        // 4048 = 16|64|128|256|512|1024|2048; 3792 = 去掉音频位 256 后的"全部视频流"。
+        // 关键点: 关闭高音质音频时仍必须保留 128(4K)等视频位 —— 旧实现直接退到 16。
+        Assert.Equal("4048", ApiClient.PlayUrlSelection.BuildFnval(true));
+        Assert.Equal("3792", ApiClient.PlayUrlSelection.BuildFnval(false));
+
+        var withoutAudio = int.Parse(ApiClient.PlayUrlSelection.BuildFnval(false));
+        Assert.NotEqual(0, withoutAudio & ApiClient.PlayUrlSelection.Fnval4K);
+        Assert.NotEqual(0, withoutAudio & ApiClient.PlayUrlSelection.FnvalHdr);
+        Assert.NotEqual(0, withoutAudio & ApiClient.PlayUrlSelection.FnvalDolbyVision);
+        Assert.NotEqual(0, withoutAudio & ApiClient.PlayUrlSelection.Fnval8K);
+        Assert.Equal(0, withoutAudio & ApiClient.PlayUrlSelection.FnvalDolbyAudio);
+    }
+
+    [Fact]
     public void SelectDashVideo_同档优先HEVC_并去重排序()
     {
         using var doc = JsonDocument.Parse("""

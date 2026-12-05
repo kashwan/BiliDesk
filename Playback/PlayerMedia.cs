@@ -15,6 +15,22 @@ public enum PlayerState
 }
 
 /// <summary>
+/// 一次播放请求的缓冲方案(2026-12 起从“毫秒”升级为 mpv 真正认识的三个旋钮)。
+/// ★ 仍放在 Playback 而不是 Mpv: 上层只需要知道“要多少前向缓冲、允许占多少内存、保留多少回退”;
+///   VLC/mpv 的选项名由各自的引擎层翻译。
+/// </summary>
+public sealed record PlaybackBufferPlan(
+    double ForwardCacheSeconds,
+    int DemuxerMaxBytesMb,
+    int DemuxerMaxBackBytesMb)
+{
+    /// <summary>设置页/日志用的毫秒投影(仅展示，不参与引擎决策)。</summary>
+    public int NetworkCachingMs => (int)Math.Round(ForwardCacheSeconds * 1000.0);
+
+    public static PlaybackBufferPlan Default { get; } = new(1.0, 64, 64);
+}
+
+/// <summary>
 /// 一次播放请求(引擎无关)。
 ///
 /// 这是上层(PlayerWindow)唯一需要知道的东西: 放什么、从哪开始、带什么头、是不是直播。
@@ -37,10 +53,10 @@ public sealed record PlayerMedia
     public string UserAgent { get; init; } = "";
 
     /// <summary>
-    /// 期望的网络缓冲(毫秒, 沿用设置页"起播缓冲"的语义)。
-    /// 每个引擎自己换算: VLC 是 :network-caching, mpv 是 demuxer-readahead-secs / max-bytes。
+    /// 缓冲方案(前向缓存秒数 / 前向最大字节 / 回退最大字节)。
+    /// ★ 由 BufferPolicy 按媒体类型和用户设置算好; 引擎只负责翻译成自己的选项。
     /// </summary>
-    public int NetworkCacheMs { get; init; } = 1000;
+    public PlaybackBufferPlan Buffer { get; init; } = PlaybackBufferPlan.Default;
 }
 
 /// <summary>引擎构造参数(渲染宿主、无头模式、诊断日志)。</summary>

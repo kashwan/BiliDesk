@@ -57,12 +57,19 @@ public partial class SettingsViewModel : ObservableObject
 
     // ----------------- 硬件解码(2026-11-22, mpv --hwdec) -----------------
 
-    /// <summary>下拉框显示项; 下标与 <see cref="HwdecMode"/> 的数值一一对应。</summary>
-    public string[] HwdecOptions { get; } =
+    /// <summary>下拉框显示项; 显式映射到枚举, 不靠"下标=枚举值"(2026-12 移除 D3D12 后枚举 4 是空洞)</summary>
+    private static readonly (string Label, HwdecMode Mode)[] HwdecChoices =
     {
-        "自动（优先硬解）", "自动（复制）", "D3D11", "D3D11 (Copy)",
-        "D3D12", "NVDEC", "Vulkan", "软件解码"
+        ("自动（优先硬解）", HwdecMode.AutoSafe),
+        ("自动（复制）", HwdecMode.AutoCopy),
+        ("D3D11", HwdecMode.D3D11Va),
+        ("D3D11 (Copy)", HwdecMode.D3D11VaCopy),
+        ("NVDEC", HwdecMode.Nvdec),
+        ("Vulkan", HwdecMode.Vulkan),
+        ("软件解码", HwdecMode.No),
     };
+
+    public string[] HwdecOptions { get; } = HwdecChoices.Select(c => c.Label).ToArray();
 
     /// <summary>
     /// 当前硬件解码模式(用字符串投影, 理由同 QualitySelected: SettingsStore 没有变化通知)。
@@ -73,15 +80,16 @@ public partial class SettingsViewModel : ObservableObject
         get
         {
             var mode = Svc.Settings.HwdecMode;
-            var index = Enum.IsDefined(typeof(HwdecMode), mode) ? (int)mode : 0;
-            return HwdecOptions[index];
+            foreach (var choice in HwdecChoices)
+                if (choice.Mode == mode) return choice.Label;
+            return HwdecChoices[0].Label;
         }
         set
         {
-            var index = Array.IndexOf(HwdecOptions, value);
-            if (index < 0) return;
+            var hit = HwdecChoices.FirstOrDefault(c => c.Label == value);
+            if (hit.Label == null) return;
 
-            var mode = (HwdecMode)index;
+            var mode = hit.Mode;
             if (mode == Svc.Settings.HwdecMode) return;
             Svc.Settings.SetHwdecMode(mode);
             OnPropertyChanged();
@@ -91,8 +99,8 @@ public partial class SettingsViewModel : ObservableObject
 
     /// <summary>说明默认行为与排查方向。</summary>
     public string HwdecHint => Svc.Settings.HwdecMode == HwdecMode.AutoSafe
-        ? "更改将在下次播放时生效；选到显卡不支持的后端会回退软解，花屏/绿屏时先试「软件解码」"
-        : "更改将在下次播放时生效；D3D12 / Vulkan 需要对应的显卡与驱动支持";
+        ? "更改将在重新打开播放器窗口后生效；自动会优先尝试硬解, 失败回退软解"
+        : "更改将在重新打开播放器窗口后生效；显式后端不被显卡/驱动支持时可能只能软解；Vulkan 与 NVDEC 需要显卡支持 Vulkan";
 
     /// <summary>
     /// 暂停时保持音频流(mpv --audio-stream-silence)。
@@ -375,13 +383,14 @@ public partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>
-    /// 副标题: 写清自动档挑值的依据与手动档的语义 ——
-    /// 自动档的值随每条视频变化, 固定写一个数字反而会变成错报。
+    /// 副标题: 写清自动档的实际分档与手动档的语义。
+    /// ★ 2026-12 更正: 自动档不再按 CDN 测速(那个策略已删除), 实际是点播 1s /
+    ///   直播 2s / 听视频 2s, 再叠加同线路卡顿加深 1s。
     /// </summary>
     public string BufferPolicyHint =>
         Svc.Settings.AutoBufferPolicy
-            ? "按最近一次 CDN 测速的带宽与码率自动挑预读深度(快线更省内存, 慢线更抗卡顿), 下一条视频生效"
-            : $"恒用下面设置的固定缓冲值 · 当前 {Svc.Settings.NetworkCachingMs}ms, 下一条视频生效";
+            ? "自动档: 点播 1 秒、直播 2 秒、听视频 2 秒; 同一线路反复卡顿时自动加深 1 秒, 下一条视频生效"
+            : $"恒用下面设置的固定预读秒数 · 当前 {Svc.Settings.NetworkCachingMs}ms, 下一条视频生效";
 
     /// <summary>手动缓冲值下拉框只在手动档可用(自动档置灰但保留可见, 同 CanPickCdn 的做法)</summary>
     public bool CanPickNetworkCaching => !Svc.Settings.AutoBufferPolicy;

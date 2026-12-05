@@ -11,6 +11,15 @@ namespace BiliDesk.Tests;
 public class MpvOptionsTests
 {
     [Fact]
+    public void seek命令把多个flag合成一个token()
+    {
+        // mpv 的 seek 是 `seek <target> [<flags>]`; absolute 与 exact 必须用 + 合成一个 token。
+        // 分开传会变成 3 个参数, mpv 直接拒绝整条命令(2026-12 修复)。
+        Assert.Equal(new[] { "seek", "12.345", "absolute+exact" },
+            MpvOptions.BuildSeekCommand(12.345));
+    }
+
+    [Fact]
     public void DASH音轨用audio_add命令()
     {
         var args = MpvOptions.BuildAudioAddCommand("https://example.com/audio.m4s");
@@ -22,7 +31,7 @@ public class MpvOptionsTests
     {
         // 浏览器 UA 天生带 "(KHTML, like Gecko)"; 不转义会被 mpv 的逗号列表切成两条畸形头,
         // estgcos 等 CDN 直接回 HTTP 400(2026-11-22 实测)。
-        var opts = MpvOptions.BuildFileLocal(new MpvMediaRequest
+        var opts = MpvOptions.BuildStreamOptions(new MpvMediaRequest
         {
             Url = "https://example.com/video.m4s",
             Referer = "https://www.bilibili.com/",
@@ -40,39 +49,40 @@ public class MpvOptionsTests
     }
 
     [Fact]
-    public void 文件本地选项里不再写audio_file()
+    public void 流选项里不再写audio_file()
     {
         // 实测 file-local 的 audio-file 不生效, 统一走 audio-add; 这条锁住"别再写回去"
-        var opts = MpvOptions.BuildFileLocal(new MpvMediaRequest
+        var opts = MpvOptions.BuildStreamOptions(new MpvMediaRequest
         {
             Url = "https://example.com/video.m4s",
             AudioUrl = "https://example.com/audio.m4s",
+            StartMs = 12345,
         });
         Assert.DoesNotContain(opts, kv => kv.Key == "audio-file");
+        // start 必须走 loadfile 的 options 参数, 不能作为全局属性残留到下一个视频。
+        Assert.DoesNotContain(opts, kv => kv.Key == "start");
     }
 
     [Theory]
     [InlineData(0, false)]
     [InlineData(12345, true)]
-    public void 起播位置只在大于零时写且用不变文化(long ms, bool expect)
+    public void 起播位置通过loadfile_options传给下一个文件(long ms, bool expect)
     {
-        var opts = MpvOptions.BuildFileLocal(new MpvMediaRequest { Url = "u", StartMs = ms });
-        var start = opts.SingleOrDefault(kv => kv.Key == "start");
+        var args = MpvOptions.BuildLoadFileCommand("u", ms);
         if (expect)
         {
-            Assert.False(string.IsNullOrEmpty(start.Value));
-            Assert.Equal("12.345", start.Value);
+            Assert.Equal(new[] { "loadfile", "u", "replace", "-1", "start=12.345" }, args);
         }
         else
         {
-            Assert.Equal(default, start);
+            Assert.Equal(new[] { "loadfile", "u", "replace" }, args);
         }
     }
 
     [Fact]
     public void 请求头按mpv格式拼成逗号分隔()
     {
-        var opts = MpvOptions.BuildFileLocal(new MpvMediaRequest
+        var opts = MpvOptions.BuildStreamOptions(new MpvMediaRequest
         {
             Url = "u",
             Referer = "https://www.bilibili.com/",
@@ -85,7 +95,7 @@ public class MpvOptionsTests
     [Fact]
     public void 精确seek与变速不变调默认开启()
     {
-        var opts = MpvOptions.BuildFileLocal(new MpvMediaRequest { Url = "u" });
+        var opts = MpvOptions.BuildStreamOptions(new MpvMediaRequest { Url = "u" });
         Assert.Contains(opts, kv => kv.Key == "hr-seek" && kv.Value == "yes");
         Assert.Contains(opts, kv => kv.Key == "audio-pitch-correction" && kv.Value == "yes");
     }
@@ -114,16 +124,30 @@ public class MpvOptionsTests
     }
 
     [Fact]
-    public void 缓存参数用字节与秒表达()
+    public void 缓存参数用cache_secs与前字节表达()
     {
-        var opts = MpvOptions.BuildFileLocal(new MpvMediaRequest
+        var opts = MpvOptions.BuildStreamOptions(new MpvMediaRequest
         {
             Url = "u",
+            CacheSecs = 3.5,
             DemuxerMaxBytesMb = 64,
-            ReadAheadSecs = 3.5,
+            DemuxerMaxBackBytesMb = 32,
         });
-        Assert.Contains(opts, kv => kv.Key == "demuxer-max-bytes" && kv.Value == "64MiB");
+        Assert.Contains(opts, kv => kv.Key == "cache-secs" && kv.Value == "3.5");
         Assert.Contains(opts, kv => kv.Key == "demuxer-readahead-secs" && kv.Value == "3.5");
+        Assert.Contains(opts, kv => kv.Key == "demuxer-max-bytes" && kv.Value == "64MiB");
+        Assert.Contains(opts, kv => kv.Key == "demuxer-max-back-bytes" && kv.Value == "32MiB");
+    }
+
+    [Fact]
+    public void 直播回退缓存0写成裸数位()
+    {
+        var opts = MpvOptions.BuildStreamOptions(new MpvMediaRequest
+        {
+            Url = "u",
+            DemuxerMaxBackBytesMb = 0,
+        });
+        Assert.Contains(opts, kv => kv.Key == "demuxer-max-back-bytes" && kv.Value == "0");
     }
 
     [Theory]
@@ -131,7 +155,6 @@ public class MpvOptionsTests
     [InlineData(HwdecMode.AutoCopy, "auto-copy")]
     [InlineData(HwdecMode.D3D11Va, "d3d11va")]
     [InlineData(HwdecMode.D3D11VaCopy, "d3d11va-copy")]
-    [InlineData(HwdecMode.D3D12, "d3d12")]
     [InlineData(HwdecMode.Nvdec, "nvdec")]
     [InlineData(HwdecMode.Vulkan, "vulkan")]
     [InlineData(HwdecMode.No, "no")]
@@ -156,16 +179,33 @@ public class MpvOptionsTests
     }
 
     [Fact]
-    public void D3D12与Vulkan需要gpu_next()
+    public void Vulkan与Nvdec需要gpu_next与winvk上下文()
     {
-        var d3d12 = MpvOptions.BuildGlobal(new MpvGlobalOptions { Hwdec = "d3d12" });
-        Assert.Contains(d3d12, kv => kv.Key == "vo" && kv.Value == "gpu-next");
-
         var vulkan = MpvOptions.BuildGlobal(new MpvGlobalOptions { Hwdec = "vulkan" });
         Assert.Contains(vulkan, kv => kv.Key == "vo" && kv.Value == "gpu-next");
         Assert.Contains(vulkan, kv => kv.Key == "gpu-api" && kv.Value == "vulkan");
+        Assert.Contains(vulkan, kv => kv.Key == "gpu-context" && kv.Value == "winvk");
 
+        var nvdec = MpvOptions.BuildGlobal(new MpvGlobalOptions { Hwdec = "nvdec" });
+        Assert.Contains(nvdec, kv => kv.Key == "vo" && kv.Value == "gpu-next");
+        Assert.Contains(nvdec, kv => kv.Key == "gpu-api" && kv.Value == "vulkan");
+        Assert.Contains(nvdec, kv => kv.Key == "gpu-context" && kv.Value == "winvk");
+    }
+
+    [Fact]
+    public void D3D11硬解显式使用d3d11上下文()
+    {
+        // mpv 文档要求 d3d11va 搭配 --gpu-context=d3d11(或 angle), 不能只靠 auto。
         var d3d11 = MpvOptions.BuildGlobal(new MpvGlobalOptions { Hwdec = "d3d11va" });
         Assert.Contains(d3d11, kv => kv.Key == "vo" && kv.Value == "gpu");
+        Assert.Contains(d3d11, kv => kv.Key == "gpu-context" && kv.Value == "d3d11");
+    }
+
+    [Fact]
+    public void 非Windows特定后端不写gpu_context()
+    {
+        var auto = MpvOptions.BuildGlobal(new MpvGlobalOptions());
+        Assert.DoesNotContain(auto, kv => kv.Key == "gpu-context");
+        Assert.DoesNotContain(auto, kv => kv.Key == "gpu-api");
     }
 }

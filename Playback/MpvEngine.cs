@@ -147,7 +147,9 @@ public sealed class MpvEngine : IDisposable
             IsLive = media.IsLive,
             Referer = media.Referer,
             UserAgent = media.UserAgent,
-            ReadAheadSecs = MapCacheToReadAheadSeconds(media.NetworkCacheMs),
+            CacheSecs = media.Buffer.ForwardCacheSeconds,
+            DemuxerMaxBytesMb = media.Buffer.DemuxerMaxBytesMb,
+            DemuxerMaxBackBytesMb = media.Buffer.DemuxerMaxBackBytesMb,
         };
 
         _state = PlayerState.Opening;
@@ -210,14 +212,6 @@ public sealed class MpvEngine : IDisposable
         if (_disposed) return;
         _player.Mute = mute;
     }
-
-    /// <summary>
-    /// 把设置页的"缓冲(毫秒)"换算成 mpv 的预读秒数(1~10 秒)。
-    /// 两者不是同一个量纲: VLC 是 aout/网络层缓存时长, mpv 是解复用器的 readahead;
-    /// 这里只做单调映射, 具体手感在 P2 接入后按实测调。
-    /// </summary>
-    public static double MapCacheToReadAheadSeconds(int cacheMs) =>
-        Math.Clamp(cacheMs / 1000.0, 1.0, 10.0);
 
     /// <summary>
     /// 视频卡死检测: 每 ~2 秒看一次"时间推进了多少 / 帧号动没动"。

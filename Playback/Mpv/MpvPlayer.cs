@@ -144,17 +144,23 @@ public sealed class MpvPlayer : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        foreach (var kv in MpvOptions.BuildFileLocal(request))
+        foreach (var kv in MpvOptions.BuildStreamOptions(request))
         {
-            // 先按 file-local 设(只对 start / audio-file 这类"每文件"选项有效);
-            // 其余选项(http-header-fields / hr-seek / 缓存…)会被拒, 退回运行期属性。
-            var rc = MpvNative.mpv_set_property_string(_handle, "file-local-options/" + kv.Key, kv.Value);
-            if (rc < 0) rc = MpvNative.mpv_set_property_string(_handle, kv.Key, kv.Value);
+            // 2026-12: 全部走全局 options/<name>。file-local 在 loadfile 之前写会报错,
+            // 旧代码的 fallback 实际上一直走的就是全局; 真正每文件的 start 在 loadfile 参数里。
+            var rc = MpvNative.mpv_set_property_string(_handle, kv.Key, kv.Value);
             if (rc < 0) _log?.Invoke($"[mpv] option {kv.Key}={kv.Value} rejected: {ErrorText(rc)}");
         }
 
         _pendingAudioUrl = request.AudioUrl;
-        return Command("loadfile", request.Url, "replace");
+        var loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url, request.StartMs));
+        if (loadRc < 0)
+        {
+            // loadfile 被拒时别把这条音轨留给下一次成功的加载(否则会挂到别的视频上)。
+            _pendingAudioUrl = null;
+            _log?.Invoke($"[mpv] loadfile failed: {ErrorText(loadRc)}\n");
+        }
+        return loadRc;
     }
 
     public int Command(params string[] args)
@@ -183,8 +189,16 @@ public sealed class MpvPlayer : IDisposable
     }
 
     /// <summary>绝对跳转(秒), 精确模式 —— 对应 VLC 的 `Time = x`, 但不需要 start-time 兜底。</summary>
-    public int SeekAbsolute(double seconds) =>
-        Command("seek", seconds.ToString("0.###", CultureInfo.InvariantCulture), "absolute", "exact");
+    public int SeekAbsolute(double seconds)
+    {
+        var rc = Command(MpvOptions.BuildSeekCommand(seconds));
+        if (rc < 0)
+        {
+            _log?.Invoke($"[mpv] seek {seconds.ToString("0.###", CultureInfo.InvariantCulture)} failed: " +
+                        $"{ErrorText(rc)}\n");
+        }
+        return rc;
+    }
 
     public double TimePos => GetDouble("time-pos");
     public double Duration => GetDouble("duration");

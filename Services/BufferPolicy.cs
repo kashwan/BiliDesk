@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using BiliDesk.Playback;
 
 namespace BiliDesk.Services;
 
@@ -42,8 +43,8 @@ public enum BufferMediaKind
 /// 自动档只是在这个范围内"挑点", 不会越界。
 ///
 /// ★ 为什么默认开自动: 实测(探针 bd-probe-startcfix)缓冲值对**起播**几乎无影响
-///   (缓存按网速灌), 真正影响的是**播放中的抗抖动余量** —— 这恰恰是"按带宽挑值"
-///   最有价值的地方。风险面: 最坏情况也就是回到手动档的某个固定值。
+///   (缓存按网速灌), 真正影响的是**播放中的抗抖动余量**。自动档按媒体类型给固定档,
+///   再叠加同线路卡顿加深; 手动档则完全用用户值。风险面: 最坏情况回到手动档的某个固定值。
 /// </summary>
 public static class BufferPolicy
 {
@@ -76,14 +77,22 @@ public static class BufferPolicy
     private const int ListenAudioManualFloorMs = 1000;
 
     /// <summary>
-    /// 算这条媒体该用的 network-caching(毫秒)。
+    /// 算这条媒体该用的缓冲方案: 前向秒数 + mpv 解复用器的前/后字节上限。
     /// </summary>
     /// <param name="kind">播放源类型</param>
     /// <param name="mediaUrl">媒体地址(只用来提取 host 做卡顿归因; 本地路径传什么都行)</param>
     /// <param name="shortVideo">是否极短片(≤60s)。判据由调用方给(它有时长上下文, 这里没有)</param>
     /// <param name="userMs">用户设置的手动值(SettingsStore.NetworkCachingMs, 已夹取)</param>
     /// <param name="auto">是否自动档(设置页「缓冲策略」)</param>
-    public static int Resolve(BufferMediaKind kind, string? mediaUrl, bool shortVideo,
+    public static PlaybackBufferPlan Resolve(BufferMediaKind kind, string? mediaUrl, bool shortVideo,
+        int userMs, bool auto)
+    {
+        var ms = ResolveMs(kind, mediaUrl, shortVideo, userMs, auto);
+        return BuildPlan(kind, ms, shortVideo);
+    }
+
+    /// <summary>只算前向缓冲毫秒(保持 2026-11-21 的旧决策: 自动点播 1s, 直播/听视频 2s, 叠加卡顿加深)。</summary>
+    private static int ResolveMs(BufferMediaKind kind, string? mediaUrl, bool shortVideo,
         int userMs, bool auto)
     {
         if (!auto)
@@ -115,6 +124,23 @@ public static class BufferPolicy
 
         return Math.Clamp(baseMs + StallBoostMs(mediaUrl),
             SettingsStore.NetworkCachingMinMs, SettingsStore.NetworkCachingMaxMs);
+    }
+
+    /// <summary>
+    /// 把前向毫秒翻译成 mpv 的缓存方案。
+    /// ★ 前向 max-bytes 必须装得下 cache-secs × 码率: 取 64MiB 能覆盖 3s 内的所有 B 站档位
+    ///   (8K 高码率除外, 而 8K 目前不在播放范围)。回退缓存让往回拖不重新下载;
+    ///   直播没有可回退的时间轴, 直接 0。
+    /// </summary>
+    private static PlaybackBufferPlan BuildPlan(BufferMediaKind kind, int ms, bool shortVideo)
+    {
+        var secs = Math.Max(0.1, ms / 1000.0);
+        return kind switch
+        {
+            BufferMediaKind.Live => new PlaybackBufferPlan(secs, 32, 0),
+            BufferMediaKind.ListenAudio => new PlaybackBufferPlan(secs, 16, 16),
+            _ => new PlaybackBufferPlan(secs, shortVideo ? 16 : 64, shortVideo ? 16 : 64),
+        };
     }
 
     // ------------------------------------------------------------ 卡顿自愈

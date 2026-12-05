@@ -27,23 +27,15 @@ public class PlayerEngineTests
         Assert.True(throttle.ShouldRaise(1011));
     }
 
-    [Theory]
-    [InlineData(0, 1.0)]
-    [InlineData(500, 1.0)]
-    [InlineData(1000, 1.0)]
-    [InlineData(3000, 3.0)]
-    [InlineData(20000, 10.0)]
-    public void 缓冲毫秒换算成mpv预读秒数(int cacheMs, double expected)
-    {
-        Assert.Equal(expected, MpvEngine.MapCacheToReadAheadSeconds(cacheMs), 3);
-    }
-
     [Fact]
     public void 播放请求默认值符合B站语义()
     {
         var media = new PlayerMedia { Url = "https://example.com/v.m4s" };
         Assert.Equal("https://www.bilibili.com/", media.Referer);
-        Assert.Equal(1000, media.NetworkCacheMs);
+        Assert.Equal(1000, media.Buffer.NetworkCachingMs);
+        Assert.Equal(1.0, media.Buffer.ForwardCacheSeconds, 3);
+        Assert.Equal(64, media.Buffer.DemuxerMaxBytesMb);
+        Assert.Equal(64, media.Buffer.DemuxerMaxBackBytesMb);
         Assert.Null(media.AudioUrl);
         Assert.False(media.IsLive);
         Assert.Equal(0, media.StartMs);

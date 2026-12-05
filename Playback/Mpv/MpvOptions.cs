@@ -9,10 +9,10 @@ public sealed record MpvMediaRequest
 {
     public required string Url { get; init; }
 
-    /// <summary>DASH 的音轨地址(可选)。mpv 用 `audio-file` 作为第二个输入一起加载。</summary>
+    /// <summary>DASH 的音轨地址(可选)。由 MpvPlayer 在 FILE_LOADED 后发 `audio-add` 挂上。</summary>
     public string? AudioUrl { get; init; }
 
-    /// <summary>起播位置(毫秒)。mpv 用 file-local 的 `start` 在 open 阶段定位。</summary>
+    /// <summary>起播位置(毫秒)。通过 loadfile 的 options 参数传给下一个文件, 不是全局属性。</summary>
     public long StartMs { get; init; }
 
     public bool IsLive { get; init; }
@@ -22,11 +22,14 @@ public sealed record MpvMediaRequest
 
     public string UserAgent { get; init; } = "";
 
-    /// <summary>解复用器最多缓存多少 MB(对应 VLC 的 network-caching 语义, 但单位是字节)。</summary>
-    public int DemuxerMaxBytesMb { get; init; } = 32;
+    /// <summary>前向缓存秒数(mpv `cache-secs`): 用户设置页“缓冲”换算后的值。</summary>
+    public double CacheSecs { get; init; } = 1.0;
 
-    /// <summary>预读秒数。</summary>
-    public double ReadAheadSecs { get; init; } = 5;
+    /// <summary>解复用器前向缓存上限(MiB)。必须能装下 CacheSecs × 码率, 否则先撞这个上限。</summary>
+    public int DemuxerMaxBytesMb { get; init; } = 64;
+
+    /// <summary>解复用器回退缓存上限(MiB)。0 = 直播不保留回退缓存。</summary>
+    public int DemuxerMaxBackBytesMb { get; init; } = 64;
 }
 
 /// <summary>播放器(进程级)选项。</summary>
@@ -58,6 +61,11 @@ public static class MpvOptions
     /// <summary>进程级选项(mpv_set_option_string, 必须在 mpv_initialize 之前设)。</summary>
     public static List<KeyValuePair<string, string>> BuildGlobal(MpvGlobalOptions o)
     {
+        // Vulkan / 原生 NVDEC 走 gpu-next + Vulkan 上下文；其余 d3d11 系显式 d3d11 context。
+        // ★ HDR 若将来启用, 必须在这里强制 gpu-next (target-colorspace-hint 只支持 gpu-next),
+        //   不能跟着 hwdec 分支漂移 —— 现在不暴露 HDR 档, 所以没有这个开关。
+        var useGpuNext = o.Hwdec is "vulkan" or "vulkan-copy" or "nvdec";
+
         var list = new List<KeyValuePair<string, string>>
         {
             // 不加载用户配置、不开终端/OSC、不抢键盘 —— 这是一个嵌入式的播放内核
@@ -73,9 +81,7 @@ public static class MpvOptions
             Pair("keep-open", "no"),
             Pair("audio-client-name", "BiliDesk"),
             Pair("hwdec", o.Hwdec),
-            // D3D12 / Vulkan 硬解要求 vo=gpu-next; 其余保持 gpu(d3d11 context)
-            Pair("vo", o.Headless ? "null"
-                : (o.Hwdec is "d3d12" or "vulkan" or "vulkan-copy" ? "gpu-next" : "gpu")),
+            Pair("vo", o.Headless ? "null" : (useGpuNext ? "gpu-next" : "gpu")),
             Pair("ao", o.Headless ? "null" : "wasapi"),
             // 网络流: 开缓存, 但不要因为缓存停顿而永远停住
             Pair("cache", "yes"),
@@ -84,9 +90,20 @@ public static class MpvOptions
             Pair("network-timeout", "15"),
         };
 
-        // Vulkan 硬解要求 vo=gpu-next + Vulkan 渲染后端(gpu-api=vulkan)
-        if (o.Hwdec is "vulkan" or "vulkan-copy")
-            list.Add(Pair("gpu-api", "vulkan"));
+        if (!o.Headless)
+        {
+            if (o.Hwdec is "vulkan" or "vulkan-copy" or "nvdec")
+            {
+                // Windows 上的 Vulkan 上下文是 winvk; 只写 gpu-api 不写 context 时组合不完整。
+                list.Add(Pair("gpu-api", "vulkan"));
+                list.Add(Pair("gpu-context", "winvk"));
+            }
+            else if (o.Hwdec is "d3d11va" or "d3d11va-copy")
+            {
+                // mpv 文档: d3d11va 要求 --gpu-context=d3d11(或 angle), 不能只靠 auto。
+                list.Add(Pair("gpu-context", "d3d11"));
+            }
+        }
         if (o.WindowId != 0)
             list.Add(Pair("wid", o.WindowId.ToString(CultureInfo.InvariantCulture)));
 
@@ -97,19 +114,16 @@ public static class MpvOptions
     }
 
     /// <summary>
-    /// 单个媒体的选项(mpv_set_property_string "file-local-options/&lt;name&gt;", 在 loadfile 之前设)。
+    /// 单个媒体的流选项(全部走 `options/<name>` 全局属性, 在 loadfile 之前设)。
+    /// ★ 2026-12: 不再写 `file-local-options/*` —— mpv 规定无文件在播/加载时写 file-local 会报错,
+    ///   旧代码因此全部静默回退成全局。这里如实按全局设置; 真正需要每文件的 start 由
+    ///   loadfile 第 4 参传(见 <see cref="BuildLoadFileCommand"/>)。
     /// </summary>
-    public static List<KeyValuePair<string, string>> BuildFileLocal(MpvMediaRequest r)
+    public static List<KeyValuePair<string, string>> BuildStreamOptions(MpvMediaRequest r)
     {
         var list = new List<KeyValuePair<string, string>>();
 
-        if (r.StartMs > 0)
-        {
-            // start 是秒(浮点), 用 InvariantCulture —— 中文区域会写出 "1,5", mpv 直接报错
-            list.Add(Pair("start", (r.StartMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture)));
-        }
-
-        // 网络头: mpv 的格式是 "Name: value" 逗号分隔, 用 file-local 保证按请求走。
+        // 网络头: mpv 的格式是 "Name: value" 逗号分隔。
         // ★★ 值里的逗号必须转义: 浏览器 UA 天生带 "(KHTML, like Gecko)" —— 不转义会被
         //    mpv 的列表解析器切成两条畸形头, CDN 直接回 HTTP 400(实测 estgcos 必现)。
         var headers = new List<string>();
@@ -118,20 +132,28 @@ public static class MpvOptions
         if (headers.Count > 0)
             list.Add(Pair("http-header-fields", string.Join(",", headers)));
 
-        // 精确 seek + 变速不变调(与 VLC 的 scaletempo 对应)
+        // 精确 seek + 变速不变调
         list.Add(Pair("hr-seek", "yes"));
         list.Add(Pair("audio-pitch-correction", "yes"));
 
         // 视频流被 CDN 掐断时尽快重连(mpv 默认等 3~7 秒, 期间画面冻住、声音还在走)
         list.Add(Pair("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2"));
 
-        // 缓存用字节/秒表达, 与 VLC 的 network-caching 不是同一个量纲(要按实测调)
-        list.Add(Pair("demuxer-max-bytes", r.DemuxerMaxBytesMb.ToString(CultureInfo.InvariantCulture) + "MiB"));
+        // ★ 2026-12: 真正决定网络缓冲的是 cache-secs(不是 demuxer-readahead-secs);
+        //   mpv 文档明确 cache 开启时 cache-secs 会覆盖 readahead-secs。两个都写,
+        //   本地文件/未来 cache 关闭时仍有一致的预读语义。
+        list.Add(Pair("cache-secs", r.CacheSecs.ToString("0.###", CultureInfo.InvariantCulture)));
         list.Add(Pair("demuxer-readahead-secs",
-            r.ReadAheadSecs.ToString("0.###", CultureInfo.InvariantCulture)));
+            r.CacheSecs.ToString("0.###", CultureInfo.InvariantCulture)));
+        list.Add(Pair("demuxer-max-bytes", Bytes(r.DemuxerMaxBytesMb)));
+        list.Add(Pair("demuxer-max-back-bytes", Bytes(r.DemuxerMaxBackBytesMb)));
 
         return list;
     }
+
+    /// <summary>bytesize 选项: 0 必须写成裸 "0", 其余带 MiB 后缀。</summary>
+    private static string Bytes(int mb) =>
+        mb <= 0 ? "0" : mb.ToString(CultureInfo.InvariantCulture) + "MiB";
 
     /// <summary>转义 mpv 列表选项里的分隔符(逗号)与反斜杠, 否则 UA 会被切成两条头。</summary>
     public static string EscapeHeaderValue(string value) =>
@@ -141,8 +163,30 @@ public static class MpvOptions
 
     /// <summary>
     /// DASH 外部音轨的加载命令。
-    /// ★ 实测: file-local 的 `audio-file` 在当前 libmpv 上不生效(轨道表里没有音轨),
+    /// ★ 实测: libmpv 运行期写 `audio-file` 不生效(轨道表里没有音轨),
     ///   必须等 FILE_LOADED 之后发 `audio-add` —— 见 MpvPlayer.AttachExternalAudio。
     /// </summary>
     public static string[] BuildAudioAddCommand(string audioUrl) => new[] { "audio-add", audioUrl };
+
+    /// <summary>
+    /// 加载命令。start 必须作为 loadfile 的第 4 个参数(options)传, 不能写成全局属性 ——
+    /// 全局 start 会残留到下一个视频。options 参数自 mpv 0.38 起支持, 本项目内置 v0.42。
+    /// </summary>
+    public static string[] BuildLoadFileCommand(string url, long startMs)
+    {
+        if (startMs <= 0)
+            return new[] { "loadfile", url, "replace" };
+
+        var start = (startMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+        return new[] { "loadfile", url, "replace", "-1", "start=" + start };
+    }
+
+    /// <summary>
+    /// 绝对精确 seek 的命令参数。
+    /// ★ flags 必须是**单个 token**(absolute+exact): mpv 的 seek 只有 target + flags 两个参数,
+    ///   把 "absolute" 和 "exact" 分开传会被判成多余参数, 整条命令返回
+    ///   MPV_ERROR_INVALID_PARAMETER 且不执行 —— 这正是 2026-12 修掉的那个坑。
+    /// </summary>
+    public static string[] BuildSeekCommand(double seconds) =>
+        new[] { "seek", seconds.ToString("0.###", CultureInfo.InvariantCulture), "absolute+exact" };
 }

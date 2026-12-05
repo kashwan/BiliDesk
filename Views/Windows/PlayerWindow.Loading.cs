@@ -718,7 +718,7 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private bool PlayLiveStream(string url, long roomId)
     {
-        var liveCaching = BufferPolicy.Resolve(BufferMediaKind.Live, url, shortVideo: false,
+        var liveBuffer = BufferPolicy.Resolve(BufferMediaKind.Live, url, shortVideo: false,
             Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
 
         // 2026-11-22(mpv): 直播的请求头/缓存直接进 PlayerMedia, 不再有 libvlc 的 :network-caching 选项。
@@ -728,7 +728,7 @@ public partial class PlayerWindow : FluentWindow
             IsLive = true,
             Referer = "https://live.bilibili.com/" + roomId,
             UserAgent = PlayerUserAgent,
-            NetworkCacheMs = liveCaching,
+            Buffer = liveBuffer,
         };
         // 直播是持续流, 没有可 seek 的时间轴; 标成"可靠源"让看门狗别去重建它
         _isReliableSeekSource = true;
@@ -1912,9 +1912,11 @@ public partial class PlayerWindow : FluentWindow
         var kind = isListenAudio ? BufferMediaKind.ListenAudio
                  : string.IsNullOrEmpty(audioUrl) ? BufferMediaKind.VodSingle
                  : BufferMediaKind.VodDash;
-        var cachingMs = BufferPolicy.Resolve(kind, url, isShortVideo,
+        var buffer = BufferPolicy.Resolve(kind, url, isShortVideo,
             Svc.Settings.NetworkCachingMs, Svc.Settings.AutoBufferPolicy);
-        PlayerLog.Write($"[BufferPolicy] kind={kind} short={isShortVideo} nc={cachingMs}ms " +
+        PlayerLog.Write($"[BufferPolicy] kind={kind} short={isShortVideo} " +
+                         $"nc={buffer.NetworkCachingMs}ms forward={buffer.ForwardCacheSeconds:0.###}s " +
+                         $"max={buffer.DemuxerMaxBytesMb}MiB back={buffer.DemuxerMaxBackBytesMb}MiB " +
                          $"auto={Svc.Settings.AutoBufferPolicy}\n");
 
         return new PlayerMedia
@@ -1925,7 +1927,7 @@ public partial class PlayerWindow : FluentWindow
             IsLive = _isLive,
             Referer = _isLive ? "https://live.bilibili.com/" + _liveRoomId : "https://www.bilibili.com/",
             UserAgent = PlayerUserAgent,
-            NetworkCacheMs = cachingMs,
+            Buffer = buffer,
         };
     }
     // ------------------------------------------------------------ 短视频本地合流(边播边下)

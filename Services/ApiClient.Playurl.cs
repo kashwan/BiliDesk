@@ -346,10 +346,11 @@ public partial class ApiClient
         {
             await EnsureBuvidAsync();
 
-            // ★ 音质流的开关同时决定 fnval: 4048 才会带出 dash.flac / dash.dolby。
-            //   原来这段在 DASH 分支里, 现在提前到 durl 分支之前 —— 那里也要用它决定
-            //   清晰度目录请求的 fnval(保持与主 DASH 取流完全一致)。
-            var wantHighQualityStreams = Svc.Settings.PreferHighQualityAudio ||
+            // ★ fnval 的视频能力位(4K/HDR/DV/8K/AV1)与音频偏好解耦(2026-12):
+            //   旧代码只在"优先高音质音频"时用 4048, 否则用 16 —— 那会把 4K 的 fnval
+            //   位(128)一起丢掉。现在只有杜比/无损音频位由这个开关控制, 视频位始终保留。
+            //   清晰度目录请求也共用同一个拼法(保持与主 DASH 取流完全一致)。
+            var wantHighQualityAudio = Svc.Settings.PreferHighQualityAudio ||
                 (audioTier != null && AudioPreference.Normalize(audioTier ?? AudioTier.Auto) != AudioTier.Auto);
 
             // ★★★ 2026-10-17 播放器手术第 1 步: durl 合流单流**按需**优先(仅 ≤720P)。
@@ -382,7 +383,7 @@ public partial class ApiClient
                 //   起播延迟取两者较慢的那个, 而不是两次请求相加。失败返回空表, 下面回退
                 //   到 durl 自己的 accept_quality, 绝不影响能不能播。
                 var catalogTask = needFullQualityMenu
-                    ? FetchDashQualityCatalogAsync(bvid, cid, wantHighQualityStreams)
+                    ? FetchDashQualityCatalogAsync(bvid, cid, wantHighQualityAudio)
                     : null;
 
                 var (mUrl, mBackups, mQn, mQualities, durMux, lastPlayMsMux, lastPlayCidMux) =
@@ -415,16 +416,15 @@ public partial class ApiClient
             }
 
             // ---- DASH: 清晰度不受 html5 平台 720P 限制 ----
-            // ★ 2026-11-06: fnval 从 16 改为 4048(全部 DASH 流), 否则拿不到
-            //   dash.flac(30251 Hi-Res 无损) / dash.dolby(30250 杜比)。
-            //   关闭「优先高音质音轨」时仍用 16, 保持旧行为、避免改变视频流集合 ——
-            //   除非用户在播放器里明确指定了音质档位(那时必须带 4048, 否则选无损等于没选)。
+            // fnval: 视频能力位始终保留, 只有杜比/无损音频位(256)跟随音频偏好。
+            //   4048 才会带出 dash.flac(30251) / dash.dolby(30250); 3792 是去掉 256 后的
+            //   "全部视频流"拼法, 不会因为关掉高音质音频而连 4K 一起丢。
             var ps = new Dictionary<string, string>
             {
                 ["bvid"] = bvid,
                 ["cid"] = cid.ToString(),
                 ["qn"] = qn.ToString(),
-                ["fnval"] = wantHighQualityStreams ? "4048" : "16",
+                ["fnval"] = PlayUrlSelection.BuildFnval(wantHighQualityAudio),
                 ["fnver"] = "0",
                 ["fourk"] = "1"
             };
@@ -715,7 +715,7 @@ public partial class ApiClient
     ///   账号 / 免登录 1080P 能拿到的档位一次问全。失败返回空表, 调用方回退 durl 列表。
     /// </summary>
     private async Task<List<(int qn, string label)>> FetchDashQualityCatalogAsync(
-        string bvid, long cid, bool wantHighQualityStreams)
+        string bvid, long cid, bool wantHighQualityAudio)
     {
         var catalog = new List<(int qn, string label)>();
         try
@@ -725,7 +725,7 @@ public partial class ApiClient
                 ["bvid"] = bvid,
                 ["cid"] = cid.ToString(),
                 ["qn"] = QualityPreference.HighestQn.ToString(),
-                ["fnval"] = wantHighQualityStreams ? "4048" : "16",
+                ["fnval"] = PlayUrlSelection.BuildFnval(wantHighQualityAudio),
                 ["fnver"] = "0",
                 ["fourk"] = "1"
             };
