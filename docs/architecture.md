@@ -8,7 +8,7 @@
 ```
 App.xaml.cs ─────────────────── 启动、单实例、全局异常、errors.txt 轮转、诊断导出
    │
-MainWindow.*.cs / Views/Pages/* ── 主界面导航、页面
+Views/Windows/Main/* / Views/Pages/* ─ 主界面导航（MainWindow 8 个分部）、页面
    │
 ViewModels/* ─────────────────── MVVM（页面级 ViewModel + SettingsViewModel 分部）
    │

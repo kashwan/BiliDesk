@@ -31,12 +31,12 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 
 | 路径 | 内容 |
 | --- | --- |
-| `*.cs` / `*.xaml`（仓库根） | `App`、`MainWindow`（按职责分 7 个分部文件）。**平铺是有意的**，见下 |
+| `*.cs` / `*.xaml`（仓库根） | 只剩 `App`。`MainWindow` 已收进 `Views/Windows/Main/` |
 | `Playback/` | 播放内核抽象层：`MpvEngine`（语义翻译）、`MpvEngineHost`（HWND 绑定 / 生命周期）、`PlayerMedia`、各策略类 |
 | `Playback/Mpv/` | libmpv 薄封装：`MpvNative`（P/Invoke）、`MpvPlayer`（事件线程）、`MpvOptions`（选项矩阵）、`MpvLogDeduper` |
 | `Services/` | 业务服务。`Services/Api/` 是 `ApiClient.*` 的 22 个分部（按接口域拆）；`SettingsStore.*`、`PlayerService`、`BufferPolicy`、日志/诊断在根 |
 | `ViewModels/` | MVVM 层，`SettingsViewModel.*` 按设置分组拆 |
-| `Views/` | `Pages/`（主界面页）、`Windows/`（对话框等独立窗口）、`Windows/Player/`（`PlayerWindow.*` 按职责拆 27 个分部）、`Controls/` |
+| `Views/` | `Pages/`（主界面页）、`Windows/`（对话框等独立窗口）、`Windows/Main/`（`MainWindow.*`，8 个分部）、`Windows/Player/`（`PlayerWindow.*`，27 个分部 + XAML）、`Controls/` |
 | `Helpers/` | **不依赖可视树**的纯逻辑（单测落点）。`Helpers/Ui/` 是需要 WPF 的行为/动画/自绘面板，`Helpers/Interop/` 是 Win32 P/Invoke |
 | `Models/` | 数据模型、枚举、静态目录（`QualityPreference`、`SettingsSearchCatalog`） |
 | `Themes/` `Assets/` | XAML 资源与图标 |
@@ -57,9 +57,9 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 
 这些看起来像可以整理的地方，但都是有原因的，动之前先读代码里的注释：
 
-1. **源码根目录平铺**：`BiliDesk.csproj` 关闭了默认编译项（`EnableDefaultCompileItems=false`），
-   用显式 glob `**\*.cs` 并排除 `BiliDesk.Tests\**`。把根目录源码挪进子目录不会让它"更整洁"，
-   只会打乱这个 glob 与"同名分部文件放一起"的既有习惯。
+1. **`App` 留在根目录**：`App.xaml` 是 WPF 的 `ApplicationDefinition`，`App.xaml.cs` 是全局异常、
+   `errors.txt` 轮转、单实例、诊断导出的落点，它不属于任何子系统。其余所有源码都已按职责归位
+   （`MainWindow` → `Views/Windows/Main/`，播放器 → `Views/Windows/Player/`）。
 2. **分部文件命名**：`PlayerWindow.Playback.cs`、`MainWindow.Navigation.cs` 这类命名就是导航入口，
    按功能找文件比按目录找快。
 3. **`SettingsViewModel` 里重复的外观 / 弹幕 setter**：那是"只覆盖自己这一项"的有意写法，不要抽象。
