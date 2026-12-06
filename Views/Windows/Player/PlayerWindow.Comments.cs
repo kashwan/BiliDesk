@@ -352,7 +352,7 @@ public partial class PlayerWindow : FluentWindow
     //   正文文档与图片, 回到视野附近再重建 —— 效果相当于手动虚拟化内容层。
     //   容器本身保留(只冻结高度), 所以滚动位置与列表版式都不变。
     //
-    // ★★ 2026-11-09 三处修正(区间纯计算见 Helpers/CommentWindow.cs):
+    // ★★ 2026-11-09 三处修正(区间纯计算见 Helpers/Ui/CommentWindow.cs):
     //   ① 同步恢复视口内的卡片 —— 用户按住滚动条往上拖时, 不能等 120ms 定时器;
     //   ② 预取/释放区间从 ±4 屏收到 ±0.75 / ±2 屏, 不再一次重建几十条;
     //   ③ 向上滚动也要执行窗口扫描 —— 旧实现 `VerticalChange < 0` 直接 return,

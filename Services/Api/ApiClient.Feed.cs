@@ -427,7 +427,7 @@ public partial class ApiClient
 
             // 接口有时直接给 bvid, 有时只给 aid。只给 aid 时本地换算(见 UrlParser.AvToBv)。
             var bvid = GetStr(e, "bvid");
-            if (bvid.Length == 0) bvid = BiliDesk.Utils.UrlParser.AvToBv(aid);
+            if (bvid.Length == 0) bvid = UrlParser.AvToBv(aid);
             if (bvid.Length == 0) return null;
 
             // UP 主: 名字在 desc_button.text, mid 要从 desc_button.uri(bilibili://space/{mid}) 里抠

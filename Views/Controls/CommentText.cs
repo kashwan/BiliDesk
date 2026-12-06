@@ -8,7 +8,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
-using BiliDesk.Utils;
 
 namespace BiliDesk.Views.Controls;
 

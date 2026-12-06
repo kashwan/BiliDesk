@@ -1,5 +1,5 @@
+using BiliDesk.Helpers;
 using System.Linq;
-using BiliDesk.Utils;
 using Xunit;
 
 namespace BiliDesk.Tests;

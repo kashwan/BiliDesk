@@ -18,7 +18,7 @@ public partial class UserSpacePage : UserControl
     /// <summary>当前订阅的 VM(DataContext 可能被换掉, 必须自己记一份以便退订事件)</summary>
     private UserSpaceViewModel? _vm;
 
-    /// <summary>顶部信息区的自动收起/展开(合集详情页共用同一套逻辑, 见 Helpers/HeaderAutoHide)</summary>
+    /// <summary>顶部信息区的自动收起/展开(合集详情页共用同一套逻辑, 见 Helpers/Ui/HeaderAutoHide)</summary>
     private readonly HeaderAutoHideController _headerAutoHide;
 
     public UserSpacePage()
@@ -285,7 +285,7 @@ public partial class UserSpacePage : UserControl
     }
 
     // ------------------------------------------------------------ 滚动时自动收起 / 展开头部
-    // 判定与动画在 Helpers/HeaderAutoHide(合集详情页共用同一套阈值, 见那里关于"卡片上下跳"的说明)
+    // 判定与动画在 Helpers/Ui/HeaderAutoHide(合集详情页共用同一套阈值, 见那里关于"卡片上下跳"的说明)
 
     private void OnListScrollChanged(object sender, ScrollChangedEventArgs e)
         => _headerAutoHide.HandleScroll(e.VerticalOffset, e.ExtentHeight, e.ViewportHeight);

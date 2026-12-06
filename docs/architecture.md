@@ -12,10 +12,11 @@ MainWindow.*.cs / Views/Pages/* ── 主界面导航、页面
    │
 ViewModels/* ─────────────────── MVVM（页面级 ViewModel + SettingsViewModel 分部）
    │
-Services/* ───────────────────── 业务：ApiClient.*（接口域拆分）、SettingsStore.*、
-   │                            PlayerService、BufferPolicy、SponsorBlock、缓存、日志
+Services/* ───────────────────── 业务：Services/Api/（ApiClient.* 按接口域拆分）、
+   │                            SettingsStore.*、PlayerService、BufferPolicy、
+   │                            SponsorBlock、缓存、日志
    │
-Views/Windows/PlayerWindow.* ─── 播放器窗口（27 个分部：Playback / Recovery / Loading /
+Views/Windows/Player/PlayerWindow.* ─ 播放器窗口（27 个分部：Playback / Recovery / Loading /
    │                            Danmaku / Subtitle / Chapters / MiniWindow / …）
    │
 Playback/MpvEngineHost ───────── 宿主边界：延迟创建、HWND 绑定、事件转发、幂等 Dispose
@@ -32,6 +33,16 @@ Playback/Mpv/MpvNative ───────── P/Invoke
 - **`PlayerMedia` 是唯一允许跨越"播放器语义"的类型**。VLC 时代的 `input-slave` /
   `:demux=avformat` / `:start-time` 这类实现细节不允许出现在它里面。
 - **`PlayerWindow` 不直接调 `MpvPlayer`**，只通过 `MpvEngineHost`。这样引擎可以被替换/被测试替身替换。
+
+### 目录约定（为什么命名空间不跟目录走）
+
+`Helpers/` 按"能不能脱离 WPF 单测"分三档：根目录 = 纯逻辑，`Helpers/Ui/` = 需要 WPF 的
+行为/动画/自绘面板，`Helpers/Interop/` = Win32 P/Invoke。`Services/Api/` 收拢 `ApiClient.*` 的
+22 个分部。
+
+**但三个目录共用同一个命名空间**（`BiliDesk.Helpers` / `BiliDesk.Services`）：
+XAML 里有 31 处 `xmlns:h="clr-namespace:BiliDesk.Helpers"`，改命名空间要同步改 XAML，
+并让上游 cherry-pick 大面积冲突。子目录只服务于"人找文件"，不参与类型解析。
 
 ## 2. 一次播放的完整路径
 

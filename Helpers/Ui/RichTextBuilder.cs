@@ -1,3 +1,4 @@
+using BiliDesk.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,7 +10,6 @@ using System.Windows.Documents;
 using System.Windows.Media;
 using BiliDesk.Models;
 using BiliDesk.Services;
-using BiliDesk.Utils;
 
 namespace BiliDesk.Helpers;
 

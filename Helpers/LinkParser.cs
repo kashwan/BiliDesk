@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 
-namespace BiliDesk.Utils;
+namespace BiliDesk.Helpers;
 
 /// <summary>正文里切出来的一段: 普通文字, 或一条可点击的链接。</summary>
 public readonly record struct LinkSegment(string Text, bool IsLink, string Url);

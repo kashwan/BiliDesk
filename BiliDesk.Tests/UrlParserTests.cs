@@ -1,4 +1,4 @@
-using BiliDesk.Utils;
+using BiliDesk.Helpers;
 using Xunit;
 
 namespace BiliDesk.Tests;

@@ -2,7 +2,7 @@ using System;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace BiliDesk.Utils;
+namespace BiliDesk.Helpers;
 
 /// <summary>B 站 URL 解析器: 提取 bvid / uid / keyword 等参数</summary>
 public static class UrlParser

@@ -217,7 +217,7 @@ public partial class ApiClient
     /// ★ **默认收藏夹删不掉** —— 服务端会拒绝。界面侧已按 <see cref="FavFolder.IsDefault"/>
     ///   把入口禁掉了, 这里的返回仍然把服务端 message 原样透出, 防的是"属性位解析不到"
     ///   这类边角情况: 那时用户会看到一句真实的拒绝原因, 而不是一个假成功。
-    /// ★ 删除不可撤销: 调用方必须先确认(见 Helpers/FavFolderActions.DeleteAsync)。
+    /// ★ 删除不可撤销: 调用方必须先确认(见 Helpers/Ui/FavFolderActions.DeleteAsync)。
     /// </summary>
     public async Task<(bool ok, string? err)> DeleteFavFolderAsync(long mediaId)
     {

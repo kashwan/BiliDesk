@@ -290,7 +290,7 @@ public class AppSettings
     public BackdropMaterial? AcrylicMaterial { get; set; }
 
     /// <summary>
-    /// 卡片页每行显示几列(0 = 自动, 按窗口宽度算)。范围见 Helpers/CardWall.FixedColumnsMin/Max。
+    /// 卡片页每行显示几列(0 = 自动, 按窗口宽度算)。范围见 Helpers/Ui/CardWall.FixedColumnsMin/Max。
     /// ★ 作用于**所有**卡片页(首页/历史/收藏/搜索/分区/稍后再看/关注/个人空间), 它们共用同一套卡片墙。
     /// </summary>
     public int CardColumns { get; set; }
@@ -306,14 +306,14 @@ public class AppSettings
 
     /// <summary>
     /// 软件缩放百分比(80~150, 默认 100)。把整个界面按比例放大/缩小, 与系统 DPI 无关。
-    /// 范围见 Helpers/UiScale.MinPercent/MaxPercent。
+    /// 范围见 Helpers/Ui/UiScale.MinPercent/MaxPercent。
     /// </summary>
     public int UiScalePercent { get; set; } = 100;
 
     /// <summary>
     /// 鼠标滚轮速度百分比(100 = 与系统默认一格的距离相同, 默认 250 = 2.5 倍)。
-    /// 只放大"一格滑多远", 缓动曲线由 Helpers/WheelScroll 统一施加。
-    /// 范围见 Helpers/WheelScroll.MinPercent/MaxPercent。
+    /// 只放大"一格滑多远", 缓动曲线由 Helpers/Ui/WheelScroll 统一施加。
+    /// 范围见 Helpers/Ui/WheelScroll.MinPercent/MaxPercent。
     /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
     /// </summary>
     public int WheelSpeedPercent { get; set; } = 250;

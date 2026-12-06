@@ -237,7 +237,7 @@ public partial class SettingsViewModel : ObservableObject
 
     /// <summary>当前材质对应的说明(用户一眼知道这个材质是透还是不透)</summary>
     /// ★ 2026-10-17 起云母的说明要提到"壁纸色调由程序自己算": 实测不少机器上 DWM 的云母
-    ///   会退化成纯灰白(见 Helpers/DesktopTint 的说明), 只靠系统材质的话用户会觉得"没生效"。
+    ///   会退化成纯灰白(见 Helpers/Ui/DesktopTint 的说明), 只靠系统材质的话用户会觉得"没生效"。
     ///   现在颜色由我们自己保证, 说明里讲清楚这一点, 用户才不会以为那是 bug。
     public string AcrylicMaterialHint => Svc.Settings.AcrylicMaterial switch
     {
@@ -297,7 +297,7 @@ public partial class SettingsViewModel : ObservableObject
     // ---------------- 界面字体(2026-11-14) ----------------
     //
     // ★ 全局文字字体: 所有窗口继承 FluentWindow, 选中即生效(不用重启); 弹幕跟随同一字体。
-    //   图标字体不受影响(元素局部值优先于继承)。存储语义/导入生命周期见 Helpers/UiFont 类注释。
+    //   图标字体不受影响(元素局部值优先于继承)。存储语义/导入生命周期见 Helpers/Ui/UiFont 类注释。
     // ★ 系统字体列表**懒加载**: 第一次打开设置页才枚举(进程级缓存), 不拖启动。
 
     private readonly System.Collections.ObjectModel.ObservableCollection<FontOption> _fontOptions = new();

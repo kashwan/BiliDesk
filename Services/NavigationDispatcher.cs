@@ -1,6 +1,6 @@
+using BiliDesk.Helpers;
 using System;
 using System.Windows;
-using BiliDesk.Utils;
 using BiliDesk.Views;
 using BiliDesk.Views.Pages;
 

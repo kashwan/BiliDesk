@@ -109,7 +109,7 @@ public partial class SettingsStore
     /// 鼠标滚轮速度百分比(默认 250 = 系统默认每格距离的 2.5 倍, 100 = 与原生相同)。
     /// 范围/默认值见 <see cref="Helpers.WheelScroll"/> —— 只写在那里一处。
     ///
-    /// ★ 与"条目滚动"无关: 虚拟化列表按条滚, 保持引擎原生(见 Helpers/WheelScroll 的说明)。
+    /// ★ 与"条目滚动"无关: 虚拟化列表按条滚, 保持引擎原生(见 Helpers/Ui/WheelScroll 的说明)。
     /// ★ 它不是"改个资源"那种轻量变更: 生效值落在 WheelScroll 的静态字段上,
     ///   滚轮事件里直接读, 所以这里只需要同步一次 + 落盘。
     /// </summary>

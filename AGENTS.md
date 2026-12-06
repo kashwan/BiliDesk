@@ -34,14 +34,24 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 | `*.cs` / `*.xaml`（仓库根） | `App`、`MainWindow`（按职责分 7 个分部文件）。**平铺是有意的**，见下 |
 | `Playback/` | 播放内核抽象层：`MpvEngine`（语义翻译）、`MpvEngineHost`（HWND 绑定 / 生命周期）、`PlayerMedia`、各策略类 |
 | `Playback/Mpv/` | libmpv 薄封装：`MpvNative`（P/Invoke）、`MpvPlayer`（事件线程）、`MpvOptions`（选项矩阵）、`MpvLogDeduper` |
-| `Services/` | 全部业务服务：`ApiClient.*`（按接口域拆）、`SettingsStore.*`、`PlayerService`、`BufferPolicy`、日志/诊断 |
+| `Services/` | 业务服务。`Services/Api/` 是 `ApiClient.*` 的 22 个分部（按接口域拆）；`SettingsStore.*`、`PlayerService`、`BufferPolicy`、日志/诊断在根 |
 | `ViewModels/` | MVVM 层，`SettingsViewModel.*` 按设置分组拆 |
-| `Views/` | `Pages/`（主界面页）、`Windows/`（`PlayerWindow.*` 按职责拆 27 个分部）、`Controls/` |
-| `Helpers/` | 纯逻辑工具与策略类（绝大多数单测的落点） |
+| `Views/` | `Pages/`（主界面页）、`Windows/`（对话框等独立窗口）、`Windows/Player/`（`PlayerWindow.*` 按职责拆 27 个分部）、`Controls/` |
+| `Helpers/` | **不依赖可视树**的纯逻辑（单测落点）。`Helpers/Ui/` 是需要 WPF 的行为/动画/自绘面板，`Helpers/Interop/` 是 Win32 P/Invoke |
 | `Models/` | 数据模型、枚举、静态目录（`QualityPreference`、`SettingsSearchCatalog`） |
 | `Themes/` `Assets/` | XAML 资源与图标 |
 | `docs/` | 架构、开发、维护、libmpv 来源、第三方许可 |
 | `installer.iss` `发布.ps1` | Inno Setup 脚本与发布脚本（**必须在仓库根**，工作流与文档都按这个路径引用） |
+
+## 目录约定
+
+- **命名空间不跟目录走**：整个 `Helpers/` 树（含 `Ui/`、`Interop/`）共用 `BiliDesk.Helpers`，
+  `Services/Api/` 共用 `BiliDesk.Services`。子目录只用来给人导航。
+  原因：XAML 里有 31 处 `xmlns:h="clr-namespace:BiliDesk.Helpers"` 映射，改命名空间要同步改
+  XAML，并让上游 cherry-pick 大面积冲突。**这是有意选择，不要"修正"成 folder = namespace。**
+- 新增纯逻辑 → `Helpers/`；新增 WPF 行为 / 自绘元素 → `Helpers/Ui/`；Win32 调用 → `Helpers/Interop/`。
+- 新增一个 B 站接口域 → `Services/Api/ApiClient.Xxx.cs`（partial，不新建类）。
+- 判据只有一条：**能不能脱离 WPF 单测**。能 → `Helpers/`；不能 → `Helpers/Ui/`。
 
 ## 不要"顺手优化"掉的东西
 
