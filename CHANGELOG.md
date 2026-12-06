@@ -1,0 +1,102 @@
+# 变更记录
+
+本文件记录 `restructure-mpv-core` 分支（VLC → libmpv 迁移线）相对上游 `main` 的关键变更。
+按主题组织而不是按 commit 罗列——重点写**为什么改**，因为这些都是踩过坑之后的结论。
+逐条 commit 历史见 `git log`。
+
+## 未发布 · 2026-12-06
+
+### 修复：外挂音轨时间戳错乱导致 HEVC 解码报错爆发
+
+实机两处（02:05:37、15:04:12）HEVC `Could not find ref with POC` 爆发的真正成因不是 CDN 坏流：
+外挂音轨吐出一个跨过 seek 点的陈旧包，mpv 在 |Δpts| ≥ 5s 时 `reset_playback_state()`——
+它把**视频解码器一起重置**却不重新定位解复用器。对应 mpv 未决 issue #14729。
+
+- 处理改为**原地重 seek**（mpv 的 seek 会同时 seek 主 demuxer 和外挂音轨），
+  比重建 input 便宜一个数量级，也不产生新的 TLS 连接与 audio-add 无声窗口。
+- 重置本身只打开 1.5s 宽限窗，窗内出现解码报错才动手：无害的重置不白跳一次卡顿。
+- 同一批爆发只重 seek 一次；30s 内 2 次仍压不住就升级成重建，杜绝无限循环。
+- 只认 `Reset playback due to audio timestamp reset`，不认 `Invalid audio PTS`
+  （后者 |Δpts| > 0.1s 就打，是正常的重新锚定）。
+
+### 文档与仓库结构
+
+- 新增 `AGENTS.md`（项目约定）、`docs/architecture.md`（模块地图与播放内核数据流）、
+  `docs/development.md`（构建 / 调试 / 实机验证清单 / 发布）、本文件。
+- `docs/libmpv-build.md` 的参考版本表更新，并说明"以发布 provenance 为准"。
+- `build-release` 工作流拆出 `app_version` / `notes` 两个输入，修掉"程序版本 = tag"的错话。
+
+## 1.9.1-mpv-pre-20261206-4 · 2026-12-06
+
+- **画面冻结自愈第一次真正生效**：`DecodeErrorPolicy` 补齐 HEVC 断流的三条报错文案
+  （`Could not find ref with POC` / `Error constructing the frame RPS` /
+  `Skipping invalid undecodable NALU`），旧名单一条都没有。
+- **日志折叠**：`MpvLogDeduper` 按"消息 + 5s 时间窗"折叠，每 20 条补一次汇总。
+  旧实现只折叠**连续相同**的消息，对"三条循环刷屏"完全无效（实机 120 条 → 31 条 + 4 条汇总）。
+- **网络层**：强制 `curl-http-version=1.1`（HTTP/2 framing 错误 58 次伴随卡顿与 A/V 失步），
+  点播加 `curl-max-request-size=32MiB` 拆长连接。
+- **hwdec 上报时机**：改到第一次 `playback-restart`（`FILE_LOADED` 时 `hwdec-current` 还是空串）。
+
+## 1.9.1-mpv-pre-20261206-3 · 2026-12-06
+
+- **回退 `audio-files=`**：带查询串/逗号的音轨 URL 会让 `loadfile` 的 options 解析器报
+  `Expected '=' and a value`，整条命令失败。恢复为 `FILE_LOADED` 后的 `audio-add`
+  （保留 load serial 防串片与自带音轨检测）。
+- **`errors.txt` 不再暴涨**：冻结诊断 / 启动诊断绕过轮转直接写盘，把带事件快照的报告
+  反复追加到 16MB。统一走 `App.AppendWithRotation`（>1MB 轮转，历史 >4MB 只留最后 1MB）。
+
+## 2026-12-06（同日多批，未单独发版）
+
+### 播放正确性
+
+- **`seek` 参数修正**：mpv 的签名是 `seek <target> [<flags>]`，多个 flag 必须合成单个 token
+  （`absolute+exact`）。旧代码传了 3 个参数，`set_node_arg` 返回 `MPV_ERROR_INVALID_PARAMETER`，
+  命令**完全不执行**，而调用方不检查返回值——所有 seek（拖进度条、方向键、续播、
+  SponsorBlock、卡顿自愈）都是静默 no-op。
+- **`start` 走 `loadfile` 第 4 参**：`file-local-options/*` 在没有文件加载时写入会报错并
+  静默回落成全局，导致 `start` 成为跨片残留。
+- **DASH 音轨串片**：单字段 `_pendingAudioUrl` 改为按 load 顺序的 `(audio, serial)` 队列，
+  serial 不匹配直接丢弃——快速连续换片不再"A 的音轨挂到 B 上"。
+- **`keep-open` 原生化 EOF**：`keep-open=yes + keep-open-pause=yes` 停在最后一帧，
+  替代 VLC 时代的 EOF 黑层；`eof-reached` 只在当前文件 `FILE_LOADED` 之后才接受。
+- **本地文件延迟起播**：`SurfaceHandle == 0` 时挂起 media，等 `SurfaceReady` 再创建 mpv，
+  避免 `wid=0` 弹出独立窗口。
+
+### 取流
+
+- **`fnval` 与音频偏好解耦**：`BuildFnval` 开 → 4048、关 → 3792；4K/HDR/杜比视界/8K/AV1
+  视频位始终保留，只有杜比/无损音频位跟随偏好。此前关掉高音质会连带丢 4K 等流位。
+- **硬解矩阵修正**：删除 `HwdecMode.D3D12`（mpv 无官方 d3d12 hwdec），
+  Vulkan 补 `gpu-context=winvk`，NVDEC 走 `vo=gpu-next` + Vulkan；
+  UI 改为显式 `(Label, Mode)` 映射，不再依赖"下标 = 枚举值"。
+
+### 缓冲
+
+- **缓冲分档真正生效**：只设 `demuxer-readahead-secs` 会被 `cache=yes` 的默认高 `cache-secs`
+  覆盖，实际由固定 32MiB 决定。改为 `PlaybackBufferPlan` 同时写
+  `cache-secs` / `demuxer-max-bytes` / `demuxer-max-back-bytes`：
+  VOD 64/64 MiB、直播 32/0、听视频 16/16、短片 16/16。
+
+### 流畅度
+
+- **24fps 平滑播放**（`SmoothMotion`，默认开）：VOD 用 `video-sync=display-resample` + 插帧，
+  直播退回 `video-sync=audio` 避免引入延迟；每次 Load 重写，防上一条残留。
+- **弹幕节流**：`CompositionTarget.Rendering` 加 13ms 墙钟下限，144/240Hz 屏从逐帧更新
+  降到约 72Hz。
+
+### 可靠性
+
+- **`PlayerLog` 异步化**：`Write` 只进内存缓冲，后台按 16KB / 1s 批量落盘，
+  mpv 事件线程与 UI 线程不再同步写盘。
+- **`Dispose` 不泄漏**：二次 `quit` + 更长等待，事件线程仍未退出时转后台，
+  等它退出后再 `terminate_destroy`。
+- **seek 事件化**：新增 `MPV_EVENT_SEEK` 转发，`playback-restart` 且位置贴近目标时提前确认落地；
+  初始文件加载没有 `EventSeek`，不会误伤续播。
+- **缓存感知卡顿自愈**：`cache-buffering-state` 在涨就不累计冻结时间、不消耗重建预算；
+  正常缓冲不再被记成线路卡顿。
+- **每条 input 重置解码自愈状态**：`paused-for-cache` 期间不累计冻结窗口。
+
+### 清理
+
+- 删除 VLC `start-time` 死分支（`StartTimeLocatePolicy` 及测试、`_startTimeRebuildRetried` 等），
+  净删约 333 行——`RebuildMediaAndSeek` 强制 `startTimeLocate=false` 后这些分支恒不命中。

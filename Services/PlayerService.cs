@@ -7,7 +7,7 @@ using BiliDesk.Views;
 namespace BiliDesk.Services;
 
 /// <summary>
-/// 原生播放器窗口管理(LibVLC 内核): 复用同一个窗口, 切换视频不重新加载 LibVLC。
+/// 原生播放器窗口管理(mpv 内核): 复用同一个窗口, 切换视频不重建 libmpv 实例。
 /// </summary>
 public class PlayerService
 {
@@ -147,7 +147,7 @@ public class PlayerService
         }
         catch (Exception ex)
         {
-            // LibVLC 原生库初始化失败时构造函数会抛异常, 这里兜住避免整个应用崩掉
+            // libmpv 原生库初始化失败时构造函数会抛异常, 这里兜住避免整个应用崩掉
             App.ReportError(ex);
             Svc.Toast.Show("播放器初始化失败: " + ex.Message);
             return null;

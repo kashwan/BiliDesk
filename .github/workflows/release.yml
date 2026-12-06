@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (for example mpv-core-test-1)'
+        description: 'Release tag (例如 v1.9.1-mpv-pre-20261207-1)'
         required: true
         type: string
       ref:
@@ -12,15 +12,24 @@ on:
         required: true
         default: 'restructure-mpv-core'
         type: string
+      app_version:
+        description: '程序版本（安装器与「关于」页显示的版本，如 1.9.1；与 tag 无关）'
+        required: true
+        type: string
       prerelease:
         description: 'Mark as pre-release'
         required: false
-        default: false
+        default: true
         type: boolean
       sync_note:
         description: '本次上游同步说明（无同步填“无上游同步”）'
         required: false
         default: '无上游同步'
+        type: string
+      notes:
+        description: '实机验证重点 / 本次变更说明（Markdown，可留空）'
+        required: false
+        default: ''
         type: string
 
 permissions:
@@ -32,6 +41,7 @@ jobs:
     with:
       ref: ${{ inputs.ref }}
       tag: ${{ inputs.tag }}
+      app_version: ${{ inputs.app_version }}
 
   release:
     needs: package
@@ -51,18 +61,23 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.tag }}
-          name: BiliDesk ${{ inputs.tag }} · mpv 分支
+          name: BiliDesk ${{ inputs.app_version }} · mpv 分支 ${{ inputs.tag }}
           prerelease: ${{ inputs.prerelease }}
           body: |
             这是 BiliDesk 的 mpv 分支版本，基于 [`ABING1111/BiliDesk`](https://github.com/ABING1111/BiliDesk)。
 
-            - 程序版本：`${{ inputs.tag }}`（安装器与「关于」页显示同一版本；tag 去掉 `v` 前缀即程序版本）
+            - 程序版本：`${{ inputs.app_version }}`（安装器与「关于」页显示的就是这个版本）
+            - 测试标签：`${{ inputs.tag }}`（只用于区分构建批次，不参与版本比较）
             - 同步说明：${{ inputs.sync_note }}
-            - 播放内核：libmpv，已移除 VLC；使用 shinchiro x86-64-v3 / AVX2 构建，需要 CPU 支持 AVX2。
+            - 播放内核：libmpv（已移除 VLC）；使用 shinchiro x86-64-v3 / AVX2 构建，需要 CPU 支持 AVX2
             - 功能与快捷键：https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core#-功能特性
-            - 源码与维护说明：https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core
+            - 架构与开发说明：https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core/docs
+
+            ${{ inputs.notes }}
 
             安装包需要 .NET 10+ 桌面运行时，安装器会自动检测并引导下载；默认关闭自动更新，可在设置中开启。
+
+            实际打包用的 libmpv / FFmpeg 版本见附件 `libmpv-provenance.json`。
           files: |
             dist/BiliDesk-*-setup.exe
             dist/libmpv-provenance.json

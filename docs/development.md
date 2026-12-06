@@ -1,0 +1,158 @@
+# 开发与发布
+
+## 1. 环境要求
+
+| 项 | 要求 |
+| --- | --- |
+| 系统 | Windows 10 1809+ / Windows 11（WPF + Win32 CCD API，**没有跨平台方案**） |
+| SDK | [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（x64） |
+| 打包 | [Inno Setup 6](https://jrsoftware.org/isinfo.php)（仅发布时需要） |
+| CPU | libmpv 用的是 shinchiro **x86-64-v3（AVX2）** 构建，需要 AVX2 指令集 |
+
+## 2. 首次构建
+
+```powershell
+git clone --branch restructure-mpv-core https://github.com/kashwan/BiliDesk.git
+cd BiliDesk
+
+# libmpv 不进仓库（约 122MB），要自己放
+#   1. 从 https://sourceforge.net/projects/mpv-player-windows/files/ 下载
+#      mpv-dev-x86_64-v3-*.7z（必须是 v3 / AVX2 版）
+#   2. 解压出 libmpv-2.dll
+#   3. 放到 libmpv\win-x64\libmpv-2.dll
+#
+# 文件缺失时工程仍能构建，只是播放内核不可用（MpvEngine.IsAvailable == false）
+
+dotnet build BiliDesk.sln -c Release
+dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
+```
+
+参考版本见 [`libmpv-build.md`](libmpv-build.md)。
+
+## 3. 日常开发
+
+```powershell
+# 只编译主工程（比 sln 快一点）
+dotnet build BiliDesk.csproj -c Debug
+
+# 跑单个测试类 / 单个用例
+dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj --filter "FullyQualifiedName~MpvStallAndLogTests"
+dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj --filter "DisplayName~音轨时间戳"
+```
+
+> 测试只覆盖纯逻辑类。凡是"画面/声音/时序"相关的改动，单测通过**不等于**功能正确，
+> 必须按下面 §5 的清单实机验证。
+
+### 直接打开播放器（跳过首页）
+
+| 环境变量 | 作用 |
+| --- | --- |
+| `BILIDESK_DEV_BVID=<bvid>` | 直接打开在线视频（走完整 DASH 取流路径） |
+| `BILIDESK_DEV_LIVE=<roomId>` | 直接打开直播间 |
+| `BILIDESK_DEV_LOCAL=<path>` | 直接播放本地文件（不联网） |
+| `BILIDESK_DEV_STALL_AT=<秒>` | 到点强制触发一次画面冻结自愈（仅 Debug 构建） |
+| `BILIDESK_DEV_MULTI=1` | 允许启动多个实例 |
+
+例：
+
+```powershell
+$env:BILIDESK_MPV_DEBUG="1"
+$env:BILIDESK_DEV_BVID="BV1xx411c7mD"
+dotnet run --project BiliDesk.csproj
+```
+
+## 4. 日志与诊断
+
+| 文件 | 位置 | 说明 |
+| --- | --- | --- |
+| 应用错误 | `%LocalAppData%\BiliDesk\errors.txt`（+ `.old`） | **必须**通过 `App.AppendWithRotation` 写；>1MB 轮转，历史 >4MB 时只留最后 1MB |
+| 播放器调试 | `%TEMP%\player-debug.txt` | `PlayerLog` 异步批量落盘（16KB / 1s） |
+| libmpv 原生日志 | 同上（需 `BILIDESK_MPV_DEBUG=1`） | 默认只接 `warn`/`error`，重复消息按 5s 窗口折叠、每 20 条补一次汇总 |
+| 诊断报告 | 设置 → 关于 → 导出 | 引擎状态、设置快照、最近事件、日志尾部 |
+
+排查播放问题时按这个顺序看 `player-debug.txt`：
+
+1. `[Timing] toPlay=… first-frame=…` —— 起播耗时
+2. `[mpv] file-loaded` / `[mpv] hwdec 实际生效:` —— 解码器与硬解是否真的用上了
+3. `[Seek] playback-restart 确认落地 target=… time=…` —— seek 是否落地、偏多少
+4. `[AudioPts]` / `[VideoStall]` / `[Stall]` —— 三套自愈分别有没有触发
+5. `curl` 相关 —— 网络层（HTTP/1.1 + 32MiB Range 是 2026-12 的针对性调整）
+
+## 5. 实机验证清单
+
+CI 不加载 libmpv，下列项目只能在真机上看：
+
+**每次播放内核改动都要过**
+
+- [ ] 拖进度条 5 次（含一次 1 小时以上的大跨度），落点偏差 < 100ms，画面正常
+- [ ] 续播：关掉播放器再打开，从上次位置接上
+- [ ] 自然播完 → 停在最后一帧 + 「已播完」遮罩 → 点重播 / 拖进度条 / 自动连播
+- [ ] 切换清晰度、切换分P、切换合集会
+- [ ] 直播：进入、切清晰度、弹幕、退出（`duration` 必须仍是 0，进度条不可拖）
+- [ ] 听视频模式
+- [ ] 全屏 / 小窗 / 铺满窗口
+- [ ] 关窗后进程退出（不能残留 mpv 事件线程）
+
+**自愈相关**
+
+- [ ] 弱网下大跨度回跳，看是否出现 `[AudioPts] … 原地重 seek` 而不是 `[VideoStall] … 重建自愈`
+- [ ] 人为断网 10s 恢复，看是否自愈
+- [ ] `BILIDESK_DEV_STALL_AT=20` 强制触发冻结自愈
+
+**硬解 / 渲染相关**
+
+- [ ] 设置里切硬解后重开播放器，`[mpv] hwdec 实际生效:` 与请求一致
+- [ ] 24fps 番剧在 60Hz 屏上看是否平滑（`SmoothMotion`）
+- [ ] 长按倍速期间音画是否同步
+
+## 6. 发布
+
+### 版本号
+
+四处必须一致（`build-package.yml` 与 `VersionConsistencyTests` 都会校验）：
+
+- `App.xaml.cs` → `AppVersion`
+- `BiliDesk.csproj` → `<Version>`
+- `installer.iss` → `#define MyAppVersion`
+- `发布.ps1` → `param([string]$Version = "…")`
+
+### 本地打包（可选）
+
+```powershell
+powershell -ExecutionPolicy Bypass -File 发布.ps1        # 产出 Publish\BiliDesk-安装器-files\
+& "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss
+powershell -ExecutionPolicy Bypass -File 发布.ps1 -FixIntegrity
+```
+
+`Publish/` 是纯产物目录，每次发布整体清空；`installer.iss` 在仓库根，不在 `Publish/` 里。
+
+### CI 发布（推荐）
+
+| 工作流 | 触发 | 作用 |
+| --- | --- | --- |
+| `ci.yml` | push / PR 到 `restructure-mpv-core` | Build + Test，**第一道编译关口** |
+| `build-package.yml` | 被调用 / 手动 | 下载 shinchiro 最新 `mpv-dev-x86_64-v3-*.7z`、校验 digest、重写 `发布.ps1` 的期望哈希、构建、打包、上传安装器与 provenance |
+| `release.yml` | 手动 | 调 `build-package.yml`，把安装包 + `libmpv-provenance.json` 挂到 Release |
+| `package.yml` | 手动 | 只打包、不发 Release（排障用） |
+
+发一个 pre-release：
+
+```powershell
+gh workflow run build-release --repo kashwan/BiliDesk `
+  -f tag=v1.9.1-mpv-pre-20261207-1 `
+  -f ref=restructure-mpv-core `
+  -f prerelease=true `
+  -f app_version=1.9.1 `
+  -f sync_note="无上游同步" `
+  -f notes="实机验证重点：…"
+```
+
+发布后核对：
+
+1. `gh run watch <id> --exit-status` 全绿（package + release 两个 job）
+2. Release 里的 `BiliDesk-1.9.1-setup.exe` 与 `libmpv-provenance.json` 都在
+3. 下载安装包算 SHA-256，写进 Release 说明
+4. 核对 provenance 里的 mpv / FFmpeg 版本与安装包内 `THIRD-PARTY-NOTICES.txt` 一致
+
+> 版本号是 `1.9.1`、tag 是 `v1.9.1-mpv-pre-…` 时，`build-package.yml` 会跳过 tag 一致性检查
+> （tag 只是测试标签）。**不要在 tag 里写程序版本以外的语义**。

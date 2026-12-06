@@ -197,7 +197,8 @@ public class AppSettings
     public int? MainWindowTop { get; set; }
 
     /// <summary>
-    /// LibVLC 网络缓冲(毫秒)。控制流式播放的预读深度: 越小越省内存, 越大越抗网络抖动。
+    /// 固定预读缓冲(毫秒)。仅在「手动」缓冲策略下生效, 由 BufferPolicy 换算成 mpv 的 cache-secs。
+    /// 越小越省内存, 越大越抗网络抖动。
     /// 老配置没有这个字段 ⇒ 反序列化保持初始化值(1000, 与旧版全局值一致)。
     /// 手改成 0/越界值由 SettingsStore 读取时夹回 300~3000。
     /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。

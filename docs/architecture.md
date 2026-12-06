@@ -1,0 +1,147 @@
+# 架构
+
+改播放相关代码前先读完这篇。这里只写**看代码不容易一眼看出来**的结构与约束；
+具体实现细节去读对应文件的注释（本仓库的注释密度很高，且记录了大量"为什么不能这样写"）。
+
+## 1. 分层
+
+```
+App.xaml.cs ─────────────────── 启动、单实例、全局异常、errors.txt 轮转、诊断导出
+   │
+MainWindow.*.cs / Views/Pages/* ── 主界面导航、页面
+   │
+ViewModels/* ─────────────────── MVVM（页面级 ViewModel + SettingsViewModel 分部）
+   │
+Services/* ───────────────────── 业务：ApiClient.*（接口域拆分）、SettingsStore.*、
+   │                            PlayerService、BufferPolicy、SponsorBlock、缓存、日志
+   │
+Views/Windows/PlayerWindow.* ─── 播放器窗口（27 个分部：Playback / Recovery / Loading /
+   │                            Danmaku / Subtitle / Chapters / MiniWindow / …）
+   │
+Playback/MpvEngineHost ───────── 宿主边界：延迟创建、HWND 绑定、事件转发、幂等 Dispose
+   │
+Playback/MpvEngine ───────────── 语义翻译：把"播放器语义"映射到 libmpv，把 mpv 事件映射回上层事件
+   │
+Playback/Mpv/MpvPlayer ───────── libmpv 薄封装：选项写入、命令、属性观察、事件线程
+   │
+Playback/Mpv/MpvNative ───────── P/Invoke
+```
+
+两条硬边界：
+
+- **`PlayerMedia` 是唯一允许跨越"播放器语义"的类型**。VLC 时代的 `input-slave` /
+  `:demux=avformat` / `:start-time` 这类实现细节不允许出现在它里面。
+- **`PlayerWindow` 不直接调 `MpvPlayer`**，只通过 `MpvEngineHost`。这样引擎可以被替换/被测试替身替换。
+
+## 2. 一次播放的完整路径
+
+```
+ApiClient.GetPlayUrlAsync(bvid, cid, qn)
+  ├─ 选流：DASH 优先（dash.video / dash.audio），≤720P 且 durl 真的给到请求档位时才走 durl 单流
+  └─ 产出 (url, audioUrl, qualities, actualQn, remux?)
+        │
+PlayerWindow.BuildMedia ── BufferPolicy.Resolve(kind, url, shortVideo, userMs, auto) → PlaybackBufferPlan
+        │                   PlaybackBufferPlan(ForwardCacheSeconds, DemuxerMaxBytesMb, DemuxerMaxBackBytesMb)
+        ▼
+MpvEngine.Play(PlayerMedia) → MpvMediaRequest（补 SmoothMotion / 缓存三项）
+        ▼
+MpvPlayer.Load(request)
+  ├─ 全局选项：options/<name>（http-header-fields、hr-seek、audio-pitch-correction、缓存三项、网络层）
+  └─ loadfile <url> replace [-1 start=<sec>]      ← start 走第 4 参，不写全局
+        ▼
+FILE_LOADED ──→ Playing；若是 DASH，线程池 audio-add <audioUrl>（带 load serial 防串片）
+        ▼
+playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓冲遮罩收
+```
+
+**为什么 `start` 必须走 `loadfile` 第 4 参**：全局 `start` 会残留到下一个视频；
+而 `file-local-options/<name>` 在没有文件加载时写入会报错并**静默回落成全局**（mpv 行为）。
+
+## 3. 事件语义（谁代表"真的开始了"）
+
+| mpv 事件 / 属性 | 本项目事件 | 说明 |
+| --- | --- | --- |
+| `file-loaded` | `Playing` | **只是文件读完**，画面还没出来。不要在这里收首帧遮罩 |
+| `playback-restart` | `PlaybackRestarted` | 真正开始出帧 / seek 后恢复。首帧计时、hwdec 上报、缓冲遮罩都以它为准 |
+| `MPV_EVENT_SEEK` | `Seeked` | 命令被受理，**不代表画面到位**。用来区分"这次 playback-restart 是 seek 引起的" |
+| `paused-for-cache` + `cache-buffering-state` | `BufferingChanged` | mpv 原生缓冲状态，不再靠猜 |
+| `eof-reached` / `end-file(eof)` | `EndReached` | `keep-open=yes` 停在最后一帧；`_endRaised` 防双触发；`eof-reached` 只在当前文件 FILE_LOADED 后才接受 |
+| `end-file(error)` | `EncounteredError` | |
+| warn 日志 | `VideoStalled` / `AudioPtsResetDamaged` | 见 §5 |
+
+事件在 mpv 的事件线程上触发，`PlayerWindow` 侧一律 `Dispatcher.BeginInvoke` 并带 `_mediaEpoch` 丢弃旧 input 的迟到事件。
+
+## 4. seek 的三层结构
+
+1. **命令层**：`MpvOptions.BuildSeekCommand(seconds)` → `["seek", "<sec>", "absolute+exact"]`。
+   flags **必须合成单个 token**；拆成两个参数会返回 `MPV_ERROR_INVALID_PARAMETER`，命令不执行，
+   而调用方若不看返回值就是**完全静默**的 no-op（这是 mpv 迁移后最严重的一次事故）。
+2. **看门狗层**：`PlayerWindow.MarkSeekIssued(target)` 记下目标、起点、期限；
+   `ClearSeekWatchdog` 收尾。确认信号有两个：`Seeked` 之后的 `PlaybackRestarted`（位置贴近目标），
+   或轮询发现位置已经落到目标附近。
+3. **兜底层**：看门狗放弃后 `RebuildMediaAndSeek(target)` 重建 input。**只在放弃时**用，
+   不要让它成为常规路径（重建要新建 TLS + 重新 audio-add，有明显停顿）。
+
+判定"是否落地"的纯逻辑在 `Helpers/SeekLandingPolicy.cs`，可单测。
+
+## 5. 自愈矩阵（三套，互相独立，别合并）
+
+| 触发 | 判定 | 动作 | 代码 |
+| --- | --- | --- | --- |
+| 位置长时间不推进 | `StallRecoveryPolicy`（缓存还在涨就不算冻住；有重建预算与退避） | 提示 → 重建 → 放弃 | `Services/StallRecoveryPolicy.cs` |
+| 解码连续报错 / mpv 报音画失步 | `DecodeErrorPolicy`：10s 内 3 条，或 `Audio/Video desynchronisation detected` 立即 | 重建 input | `Playback/DecodeErrorPolicy.cs` |
+| 外挂音轨时间戳重置后紧跟解码报错 | 同上策略的 `AudioPtsResetDamaged`：1.5s 宽限窗内的解码报错；30s 内最多重 seek 2 次 | **原地重 seek**，压不住才升级重建 | 同上 + `PlayerWindow.HandleAudioPtsResetDamaged` |
+
+第三条是 2026-12 修的：mpv 在 |Δpts| ≥ 5s 时 `reset_playback_state()`，它把**视频解码器一起重置**
+却不重新定位解复用器，于是 HEVC 从 GOP 中间开始解码、连报缺参考帧。重建治标不治本
+（下次大跨度回跳还会再来），而 mpv 的 seek 会同时 seek 主 demuxer 和外挂音轨，正好冲掉陈旧包。
+
+## 6. 缓冲
+
+`BufferPolicy.Resolve` 产出 `PlaybackBufferPlan`，按片源类型分档：
+
+| 类型 | 前向 | 回退 |
+| --- | --- | --- |
+| VOD (DASH) | 64 MiB | 64 MiB |
+| 直播 | 32 MiB | 0 |
+| 听视频 | 16 MiB | 16 MiB |
+| 短片（≤1min） | 16 MiB | 16 MiB |
+
+**只设 `demuxer-readahead-secs` 是无效的**：`cache=yes` 时默认极高的 `cache-secs` 会覆盖它，
+实际由固定 32 MiB 决定。所以 `BuildStreamOptions` 同时写 `cache-secs` / `demuxer-max-bytes` /
+`demuxer-max-back-bytes`。用户设置的"固定预读毫秒数"经 `ForwardCacheSeconds` 进入 `cache-secs`。
+
+## 7. 已知坑（都是踩过的，别再踩）
+
+| 坑 | 事实 |
+| --- | --- |
+| `seek` 参数 | flags 必须单个 token（`absolute+exact`） |
+| `loadfile` 第 4 参 | per-file 选项走这里；第三参要传 `-1` |
+| `audio-files=` | 遇到带查询串/逗号的 URL 会解析失败（`Expected '=' and a value`），DASH 音轨必须 FILE_LOADED 后 `audio-add` |
+| `estimated-frame-number` | 不在属性通知表里（observe 只拿到一次初始值），且由播放位置推算，**判不了画面冻结** |
+| `avsync` | vout 停止出帧后 `update_av_diff` 不再被调用，会停在旧值或归 0，**判不了完全冻住** |
+| `hwdec=d3d12` | 不是 mpv 官方 hwdec（issue #12071 未决）；只有非官方 `d3d12va-copy` |
+| Vulkan | 只设 `gpu-api=vulkan` 不够，Windows 上还要 `gpu-context=winvk` |
+| `hwdec-current` | `FILE_LOADED` 时还是空串，解码器尚未初始化；要在第一次 `playback-restart` 读 |
+| `SurfaceHandle == 0` | 此时创建 mpv 会弹出独立窗口；必须挂起 media 等 `SurfaceReady` |
+| HTTP/2 | 实机日志里 framing 错误伴随卡顿与 A/V 失步，网络层强制 `curl-http-version=1.1`；点播加 `curl-max-request-size=32MiB` 拆长连接 |
+| WPF + HDR | `D3DImage` 走 SDR/D3D9Ex，无法把 HDR swapchain 交给 DWM。HDR 需要 WinUI3/DirectComposition，**不要为 HDR 重写渲染架构** |
+
+## 8. 硬解与渲染的现状
+
+- 选项矩阵在 `MpvOptions.BuildGlobal` / `BuildStreamOptions`，硬解枚举在 `Models/MiscModels.cs`。
+- `HwdecMode` 的 UI 用显式 `(Label, Mode)` 映射，**不要退回"下标=枚举值"**（删枚举项会错位）。
+- 24fps 平滑播放（`SmoothMotion`，默认开）：VOD 用 `video-sync=display-resample` + 插帧，
+  直播退回 `video-sync=audio`。改动后需重开播放器窗口生效。
+- 每帧参数（`video-sync` / `interpolation`）在每次 `Load` 重写，避免上一条残留。
+
+## 9. 想加一个播放相关的设置？
+
+1. `Services/SettingsStore.Player.cs` + `SettingsStore.Persistence.cs`
+2. `MpvEngine` 构造时从 `PlayerEngineOptions` 读（一次性配置）**或** `MpvOptions.BuildStreamOptions` 每条 input 写
+3. `ViewModels/SettingsViewModel.Playback.cs` + `SettingsTabs.xaml` + `SettingsSearchCatalog`
+4. 纯逻辑抽到 `Helpers/` 或 `Playback/`，在 `BiliDesk.Tests/` 钉住
+5. 在 `MpvEngine.GetDiagnostics()` 里加一行，便于实机排查
+
+> 区分"一次性"与"每条 input"很重要：mpv 的 `video-sync` / `interpolation` 这类在 Load 时重写，
+> 而 `hwdec` / `gpu-api` 只能建实例时设。放错位置会表现为"改了设置没反应，重开播放器才生效"。

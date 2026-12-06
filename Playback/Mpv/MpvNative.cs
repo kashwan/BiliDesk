@@ -11,7 +11,7 @@ namespace BiliDesk.Mpv;
 /// 只包这一层能用到的: 生命周期 / 选项 / 属性 / 命令 / 事件循环。
 /// 不做任何业务判断 —— 业务在 <see cref="MpvPlayer"/> 与调用方。
 ///
-/// ★ 原生库位置: &lt;app&gt;/libmpv/win-x64/libmpv-2.dll, 与 libvlc 的布局保持同构。
+/// ★ 原生库位置: &lt;app&gt;/libmpv/win-x64/libmpv-2.dll(与 BiliDesk.csproj 的 CopyToOutputDirectory 对应)。
 ///   用 DllImportResolver 按绝对路径加载, 不依赖 PATH / 当前目录。
 /// </summary>
 internal static class MpvNative

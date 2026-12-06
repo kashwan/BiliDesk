@@ -11,6 +11,10 @@ on:
         description: 'Release tag; only used for version consistency checks'
         required: false
         type: string
+      app_version:
+        description: 'Expected app version (e.g. 1.9.1); when set, the tag must start with it'
+        required: false
+        type: string
   workflow_dispatch:
     inputs:
       ref:
@@ -19,6 +23,10 @@ on:
         type: string
       tag:
         description: 'Release tag; only used for version consistency checks'
+        required: false
+        type: string
+      app_version:
+        description: 'Expected app version (e.g. 1.9.1); when set, the tag must start with it'
         required: false
         type: string
 
@@ -56,6 +64,19 @@ jobs:
             Write-Host "版本号一致: $expected"
           } else {
             Write-Host "非正式版本 tag($tag)，跳过 tag 一致性检查"
+          }
+
+          # tag 带测试后缀时(如 v1.9.1-mpv-pre-20261207-1), 仍然要求它的版本前缀与程序版本一致,
+          # 否则会出现"tag 写着 1.9.2、安装包却是 1.9.1"这种谁也说不清的发行物。
+          $expectedApp = "${{ inputs.app_version }}"
+          if ($expectedApp -ne '') {
+            if ($expectedApp -ne $app) {
+              throw "版本号不一致: 期望 $expectedApp, 源码 App=$app"
+            }
+            if ($tag -notmatch "^v?$([regex]::Escape($expectedApp))([-.].*)?$") {
+              throw "tag($tag) 的版本前缀与程序版本($expectedApp)不一致"
+            }
+            Write-Host "tag 前缀与程序版本一致: $expectedApp"
           }
 
       - name: Install Inno Setup

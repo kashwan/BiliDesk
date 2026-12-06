@@ -15,7 +15,7 @@
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white&style=flat-square)](#-从源码构建)
 [![License](https://img.shields.io/github/license/kashwan/BiliDesk?style=flat-square)](LICENSE)
 
-[下载](https://github.com/kashwan/BiliDesk/releases/latest) · [功能特性](#-功能特性) · [快捷键](#-快捷键) · [从源码构建](#-从源码构建) · [维护说明](docs/maintenance.md)
+[下载](https://github.com/kashwan/BiliDesk/releases/latest) · [功能特性](#-功能特性) · [快捷键](#-快捷键) · [从源码构建](#-从源码构建) · [架构](docs/architecture.md) · [开发与发布](docs/development.md) · [维护说明](docs/maintenance.md)
 
 <br>
 
@@ -126,6 +126,16 @@ libmpv 原生库**不进仓库**（约 122MB），需要自行下载并放到固
 > 发布脚本还会按实际 DLL 回填安装包里的 `THIRD-PARTY-NOTICES.txt`。
 
 完整发布（Inno 安装器载荷）运行仓库根目录的 `发布.ps1`，再用 Inno Setup 编译仓库根的 `installer.iss`。
+
+## 📚 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [`docs/architecture.md`](docs/architecture.md) | 模块地图、播放内核数据流、三套自愈、已知坑 |
+| [`docs/development.md`](docs/development.md) | 本地开发、日志与调试开关、实机验证清单、发布流程 |
+| [`docs/maintenance.md`](docs/maintenance.md) | 上游同步与 cherry-pick 检查项 |
+| [`docs/libmpv-build.md`](docs/libmpv-build.md) | libmpv 来源、参考版本与许可 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 本分支变更记录（按主题，写"为什么"） |
 
 ## ⚖️ 许可
 

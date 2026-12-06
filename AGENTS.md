@@ -1,0 +1,113 @@
+# AGENTS.md
+
+给在本仓库工作的开发者 / 编码代理的**项目内约定**。全局偏好见 `~/.config/opencode/AGENTS.md`；
+这里只写"只对本仓库成立、不看就会踩坑"的东西。
+
+## 项目一句话
+
+B 站第三方 Windows 桌面客户端：WPF + .NET 10 + libmpv（VLC 已完全移除）。
+本仓库是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `restructure-mpv-core` 分支，
+**源码平铺在仓库根目录**，不使用上游 `main` 的嵌套结构。
+
+## 构建与验证（先读这条）
+
+**本项目的构建、测试、打包只能在 Windows 上做。**
+
+```powershell
+dotnet build BiliDesk.sln -c Release
+dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
+```
+
+- 在 Linux/macOS 上 `dotnet build` 会因 `net10.0-windows` + WPF 直接失败，**没有本地替代方案**。
+- 没有 Windows 机器时，**CI 就是第一道真实编译关口**：推到 `restructure-mpv-core` 会触发
+  `.github/workflows/ci.yml`（Build + Test）。历史上的两次"本机没编译就提交"都是靠 CI 才发现的
+  （`static class` 有状态、枚举改签名），所以**不要把 CI 当可选步骤**。
+- 单元测试只覆盖纯逻辑类（解析器 / 策略 / 工具类），**不碰 WPF 与 libmpv**。
+  任何涉及真实播放的改动（seek 落地、缓冲、硬解、自愈）CI 都验证不了，必须列进实机验证清单。
+- 测试工程有若干**契约测试**会读仓库文件（`SettingsSearchTests`、`VersionConsistencyTests`），
+  改动对应文件时它们会直接失败——这是有意的，别去放宽它们。
+
+## 目录地图
+
+| 路径 | 内容 |
+| --- | --- |
+| `*.cs` / `*.xaml`（仓库根） | `App`、`MainWindow`（按职责分 7 个分部文件）。**平铺是有意的**，见下 |
+| `Playback/` | 播放内核抽象层：`MpvEngine`（语义翻译）、`MpvEngineHost`（HWND 绑定 / 生命周期）、`PlayerMedia`、各策略类 |
+| `Playback/Mpv/` | libmpv 薄封装：`MpvNative`（P/Invoke）、`MpvPlayer`（事件线程）、`MpvOptions`（选项矩阵）、`MpvLogDeduper` |
+| `Services/` | 全部业务服务：`ApiClient.*`（按接口域拆）、`SettingsStore.*`、`PlayerService`、`BufferPolicy`、日志/诊断 |
+| `ViewModels/` | MVVM 层，`SettingsViewModel.*` 按设置分组拆 |
+| `Views/` | `Pages/`（主界面页）、`Windows/`（`PlayerWindow.*` 按职责拆 27 个分部）、`Controls/` |
+| `Helpers/` | 纯逻辑工具与策略类（绝大多数单测的落点） |
+| `Models/` | 数据模型、枚举、静态目录（`QualityPreference`、`SettingsSearchCatalog`） |
+| `Themes/` `Assets/` | XAML 资源与图标 |
+| `docs/` | 架构、开发、维护、libmpv 来源、第三方许可 |
+| `installer.iss` `发布.ps1` | Inno Setup 脚本与发布脚本（**必须在仓库根**，工作流与文档都按这个路径引用） |
+
+## 不要"顺手优化"掉的东西
+
+这些看起来像可以整理的地方，但都是有原因的，动之前先读代码里的注释：
+
+1. **源码根目录平铺**：`BiliDesk.csproj` 关闭了默认编译项（`EnableDefaultCompileItems=false`），
+   用显式 glob `**\*.cs` 并排除 `BiliDesk.Tests\**`。把根目录源码挪进子目录不会让它"更整洁"，
+   只会打乱这个 glob 与"同名分部文件放一起"的既有习惯。
+2. **分部文件命名**：`PlayerWindow.Playback.cs`、`MainWindow.Navigation.cs` 这类命名就是导航入口，
+   按功能找文件比按目录找快。
+3. **`SettingsViewModel` 里重复的外观 / 弹幕 setter**：那是"只覆盖自己这一项"的有意写法，不要抽象。
+4. **`PlayerEngineAdapter` 已更名 `MpvEngineHost`**：旧名字出现在注释里属于历史说明，
+   不要再引入第三种叫法。
+5. **`AppRecommendCursor` 与 `RecommendCursor`**：两套不同协议（App 端 `idx+pull`、网页端
+   `fresh_idx/brush`），不能合并。
+6. **`docs/maintenance.md` 里的 cherry-pick 检查项**：上游仍有 VLC 名词，合并时必须改。
+
+## 改设置的固定动作
+
+新增 / 删除 / 改名一个设置项，**四处都要动，少一处就静默失效**：
+
+1. `Services/SettingsStore.Player.cs`（字段 + 属性 + 变更通知）与 `SettingsStore.Persistence.cs`（读写 + 夹取）
+2. `ViewModels/SettingsViewModel.*.cs`（绑定属性 + 提示文案）
+3. `Views/Pages/Settings/SettingsTabs.xaml`（行）
+4. `Models/SettingsSearchCatalog.cs`（搜索索引）—— 漏了 `SettingsSearchTests` 会失败
+
+## 版本号
+
+程序版本在**四处**必须一致，`build-package.yml` 会校验：
+
+- `App.xaml.cs` 的 `AppVersion`
+- `BiliDesk.csproj` 的 `<Version>`
+- `installer.iss` 的 `#define MyAppVersion`
+- `发布.ps1` 的版本常量（`VersionConsistencyTests` 覆盖）
+
+tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 这种纯版本号时才要求完全相等。
+
+## 日志与诊断
+
+| 位置 | 内容 |
+| --- | --- |
+| `%LocalAppData%\BiliDesk\errors.txt` | 应用错误。**所有写入必须走 `App.AppendWithRotation`**（>1MB 轮转，历史 >4MB 时只保留最后 1MB），否则会像 2026-12 那样涨到 16MB |
+| `%TEMP%\player-debug.txt` | 播放器调试日志（`PlayerLog` 异步批量落盘） |
+| 设置 → 关于 → 导出诊断 | 汇总引擎状态、设置快照、最近事件 |
+
+调试开关（环境变量）：
+
+- `BILIDESK_MPV_DEBUG=1` —— 接 libmpv 全量日志（默认只接 warn/error）
+- `BILIDESK_DEV_BVID=<bvid>` / `BILIDESK_DEV_LIVE=<roomId>` / `BILIDESK_DEV_LOCAL=<path>` —— 直接打开播放器
+- `BILIDESK_DEV_STALL_AT=<秒>` —— 到点强制走一次画面冻结自愈（仅 Debug）
+- `BILIDESK_FORCE_SOFTWARE_RENDER=1` —— WPF 强制软件渲染
+- `BILIDESK_SCROLL_PROBE=1` —— 滚动帧率探针（默认零开销）
+
+## 提交与发布
+
+- 分支：`restructure-mpv-core`；远端 `fork` = `kashwan/BiliDesk`，`origin` = `ABING1111/BiliDesk`（上游）。
+- commit message 用中文，格式 `fix(player): …` / `feat(ui): …`，正文写清"为什么"与实机验证点。
+- push 前检查是否被自动插入 `Co-authored-by` 等字段，有就删掉。
+- 发布见 [`docs/development.md`](docs/development.md#发布)。
+- 只在本地使用的 agent 目录（`.codegraph/`、`temp/` 等）写进 `.git/info/exclude`，
+  **不要污染上游 `.gitignore`**。
+
+## 文档索引
+
+- [`docs/architecture.md`](docs/architecture.md) —— 模块地图与播放内核数据流（改播放相关代码前必读）
+- [`docs/development.md`](docs/development.md) —— 本地开发、调试、打包与发布
+- [`docs/maintenance.md`](docs/maintenance.md) —— 上游同步与 cherry-pick 检查项
+- [`docs/libmpv-build.md`](docs/libmpv-build.md) —— libmpv 来源、版本与许可
+- [`CHANGELOG.md`](CHANGELOG.md) —— 本分支变更记录

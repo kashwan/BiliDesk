@@ -13,6 +13,11 @@
 | 本地放置 | `libmpv\win-x64\libmpv-2.dll`（已 gitignore，不入库） |
 
 > 当前工作区 DLL 的版本字符串与上表一致；文件大小/哈希以本表实测值为准。发布工作流下载最新构建时会重写 `发布.ps1` 的期望哈希，并按实际 DLL 回填 `THIRD-PARTY-NOTICES.txt`。
+>
+> **每个 Release 实际用的是哪一版，以该 Release 附带的 `libmpv-provenance.json` 为准**，
+> 不要用本表推断（例如 `v1.9.1-mpv-pre-20261206-4` 用的是
+> `mpv v0.42.0-248-g97f1d5071` / `FFmpeg N-129488-g2c28a8c9a`，比本表新）。
+> 本表只保证"本地源码构建"这条路径可用。
 
 ## 许可
 

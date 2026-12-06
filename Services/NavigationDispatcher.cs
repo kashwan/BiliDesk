@@ -50,7 +50,7 @@ public class NavigationDispatcher
         // 由调用方决定
     }
 
-    /// <summary>打开原生视频播放器(LibVLC)</summary>
+    /// <summary>打开原生视频播放器(mpv)</summary>
     public void OpenVideoPlayer(string bvid)
     {
         // 统一走 PlayerService: 复用同一个播放器窗口, 且不会复用到"正在关闭中"的窗口。
