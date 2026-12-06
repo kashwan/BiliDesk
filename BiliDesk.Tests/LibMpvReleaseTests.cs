@@ -113,6 +113,21 @@ public class LibMpvReleaseTests
     }
 
     [Fact]
+    public void 打包工作流用WindowsPowerShell51跑取包脚本()
+    {
+        // 本地 `发布.ps1` 是用 powershell.exe(5.1) 调取包脚本的。CI 若用 pwsh(7) 跑，
+        // 5.1 才有的坑（哈希表里写 if 表达式、TLS 默认协商、进度条重绘）就永远测不到 ——
+        // 那正是"本地发版挂掉、CI 全绿"的来源。
+        var workflow = PackageWorkflow.Replace("\r\n", "\n");
+        var idx = workflow.IndexOf("fetch-libmpv.ps1", StringComparison.Ordinal);
+        Assert.True(idx > 0, "工作流里没有调用 fetch-libmpv.ps1");
+        var stepStart = workflow.LastIndexOf("- name:", idx, StringComparison.Ordinal);
+        var step = workflow.Substring(stepStart, idx - stepStart);
+        Assert.Contains("shell: powershell", step);
+        Assert.DoesNotContain("shell: pwsh", step);
+    }
+
+    [Fact]
     public void 取包脚本兼容WindowsPowerShell51()
     {
         var script = FetchScript;

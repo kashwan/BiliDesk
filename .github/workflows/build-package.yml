@@ -87,8 +87,12 @@ jobs:
       # 脚本自己会: 断言 release 非 prerelease/draft、校验归档 sha256、
       # 核对 DLL 内嵌 mpv commit 与包名一致、写 libmpv\win-x64\libmpv-provenance.json。
       # 失败即 throw, step 直接红, 不需要再看退出码。
+      #
+      # ★ shell 故意用 powershell(5.1) 而不是 pwsh(7): 本地 `发布.ps1` 是用
+      #   powershell.exe 调过来的, 5.1 的语法/网络栈差异(哈希表里写 if 表达式、
+      #   TLS 默认协商、Invoke-WebRequest 进度条)只有在这条路径上才会暴露。
       - name: Fetch latest stable libmpv
-        shell: pwsh
+        shell: powershell
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
