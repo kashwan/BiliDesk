@@ -1,4 +1,4 @@
-# 取 shinchiro 的**最新稳定版** libmpv（x86_64-v3 / AVX2），校验后落地到 libmpv\win-x64\。
+﻿# 取 shinchiro 的**最新稳定版** libmpv（x86_64-v3 / AVX2），校验后落地到 libmpv\win-x64\。
 #
 # 为什么单独一个脚本:
 #   CI（build-package.yml）与本地发布（发布.ps1，默认就走）必须走**同一条**取包逻辑。

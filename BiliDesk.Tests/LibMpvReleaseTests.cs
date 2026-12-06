@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
 
@@ -136,5 +137,28 @@ public class LibMpvReleaseTests
         Assert.DoesNotMatch(@"=\s*if\s*\([^\n]*\)\s*\{", script);
         // GitHub 只接受 TLS 1.2+，5.1 的默认协商可能仍是 1.0。
         Assert.Contains("Tls12", script);
+    }
+
+    [Fact]
+    public void 含中文的脚本必须带UTF8BOM()
+    {
+        // Windows PowerShell 5.1 在没有 BOM 时按 CP1252 解码文件。
+        // 中文的 UTF-8 字节里含 0x91~0x94，会被当成 ‘’“” 智能引号 —— 整个脚本解析失败
+        // （实机表现: "Missing closing '}' in statement block"，指向一行完全正常的代码）。
+        // 这是 2026-12-06 CI 用 powershell 5.1 跑取包脚本时踩到的，之前用 pwsh 7 测不出来。
+        foreach (var rel in new[]
+                 {
+                     new[] { ".github", "scripts", "fetch-libmpv.ps1" },
+                     new[] { "发布.ps1" },
+                 })
+        {
+            var path = Path.Combine(RepoRoot, Path.Combine(rel));
+            var bytes = File.ReadAllBytes(path);
+            var hasNonAscii = bytes.Any(b => b >= 0x80);
+            if (!hasNonAscii) continue;
+
+            var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+            Assert.True(hasBom, $"{string.Join("/", rel)} 含非 ASCII 字符但没有 UTF-8 BOM，PowerShell 5.1 会解析失败");
+        }
     }
 }
