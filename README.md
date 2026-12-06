@@ -47,7 +47,10 @@
 - 短视频本地合流：≤ 1 分钟的视频自动下载 1080P 后合流为 MP4 缓存播放
 - 视频下载：可选清晰度（最高 8K，DASH 双流无损合流，不再受 720P 限制），下载前显示保存位置并可更改
 - 进度条画面预览：鼠标悬停 / 拖动时长条时，气泡里显示指针所指时刻的画面缩略图（B 站雪碧图，秒开不卡顿）
-- 播完页：视频播完后整页展示「相关推荐」网格（按窗口宽度 2/3/4 列）、UP 主与关注、重播/点赞/投币/收藏/分享，右下角自动连播倒计时胶囊（本地文件只留「已播完 + 重播」）
+- 信息栏实时人数：视频信息栏发布时间右侧显示「N 人正在看」，约每 30 秒自动刷新（直播 / 本地文件不显示）
+- 播完页：视频播完后整页展示「相关推荐」网格（按窗口宽度 2/3/4 列）、UP 主与关注、重播/点赞/投币/收藏/分享，右上角自动连播倒计时胶囊（本地文件只留「已播完 + 重播」）
+- 播放全部与播放顺序：稍后再看 / 收藏夹可一键「播放全部」，信息栏 tab 行出现「播放顺序」浮层，可点任意一条从它继续往下播（与合集 / 分P 互斥）
+- 直播断流自动重连：断流后重取播放地址并优先换一条 CDN 线路续播，不会再误显示「已播完 + 重播」
 
 **弹幕**
 
@@ -55,22 +58,66 @@
 - 智能屏蔽、彩色开关、显示区域调节
 - 外观可调：不透明度 / 字号 / 速度
 - 半透明圆角胶囊底衬（默认开启，压在明亮画面上也能看清；可一键关掉恢复纯文字）
-- 直播间弹幕实时接收（WebSocket，与点播共用外观 / 过滤设置）
+- 直播间弹幕实时接收（WebSocket，与点播共用外观 / 过滤设置），断线自动重连
+- 直播间发送弹幕（右侧聊天区底部输入，Enter 快速发送；登录后可发，单条 20 字）
+- 长视频弹幕分段配额：超过 2 小时的视频不会只取前 6000 条，后半段同样有弹幕
 - 直播间右侧弹幕列表（胶囊气泡 + 粉丝团 / 房管身份徽章）+ 清晰度切换（杜比 / 4K / 原画 / 蓝光 / 超清 / 高清 / 流畅）
 - 直播间主播信息：头像 / 昵称（可进主页）/ 已开播时长 / 看过人数 / 分区
 
 **浏览**
 
 - 扫码登录，历史 / 收藏 / 稍后再看 / 动态 / 消息
-- 首页推荐 / 热门 / 排行榜 / 直播 / 追番，分区浏览与搜索；动态页可按关键词筛选本页动态（标题 / 正文 / UP 名）
+- 首页推荐 / 热门 / 影视 / 直播 / 追番，分区浏览与搜索；动态页可按关键词筛选本页动态（标题 / 正文 / UP 名）
 - UP 主主页：投稿 / 图文 / 合集和系列分栏，可按关键词搜索 TA 的投稿视频与图文（搜索入口默认收成一枚放大镜方块，点击展开），投稿列表支持按最新发布 / 最多播放 / 最多收藏排序
+- 评论区：单条评论可在独立卡片里精读图文（与右栏评论详情并存）；正文里的 @昵称 点一下跳对方主页
+- 消息：互动消息（回复我的 / @我的 / 收到的赞）直达对应评论；私信里的分享与视频推送可直接打开
+- 离线缓存：缓存列表显示封面，下载可随时终止
 
 **个性化**
 
 - 亮色 / 暗色 / 跟随系统三态主题，主题色可自定义
 - 界面字体可自定义：系统字体任选（逐项预览），也可导入 .ttf / .otf / .ttc 字体文件，弹幕跟随同一字体
+- 字号与行距可调：字号 85~140%、行距 85~150%，只放大文字不动控件；图标字体不参与缩放
+- 快捷键可自定义：设置 → 快捷键，可改绑播放器按键与 F5 刷新，支持清空、冲突检测与一键恢复默认
 - 亚克力 / 云母窗口材质
 - 托盘常驻；自动检查更新默认关闭，可在设置中开启
+
+## 📸 软件预览
+
+<table>
+  <tr>
+    <td width="50%"><img width="100%" src="docs/preview-dark.png" alt="深色模式"></td>
+    <td width="50%"><img width="100%" src="docs/preview-search.png" alt="搜索结果"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>深色模式</b><br>亮色 / 暗色 / 跟随系统</td>
+    <td align="center"><b>搜索结果</b><br>视频 / 直播间 / 番剧 / UP主</td>
+  </tr>
+  <tr>
+    <td width="50%"><img width="100%" src="docs/preview-category.png" alt="分区浏览"></td>
+    <td width="50%"><img width="100%" src="docs/preview-dynamic.png" alt="动态"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>分区浏览</b><br>全部分区浮层导航</td>
+    <td align="center"><b>动态</b><br>关注 UP 动态流</td>
+  </tr>
+  <tr>
+    <td width="50%"><img width="100%" src="docs/preview-settings.png" alt="应用设置"></td>
+    <td width="50%"><img width="100%" src="docs/preview-player.png" alt="播放器"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>应用设置</b><br>主题 / 字体 / 快捷键</td>
+    <td align="center"><b>播放器</b><br>弹幕 / 清晰度 / 相关信息</td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><img width="60%" src="docs/preview-live.png" alt="直播间"></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><b>直播间</b><br>实时弹幕 / 主播信息 / 清晰度</td>
+  </tr>
+</table>
+
+> 截图取自上游同款界面。本分支此后新增/调整的「影视」标签（原「排行榜」）、字号与行距设置、信息栏「N 人正在看」等，以实际版本为准。
 
 ## ⌨️ 快捷键
 
@@ -146,16 +193,6 @@ libmpv/win-x64/libmpv-provenance.json   # 取包记录，发布脚本据此校�
 | [`docs/maintenance.md`](docs/maintenance.md) | 上游同步与 cherry-pick 检查项 |
 | [`docs/libmpv-build.md`](docs/libmpv-build.md) | libmpv 来源、参考版本与许可 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 本分支变更记录（按主题，写"为什么"） |
-
-## ⭐ Star History
-
-<a href="https://star-history.com/#kashwan/BiliDesk&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=kashwan/BiliDesk&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=kashwan/BiliDesk&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=kashwan/BiliDesk&type=Date" width="100%" />
-  </picture>
-</a>
 
 ## ⚖️ 许可
 
