@@ -30,14 +30,18 @@ public partial class ApiClient
     /// 拉取策略:
     ///   - 已知视频总时长时只拉需要的前 N 段(6 分钟一段), 避免长视频白拉几十个请求;
     ///   - 各段并发请求(默认 4 并发), 明显快于串行;
-    ///   - 单段失败不影响其它段, 尽力而为。
+    ///   - 单段失败不影响其它段, 尽力而为;
+    ///   - **超过条数上限时按段均分配额 + 段内等间隔抽样**(2026-12-06, 见 <see cref="DanmakuQuota"/>):
+    ///     原来从前往后填满就 break, 几小时的长视频后半段一条弹幕都没有。
     /// </summary>
     /// <param name="cid">视频 cid</param>
     /// <param name="durationSec">视频总时长(秒), &lt;=0 时按最多 20 段拉</param>
-    /// <param name="max">条数上限</param>
+    /// <param name="max">
+    /// 条数上限。&lt;=0 表示"按视频时长自动决定"(见 <see cref="DanmakuQuota.MaxForDuration"/>)。
+    /// </param>
     /// <returns>按时间排序的弹幕(时间秒 / 文本 / 模式 / 颜色)</returns>
     public async Task<List<RawDanmaku>>
-        GetDanmakuAsync(long cid, int durationSec = 0, int max = 6000)
+        GetDanmakuAsync(long cid, int durationSec = 0, int max = 0)
     {
         var result = new List<RawDanmaku>();
 
@@ -47,11 +51,14 @@ public partial class ApiClient
 
         try
         {
-            const int segLen = 360; // B 站弹幕固定 6 分钟一段
+            const int segLen = DanmakuQuota.SegmentSeconds; // B 站弹幕固定 6 分钟一段
             var segCount = durationSec > 0
                 ? Math.Max(1, (int)Math.Ceiling(durationSec / (double)segLen))
                 : 20;
             segCount = Math.Min(segCount, 120); // 上限保护(12 小时)
+
+            // ★ 上限: 调用方没指定就按时长放宽(30 分钟以上开始线性加, 封顶 2 万)。
+            var cap = max > 0 ? max : DanmakuQuota.MaxForDuration(durationSec);
 
             var segments = new List<RawDanmaku>[segCount];
             var sem = new SemaphoreSlim(4); // 并发闸门: 同时最多 4 个段请求
@@ -82,20 +89,25 @@ public partial class ApiClient
             try { await Task.WhenAll(tasks).ConfigureAwait(false); }
             catch { /* 个别段失败无所谓 */ }
 
-            // 合并所有段并按时间排序
-            var merged = new List<RawDanmaku>();
+            // 逐段按时间排序(抽样必须在段内有序的前提下才均匀), 再按配额抽取。
+            // ★ 不再"合并后从前往后填满就 break": 那样长视频后半段必然一条都没有。
+            // ★ 配额按**非空段数**均分(不是总段数): 中间可能有没弹幕的段,
+            //   按总段数算会让每段配额偏小, 白白丢掉可用的弹幕。
+            var nonEmpty = 0;
             foreach (var seg in segments)
-                if (seg is { Count: > 0 }) merged.AddRange(seg);
+                if (seg is { Count: > 0 }) nonEmpty++;
+            if (nonEmpty == 0) return result;
 
-            if (merged.Count == 0) return result;
-            merged.Sort((a, b) => a.Time.CompareTo(b.Time));
-
-            foreach (var d in merged)
+            var quota = DanmakuQuota.PerSegmentQuota(cap, nonEmpty);
+            foreach (var seg in segments)
             {
-                if (result.Count >= max) break;
-                if (string.IsNullOrWhiteSpace(d.Text)) continue;
-                result.Add(d);
+                if (seg is not { Count: > 0 }) continue;
+                if (seg.Count > 1) seg.Sort((a, b) => a.Time.CompareTo(b.Time));
+                DanmakuQuota.SampleInto(seg, quota, result);
             }
+
+            // 段间天然有序(段号递增), 但仍排一次: 段边界处的时间戳可能略有交叠。
+            if (result.Count > 1) result.Sort((a, b) => a.Time.CompareTo(b.Time));
         }
         catch (Exception ex)
         {

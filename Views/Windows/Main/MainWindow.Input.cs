@@ -98,7 +98,10 @@ public partial class MainWindow : FluentWindow
             // 后台/最小化由 Deactivated 那条路负责, 这里只处理"窗口在前台但没人动"
             if (!IsActive || !IsVisible || WindowState != WindowState.Normal) return;
             if (Environment.TickCount64 - _lastInputTick < ForegroundIdleMs) return;
-            if (Svc.Player.IsPlaying) return;
+            // ★ 正在播放时不能做阻塞式 GC/交还工作集(会打断播放/渲染), 但也不能**完全不收** ——
+            //   长时播放里封面位图/弹幕列表/评论树全靠终结器, 内存只涨不落(2026-12-06)。
+            //   播放期走温和路径: 后台并发回收 + 256MB/5 分钟闸门, UI 线程不参与。
+            if (Svc.Player.IsPlaying) { MemoryTrim.RequestPlaybackTrim(); return; }
             MemoryTrim.RequestIdleRelease();
         };
         _foregroundIdleTimer.Start();
@@ -133,7 +136,8 @@ public partial class MainWindow : FluentWindow
             // 最小化窗口的 IsVisible 是 false, 不能把它当成"隐藏到托盘"跳过。
             if (!IsVisible && WindowState != WindowState.Minimized) return;
             // 正在看视频时不要做阻塞式 GC/交还工作集 —— 会打断播放/渲染。
-            if (Svc.Player.IsPlaying) return;
+            // ★ 但长时播放也不能完全不收: 走播放期的温和路径(见 RequestPlaybackTrim)。
+            if (Svc.Player.IsPlaying) { MemoryTrim.RequestPlaybackTrim(); return; }
             MemoryTrim.RequestIdleRelease();
         };
         return t;
