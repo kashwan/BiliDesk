@@ -755,14 +755,3 @@ public partial class ApiClient
         };
     }
 }
-
-
-/// <summary>字符串工具扩展</summary>
-public static class StringExtensions
-{
-    /// <summary>去除搜索标题里的高亮标签</summary>
-    public static string StripHtml(this string s)
-        => string.IsNullOrEmpty(s)
-            ? s
-            : s.Replace("<em class=\"keyword\">", "").Replace("</em>", "");
-}

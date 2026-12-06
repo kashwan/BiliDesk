@@ -52,6 +52,8 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 - 新增纯逻辑 → `Helpers/`；新增 WPF 行为 / 自绘元素 → `Helpers/Ui/`；Win32 调用 → `Helpers/Interop/`。
 - 新增一个 B 站接口域 → `Services/Api/ApiClient.Xxx.cs`（partial，不新建类）。
 - 判据只有一条：**能不能脱离 WPF 单测**。能 → `Helpers/`；不能 → `Helpers/Ui/`。
+- **一个文件一个主题**：不许在 `ApiClient.Xxx.cs` 里顺手定义通用扩展/工具类（历史上
+  `StringExtensions` 就这么寄生在 `ApiClient.Download.cs` 末尾）。ApiClient 分部只放该接口域的取流/解析。
 
 ## 不要"顺手优化"掉的东西
 
