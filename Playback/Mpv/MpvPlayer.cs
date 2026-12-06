@@ -88,6 +88,21 @@ public sealed class MpvPlayer : IDisposable
     private int _audioForCurrentFileSerial;
     private int _loadSerial;
 
+    /// <summary>
+    /// mpv 日志去重: HEVC 流被 CDN 断流搞坏时, ffmpeg 会在同一毫秒里连报上百条
+    /// (实机是三条循环各 40 次), 把真正有用的上下文全稀释掉。
+    /// 规则见 <see cref="MpvLogDeduper"/>。
+    /// ★ 事件线程写(Push)、UI 线程换片时清(Reset), 内部已加锁。
+    /// </summary>
+    private readonly MpvLogDeduper _logDeduper = new();
+
+    /// <summary>把一条 mpv 原生日志写出去, 刷屏的消息会被折叠。</summary>
+    private void EmitLog(string prefix, string text)
+    {
+        var line = _logDeduper.Push("[mpv] " + prefix + text, Environment.TickCount64);
+        if (line != null) _log?.Invoke(line);
+    }
+
     public MpvPlayer(MpvGlobalOptions options, Action<string>? log = null)
     {
         _log = log;
@@ -122,8 +137,10 @@ public sealed class MpvPlayer : IDisposable
                      ("idle-active", MpvNative.FormatFlag),
                      ("paused-for-cache", MpvNative.FormatFlag),
                      ("cache-buffering-state", MpvNative.FormatInt64),
-                     ("estimated-frame-number", MpvNative.FormatInt64),
-                     ("video-codec", MpvNative.FormatString),
+                     // ★ 不要 observe estimated-frame-number: 它不在 mpv 的属性通知表里
+                     //   (只有 TICK/VIDEO_RECONFIG 等列出的属性才会推变更), observe 只会拿到
+                     //   一次初始值(那时还在 Idle, 不可用 ⇒ -1), 之后永远不动。
+                     //   诊断快照里的帧号是现读的(见 MpvEngine.GetDiagnostics)。
                  })
         {
             MpvNative.mpv_observe_property(_handle, 0, name, format);
@@ -166,6 +183,7 @@ public sealed class MpvPlayer : IDisposable
 
         var serial = Interlocked.Increment(ref _loadSerial);
         lock (_audioQueueGate) _pendingAudio.Enqueue((request.AudioUrl, serial));
+        _logDeduper.Reset();   // 换片: 上一条的刷屏计数不要带到新片
 
         var loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url, request.StartMs));
         if (loadRc < 0)
@@ -243,6 +261,10 @@ public sealed class MpvPlayer : IDisposable
 
     public double GetDouble(string name) =>
         _disposed ? 0 : (MpvNative.mpv_get_property_double(_handle, name, MpvNative.FormatDouble, out var v) >= 0 ? v : 0);
+
+    /// <summary>读一个整数属性; 属性不可用(未加载/无视频轨)时返回 -1。</summary>
+    public long GetLong(string name) =>
+        !_disposed && MpvNative.mpv_get_property_long(_handle, name, MpvNative.FormatInt64, out var v) >= 0 ? v : -1;
 
     public bool GetFlag(string name) =>
         !_disposed && MpvNative.mpv_get_property_int(_handle, name, MpvNative.FormatFlag, out var v) >= 0 && v != 0;
@@ -359,7 +381,7 @@ public sealed class MpvPlayer : IDisposable
                         var msg = Marshal.PtrToStructure<MpvNative.MpvEventLogMessage>(ev.Data);
                         var text = msg.Text == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(msg.Text) ?? "";
                         var prefix = msg.Prefix == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(msg.Prefix) ?? "";
-                        _log?.Invoke("[mpv] " + prefix + text);
+                        EmitLog(prefix, text);
                         LogMessage?.Invoke(this, new MpvLogEventArgs(prefix, "", text));
                         break;
                     }

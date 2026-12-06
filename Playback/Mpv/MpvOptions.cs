@@ -93,6 +93,11 @@ public static class MpvOptions
             // 网络流: 开缓存, 但不要因为缓存停顿而永远停住
             Pair("cache", "yes"),
             Pair("cache-pause", "yes"),
+            // ★ 2026-12 实机日志: B 站 CDN 上 HTTP/2 多路复用频繁报
+            //   "curlStream error in the HTTP/2 framing layer" / "curlFailure when receiving data"
+            //   (一份日志 58 次, 伴随卡顿与 A/V desync)。mpv 内置 libcurl 后端支持强制 HTTP/1.1,
+            //   牺牲少量复用收益换稳定连接。
+            Pair("curl-http-version", "1.1"),
             Pair("audio-stream-silence", o.AudioStreamSilence ? "yes" : "no"),
             Pair("network-timeout", "15"),
         };
@@ -159,6 +164,12 @@ public static class MpvOptions
         var smooth = r.SmoothMotion && !r.IsLive;
         list.Add(Pair("video-sync", smooth ? "display-resample" : "audio"));
         list.Add(Pair("interpolation", smooth ? "yes" : "no"));
+
+        // ★ 2026-12: 长视频单连接被 CDN 限速/回收时, mpv 文档建议把可 seek 流拆成
+        //   固定大小的 Range 请求; 实机日志里 50~140MB 偏移处的 curl 重试正是这种长连接。
+        //   直播是非 seekable 流, 该选项会被忽略, 不传。
+        if (!r.IsLive)
+            list.Add(Pair("curl-max-request-size", "32MiB"));
 
         // ★ 2026-12: 真正决定网络缓冲的是 cache-secs(不是 demuxer-readahead-secs);
         //   mpv 文档明确 cache 开启时 cache-secs 会覆盖 readahead-secs。两个都写,

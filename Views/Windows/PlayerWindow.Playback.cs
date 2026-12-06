@@ -610,12 +610,13 @@ public partial class PlayerWindow : FluentWindow
 
     // ------------------------------------------------------------ seek 后音频自愈
 
-    // ------------------------------------------------------------ 画面冻住自愈(2026-11-22, mpv)
+    // ------------------------------------------------------------ 视频流损坏自愈(2026-11-22, mpv)
     //
     // ★ 症状(用户实测): 拖动进度条后, 画面停在最后一帧、声音继续 —— mpv 的音频时钟还在走。
     //   native log 里能看到视频那条连接 TLS reset 后重连, 音频流不受影响。
-    //   VLC 的时间轴会跟着画面一起停, 原来的卡顿检测能兜住; mpv 不会, 所以单独用
-    //   "时间在走 + 帧号不动" 判死(引擎侧 MpvEngine.CheckVideoStall 抛 VideoStalled)。
+    //   VLC 的时间轴会跟着画面一起停, 原来的卡顿检测能兜住; mpv 不会。
+    //   ⇒ 由引擎侧从 mpv/ffmpeg 的 warn 日志判定(解码连续报错 / 音画失步),
+    //     见 DecodeErrorPolicy 与 MpvEngine.OnLogMessage。
     private long _videoStallRecoverAt = -1;
 
     private void HandleVideoStalled()
@@ -627,7 +628,7 @@ public partial class PlayerWindow : FluentWindow
         if (_videoStallRecoverAt >= 0 && now - _videoStallRecoverAt < 30_000) return;
         _videoStallRecoverAt = now;
         var target = _lastKnownMs > 0 ? _lastKnownMs : 0;
-        PlayerLog.Write($"[VideoStall] 时间在走但画面停住 → 重建自愈 at={target}ms\n" + _engine.Diagnostics);
+        PlayerLog.Write($"[VideoStall] 解码报错/音画失步 → 重建自愈 at={target}ms\n" + _engine.Diagnostics);
         RebuildMediaAndSeek(target, loadingText: "正在恢复画面…");
     }
 

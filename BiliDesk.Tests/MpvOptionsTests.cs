@@ -151,6 +151,24 @@ public class MpvOptionsTests
     }
 
     [Fact]
+    public void 网络后端强制HTTP11以减少CDN的HTTP2断流()
+    {
+        // 实机日志：B 站 CDN 上 curlStream/HTTP2 framing 错误频繁，伴随卡顿与 A/V desync。
+        var opts = MpvOptions.BuildGlobal(new MpvGlobalOptions());
+        Assert.Contains(opts, kv => kv.Key == "curl-http-version" && kv.Value == "1.1");
+    }
+
+    [Fact]
+    public void 点播把长连接拆成固定Range请求_直播不拆()
+    {
+        var vod = MpvOptions.BuildStreamOptions(new MpvMediaRequest { Url = "u" });
+        Assert.Contains(vod, kv => kv.Key == "curl-max-request-size" && kv.Value == "32MiB");
+
+        var live = MpvOptions.BuildStreamOptions(new MpvMediaRequest { Url = "u", IsLive = true });
+        Assert.DoesNotContain(live, kv => kv.Key == "curl-max-request-size");
+    }
+
+    [Fact]
     public void 播完停在最后一帧而不是拆掉视频输出()
     {
         var opts = MpvOptions.BuildGlobal(new MpvGlobalOptions());

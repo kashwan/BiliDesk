@@ -64,7 +64,7 @@ public sealed class MpvEngineHost : IDisposable
     /// <summary>mpv 原生缓存缓冲状态。</summary>
     public event EventHandler<PlayerBufferingEventArgs>? BufferingChanged;
 
-    /// <summary>mpv 侧检测到"时间在走、画面停住"时触发(见 MpvEngine.CheckVideoStall)。</summary>
+    /// <summary>mpv 侧检测到视频流损坏(解码连续报错/音画失步)时触发(见 MpvEngine.OnLogMessage)。</summary>
     public event EventHandler? VideoStalled;
 
     public PlayerState State => _engine?.State ?? PlayerState.Idle;

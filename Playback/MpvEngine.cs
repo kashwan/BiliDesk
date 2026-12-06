@@ -24,24 +24,16 @@ public sealed class MpvEngine : IDisposable
     private readonly MpvPlayer _player;
     private readonly TimeChangeThrottle _timeThrottle = new();
     private readonly Action<string>? _log;
-    private long _frameNumber = -1;
-    private string? _videoCodec;
-    private long _stallWindowAt = -1;
-    private long _stallWindowTimeMs = -1;
-    private long _stallWindowFrame = -1;
-    private int _stallStreak;
+    private readonly DecodeErrorPolicy _decodeStall = new();
     private long _startMs;
     private bool _isLive;
-    private readonly string _requestedHwdec;
     private readonly bool _smoothMotion;
     private int _loadGeneration;
-    private int _decodeErrors;
-    private long _decodeWindowAt = -1;
-    private long _lastDecodeStallAt = -1;
     private bool _pausedForCache;
     private int _cachePercent;
     private bool _endRaised;
     private bool _fileLoadedForCurrent;
+    private bool _hwdecLoggedForCurrent;
     private PlayerState _state = PlayerState.Idle;
     private bool _disposed;
     private int _disposeStarted;
@@ -50,7 +42,6 @@ public sealed class MpvEngine : IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         _log = options.Log;
-        _requestedHwdec = options.Hwdec;
         _smoothMotion = options.SmoothMotion && !options.Headless;
         _player = new MpvPlayer(
             new MpvGlobalOptions
@@ -68,7 +59,7 @@ public sealed class MpvEngine : IDisposable
         _player.EndFile += OnEndFile;
         _player.PropertyChanged += OnPropertyChanged;
         _player.LogMessage += OnLogMessage;
-        _player.PlaybackRestarted += (_, _) => PlaybackRestarted?.Invoke(this, EventArgs.Empty);
+        _player.PlaybackRestarted += OnPlaybackRestarted;
         _player.Seeked += (_, _) => Seeked?.Invoke(this, EventArgs.Empty);
     }
 
@@ -122,7 +113,10 @@ public sealed class MpvEngine : IDisposable
     /// <summary>缓存缓冲状态变化(来自 mpv paused-for-cache, 不是我们自己推断的)。</summary>
     public event EventHandler<PlayerBufferingEventArgs>? BufferingChanged;
 
-    /// <summary>时间在走、但视频帧号不再前进(2026-11-22: mpv 下拖动后视频流重连、画面冻结的兜底信号)。</summary>
+    /// <summary>
+    /// 视频流已损坏、该重建 input(2026-12: 信号来自 mpv/ffmpeg 的 warn 日志,
+    /// 判定规则见 <see cref="DecodeErrorPolicy"/>)。
+    /// </summary>
     public event EventHandler? VideoStalled;
 
     /// <summary>诊断快照(写日志/用户反馈用): 一次给出引擎侧关键状态。</summary>
@@ -135,7 +129,8 @@ public sealed class MpvEngine : IDisposable
           .Append(" rate=").Append(Rate.ToString("0.##", CultureInfo.InvariantCulture))
           .Append(" volume=").Append(Volume)
           .Append(" mute=").Append(Mute)
-          .Append(" frames=").Append(_frameNumber)
+          .Append(" avsync=").Append(_player.GetString("avsync"))
+          .Append(" frames=").Append(ReadFrameNumber())
           .Append('\n');
         sb.Append("video=").Append(_player.GetString("video-codec"))
           .Append(" audio=").Append(_player.GetString("audio-codec-name"))
@@ -176,18 +171,12 @@ public sealed class MpvEngine : IDisposable
         _startMs = media.StartMs;
         _isLive = media.IsLive;
         _loadGeneration++;
-        _frameNumber = -1;
-        _stallWindowAt = -1;
-        _stallWindowTimeMs = -1;
-        _stallWindowFrame = -1;
-        _stallStreak = 0;
-        _decodeErrors = 0;
-        _decodeWindowAt = -1;
-        _lastDecodeStallAt = -1;
+        _decodeStall.Reset();
         _pausedForCache = false;
         _cachePercent = 0;
         _endRaised = false;
         _fileLoadedForCurrent = false;
+        _hwdecLoggedForCurrent = false;
         _timeThrottle.Reset();
         return _player.Load(request) >= 0;
     }
@@ -239,113 +228,57 @@ public sealed class MpvEngine : IDisposable
     }
 
     /// <summary>
-    /// 视频卡死检测: 每 ~2 秒看一次"时间推进了多少 / 帧号动没动"。
-    /// ★ 只把"时间在走 + 帧号不动"当卡死 —— 暂停/缓冲时两者都不动, 不能误判。
-    /// ★★ 帧号**直接读属性**而不是用观察到的值: 观察事件在部分片源上收不到/恒为 0,
-    ///    会把它误判成"画面停住"(实测: 起播 2 秒就触发一次假自愈)。
-    /// ★★ 连续两个窗口都不动才判定, 且起播 5 秒内不判 —— 起播缓冲阶段帧号本来就可能滞后。
-    /// </summary>
-    private void CheckVideoStall(long timeMs)
-    {
-        // mpv 自己说在等缓存: 这不是“画面冻结”, 不能触发解码/视频流自愈。
-        if (_pausedForCache)
-        {
-            _stallWindowAt = -1;
-            _stallStreak = 0;
-            return;
-        }
-        if (string.IsNullOrEmpty(_videoCodec))
-        {
-            _stallWindowAt = -1;
-            _stallStreak = 0;
-            return;
-        }
-
-        var frames = ReadFrameNumber();
-        if (frames <= 0 || timeMs < 5000)
-        {
-            _stallWindowAt = -1;
-            _stallStreak = 0;
-            return;
-        }
-
-        var now = Environment.TickCount64;
-        if (_stallWindowAt < 0)
-        {
-            _stallWindowAt = now;
-            _stallWindowTimeMs = timeMs;
-            _stallWindowFrame = frames;
-            return;
-        }
-
-        if (now - _stallWindowAt < 2000) return;
-
-        var advanced = timeMs - _stallWindowTimeMs;
-        var framesMoved = frames != _stallWindowFrame;
-        if (advanced > 1500 && !framesMoved)
-        {
-            _stallStreak++;
-            if (_stallStreak >= 2) VideoStalled?.Invoke(this, EventArgs.Empty);
-        }
-        else
-        {
-            _stallStreak = 0;
-        }
-
-        _stallWindowAt = now;
-        _stallWindowTimeMs = timeMs;
-        _stallWindowFrame = frames;
-    }
-
-    /// <summary>
-    /// 用 mpv 的 warn 日志兜底: 硬件解码器连续报 "Error while decoding / Invalid NAL"
-    /// 说明视频流已经被 CDN 的断流/重连弄坏了(2026-11-22 实测: 音频继续、画面冻住,
-    /// 但时间在走, 原来的 Time 卡顿检测完全看不到)。
+    /// 用 mpv 自己的 warn 兜底: 解码器连续报错 / mpv 自己报音画失步
+    /// 都说明视频流已经被 CDN 的断流/重连弄坏了
+    /// (实机: 音频继续、画面冻住, 但 time-pos 跟着音频走, 位置冻结检测看不到)。
+    /// 文案名单与阈值在 <see cref="DecodeErrorPolicy"/> —— 那里记了“为什么旧名单漏掉了 HEVC”。
     /// </summary>
     private void OnLogMessage(object? sender, MpvLogEventArgs e)
     {
         if (_disposed) return;
-        var text = e.Text;
-        if (!text.Contains("Error while decoding", StringComparison.Ordinal) &&
-            !text.Contains("Invalid NAL", StringComparison.Ordinal) &&
-            !text.Contains("Error splitting", StringComparison.Ordinal))
-            return;
-
-        var now = Environment.TickCount64;
-        if (_decodeWindowAt < 0 || now - _decodeWindowAt > 10_000)
-        {
-            _decodeWindowAt = now;
-            _decodeErrors = 0;
-        }
-
-        _decodeErrors++;
-        if (_decodeErrors < 3) return;
-        if (_lastDecodeStallAt >= 0 && now - _lastDecodeStallAt < 30_000) return;
-
-        _lastDecodeStallAt = now;
-        _decodeErrors = 0;
-        _log?.Invoke("[mpv] 连续解码错误 → 判定视频流损坏, 触发自愈\n");
+        if (!_decodeStall.Tick(e.Text, Environment.TickCount64)) return;
+        _log?.Invoke("[mpv] 解码错误/音画失步 → 判定视频流损坏, 触发自愈\n");
         VideoStalled?.Invoke(this, EventArgs.Empty);
     }
 
-    private long ReadFrameNumber() => _frameNumber;
+    /// <summary>当前已渲染的帧序号(现读属性, 仅用于诊断快照)。</summary>
+    private long ReadFrameNumber() => _player.GetLong("estimated-frame-number");
+
+    /// <summary>
+    /// 首帧/seek 后播放恢复。
+    ///
+    /// ★ 2026-12: 硬解实际生效情况只能在这里读 —— FILE_LOADED 时解码器尚未初始化,
+    ///   hwdec-current 是空串。这里只在每条 input 上报一次, 避免 seek 时刷屏。
+    /// </summary>
+    private void OnPlaybackRestarted(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        if (!_hwdecLoggedForCurrent)
+        {
+            _hwdecLoggedForCurrent = true;
+            var requested = _player.GetString("hwdec");
+            var current = _player.GetString("hwdec-current");
+            var interop = _player.GetString("hwdec-interop");
+            _log?.Invoke($"[mpv] hwdec 实际生效: {current}" +
+                         (string.IsNullOrEmpty(interop) ? "" : $" interop={interop}") +
+                         $" (请求 {requested})\n");
+            // 显式选了某个后端但实际没用上(显卡/驱动不支持): 明确记一条, 不静默
+            if (!string.IsNullOrEmpty(requested) && requested is not ("auto-safe" or "auto" or "auto-copy") &&
+                !string.Equals(current, requested, StringComparison.Ordinal))
+            {
+                _log?.Invoke($"[mpv] 硬解回退: 请求 {requested}, 实际 {current}(显卡/驱动不支持或后端初始化失败)\n");
+            }
+        }
+        PlaybackRestarted?.Invoke(this, EventArgs.Empty);
+    }
 
     private void OnFileLoaded(object? sender, EventArgs e)
     {
         if (_disposed) return;
         _state = PlayerState.Playing;
         _fileLoadedForCurrent = true;
-        _videoCodec = _player.GetString("video-codec");
-        var requested = _player.GetString("hwdec");
-        var current = _player.GetString("hwdec-current");
-        _log?.Invoke($"[mpv] file-loaded hwdec={requested}/{current} " +
+        _log?.Invoke($"[mpv] file-loaded codec={_player.GetString("video-codec")} " +
                      $"audio-stream-silence={_player.GetString("audio-stream-silence")}\n");
-        // 显式选了某个后端但实际没用上(常见于显卡/驱动不支持): 明确记一条, 不静默
-        if (!string.IsNullOrEmpty(requested) && requested is not ("auto-safe" or "auto" or "auto-copy") &&
-            !string.Equals(current, requested, StringComparison.Ordinal))
-        {
-            _log?.Invoke($"[mpv] 硬解回退: 请求 {requested}, 实际 {current}(显卡/驱动不支持或后端初始化失败)\n");
-        }
         Playing?.Invoke(this, EventArgs.Empty);
 
         // ★ 2026-11-22: mpv 的 `start` 选项在个别片源/线路上不生效, 会从 0 起播;
@@ -411,15 +344,8 @@ public sealed class MpvEngine : IDisposable
                 if (ms < 0) return;
                 if (_timeThrottle.ShouldRaise(Environment.TickCount64))
                     TimeChanged?.Invoke(this, new PlayerTimeChangedEventArgs(ms));
-                CheckVideoStall(ms);
                 break;
             }
-            case "estimated-frame-number":
-                _frameNumber = e.Value is long f ? f : _frameNumber;
-                break;
-            case "video-codec":
-                _videoCodec = e.Value as string;
-                break;
             case "duration":
             {
                 // 直播的 duration 是滚动窗口, 不能传给上层(否则 "00:00 / 00:17")
