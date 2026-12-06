@@ -29,7 +29,7 @@
             而显式写成 `<TextBlock FontFamily="Segoe Fluent Icons,..."/>` 就一直没事:
             那是元素上的**局部值**, 优先级高于任何 Style setter。
 
-            默认字体统一由 `Views/FluentWindow.cs` 在窗口上设（值与此处原本写的完全一致），
+            默认字体统一由 `Views/Windows/FluentWindow.cs` 在窗口上设（值与此处原本写的完全一致），
             所有窗口都继承 FluentWindow, 所以删掉这一行对普通文字是**零影响**,
             只是把"字体只能靠隐式样式指定"这个陷阱彻底拆掉了。
         -->

@@ -15,7 +15,7 @@ namespace BiliDesk.Helpers;
 ///
 /// ## 生效链路(与 UiScale / WheelScroll 同一套路: 配置驱动的静态值)
 ///   SettingsStore.Load 末尾 → <see cref="SetFromSettings"/> → <see cref="Current"/> 落定;
-///   所有窗口继承 Views/FluentWindow, 构造时读 Current, 并订阅 <see cref="Changed"/> 即时换字体。
+///   所有窗口继承 Views/Windows/FluentWindow, 构造时读 Current, 并订阅 <see cref="Changed"/> 即时换字体。
 ///   弹幕层在 LibVLC 的独立浮层可视树里, 不跟窗口继承走 —— PlayerWindow 在 AddDanmaku 里
 ///   显式设字体, 并订阅 Changed 走 ApplyDanmakuLook 清屏重建(字宽变了, 泳道/追尾校验失效)。
 ///
@@ -50,7 +50,7 @@ public static class UiFont
     public const string FilePrefix = "file:";
 
     /// <summary>
-    /// 默认字体栈。★ 原写死在 Views/FluentWindow 构造函数里, 2026-11-14 搬到这里作单一来源 ——
+    /// 默认字体栈。★ 原写死在 Views/Windows/FluentWindow 构造函数里, 2026-11-14 搬到这里作单一来源 ——
     /// FluentWindow 与设置页「默认」项的预览都引用它, 别在别处再抄一份。
     /// </summary>
     public const string DefaultSource =
