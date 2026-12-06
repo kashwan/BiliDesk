@@ -13,8 +13,9 @@ Views/Windows/Main/* / Views/Pages/* ─ 主界面导航（MainWindow 8 个分�
 ViewModels/* ─────────────────── MVVM（页面级 ViewModel + SettingsViewModel 分部）
    │
 Services/* ───────────────────── 业务：Services/Api/（ApiClient.* 按接口域拆分）、
-   │                            SettingsStore.*、PlayerService、BufferPolicy、
-   │                            SponsorBlock、缓存、日志
+   │                            Services/Diagnostics/（PlayerLog / DiagnosticsState /
+   │                            崩溃转储 / 诊断报告 / UI 冻结看门狗）、
+   │                            SettingsStore.*、PlayerService、BufferPolicy、缓存
    │
 Views/Windows/Player/PlayerWindow.* ─ 播放器窗口（27 个分部：Playback / Recovery / Loading /
    │                            Danmaku / Subtitle / Chapters / MiniWindow / …）
