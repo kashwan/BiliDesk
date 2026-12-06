@@ -28,7 +28,7 @@
 
 ## 🔀 仓库关系
 
-本项目是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `restructure-mpv-core` mpv 分支：已移除 VLC，只保留 mpv 播放内核；源码在仓库根目录，不使用原仓库 `main` 的嵌套结构。上游基线、cherry-pick 检查单与分支维护方式见 [`docs/maintenance.md`](docs/maintenance.md)。
+本项目是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `mpv-core` mpv 分支：已移除 VLC，只保留 mpv 播放内核；源码在仓库根目录，不使用原仓库 `main` 的嵌套结构。上游基线、cherry-pick 检查单与分支维护方式见 [`docs/maintenance.md`](docs/maintenance.md)。
 
 ## ✨ 功能特性
 
@@ -102,7 +102,7 @@
 需要 Windows 10+ 与 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（x64）。
 
 ```powershell
-git clone --branch restructure-mpv-core https://github.com/kashwan/BiliDesk.git
+git clone --branch mpv-core https://github.com/kashwan/BiliDesk.git
 cd BiliDesk
 dotnet build BiliDesk.csproj -c Release
 ```

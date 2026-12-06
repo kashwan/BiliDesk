@@ -10,7 +10,7 @@ on:
       ref:
         description: 'Source ref to build'
         required: true
-        default: 'restructure-mpv-core'
+        default: 'mpv-core'
         type: string
       app_version:
         description: '程序版本（安装器与「关于」页显示的版本，如 1.9.1；与 tag 无关）'
@@ -70,8 +70,8 @@ jobs:
             - 测试标签：`${{ inputs.tag }}`（只用于区分构建批次，不参与版本比较）
             - 同步说明：${{ inputs.sync_note }}
             - 播放内核：libmpv（已移除 VLC）；使用 shinchiro x86-64-v3 / AVX2 构建，需要 CPU 支持 AVX2
-            - 功能与快捷键：https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core#-功能特性
-            - 架构与开发说明：https://github.com/kashwan/BiliDesk/tree/restructure-mpv-core/docs
+            - 功能与快捷键：https://github.com/kashwan/BiliDesk/tree/mpv-core#-功能特性
+            - 架构与开发说明：https://github.com/kashwan/BiliDesk/tree/mpv-core/docs
 
             ${{ inputs.notes }}
 

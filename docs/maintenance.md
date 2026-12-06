@@ -4,7 +4,7 @@
 
 - 上游基线：[`ABING1111/BiliDesk`](https://github.com/ABING1111/BiliDesk) 的 `main`；仅选择性 cherry-pick 与 mpv 分支无关的修复，不整支合并。
 - 技术来源：[`ABING1111/BiliDesk#117`](https://github.com/ABING1111/BiliDesk/pull/117)（`YuiYuK1:feat/mpv-core`）。该 PR 仍是 Draft，本发行线在其基础上重构并继续独立维护。
-- 本发行线是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `restructure-mpv-core` 分支；`main` 保留为历史/CI 过渡分支，不再用于源码发布。
+- 本发行线是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `mpv-core` 分支；`main` 保留为历史/CI 过渡分支，不再用于源码发布。
 - 上游旧版本 tag/Release 仅作历史记录；当前安装包只从本发行线产生。
 
 ## Cherry-pick 上游提交后的检查

@@ -12,7 +12,7 @@
 ## 2. 首次构建
 
 ```powershell
-git clone --branch restructure-mpv-core https://github.com/kashwan/BiliDesk.git
+git clone --branch mpv-core https://github.com/kashwan/BiliDesk.git
 cd BiliDesk
 
 # libmpv 不进仓库（约 122MB）。用仓库里的脚本取最新稳定版：
@@ -132,7 +132,7 @@ powershell -ExecutionPolicy Bypass -File 发布.ps1 -FixIntegrity
 
 | 工作流 | 触发 | 作用 |
 | --- | --- | --- |
-| `ci.yml` | push / PR 到 `restructure-mpv-core` | Build + Test，**第一道编译关口** |
+| `ci.yml` | push / PR 到 `mpv-core` | Build + Test，**第一道编译关口** |
 | `build-package.yml` | 被调用 / 手动 | 调 `.github/scripts/fetch-libmpv.ps1` 取最新**稳定版** libmpv（拒绝 prerelease/draft、校验归档 sha256、核对 DLL 内嵌 commit）、构建、打包、上传安装器与 provenance |
 | `release.yml` | 手动 | 调 `build-package.yml`，把安装包 + `libmpv-provenance.json` 挂到 Release |
 | `package.yml` | 手动 | 只打包、不发 Release（排障用） |
@@ -142,7 +142,7 @@ powershell -ExecutionPolicy Bypass -File 发布.ps1 -FixIntegrity
 ```powershell
 gh workflow run build-release --repo kashwan/BiliDesk `
   -f tag=v1.9.1-mpv-pre-20261207-1 `
-  -f ref=restructure-mpv-core `
+  -f ref=mpv-core `
   -f prerelease=true `
   -f app_version=1.9.1 `
   -f sync_note="无上游同步" `

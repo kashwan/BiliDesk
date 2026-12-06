@@ -1,6 +1,6 @@
 # 变更记录
 
-本文件记录 `restructure-mpv-core` 分支（VLC → libmpv 迁移线）相对上游 `main` 的关键变更。
+本文件记录 `mpv-core` 分支（VLC → libmpv 迁移线）相对上游 `main` 的关键变更。
 按主题组织而不是按 commit 罗列——重点写**为什么改**，因为这些都是踩过坑之后的结论。
 逐条 commit 历史见 `git log`。
 

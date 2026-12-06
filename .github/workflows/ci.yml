@@ -2,9 +2,9 @@ name: ci
 
 on:
   push:
-    branches: [restructure-mpv-core]
+    branches: [mpv-core]
   pull_request:
-    branches: [restructure-mpv-core]
+    branches: [mpv-core]
   workflow_dispatch:
 
 permissions:

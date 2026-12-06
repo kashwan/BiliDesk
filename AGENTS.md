@@ -6,7 +6,7 @@
 ## 项目一句话
 
 B 站第三方 Windows 桌面客户端：WPF + .NET 10 + libmpv（VLC 已完全移除）。
-本仓库是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `restructure-mpv-core` 分支，
+本仓库是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `mpv-core` 分支，
 **源码平铺在仓库根目录**，不使用上游 `main` 的嵌套结构。
 
 ## 构建与验证（先读这条）
@@ -19,7 +19,7 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 ```
 
 - 在 Linux/macOS 上 `dotnet build` 会因 `net10.0-windows` + WPF 直接失败，**没有本地替代方案**。
-- 没有 Windows 机器时，**CI 就是第一道真实编译关口**：推到 `restructure-mpv-core` 会触发
+- 没有 Windows 机器时，**CI 就是第一道真实编译关口**：推到 `mpv-core` 会触发
   `.github/workflows/ci.yml`（Build + Test）。历史上的两次"本机没编译就提交"都是靠 CI 才发现的
   （`static class` 有状态、枚举改签名），所以**不要把 CI 当可选步骤**。
 - 单元测试只覆盖纯逻辑类（解析器 / 策略 / 工具类），**不碰 WPF 与 libmpv**。
@@ -109,7 +109,7 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
 
 ## 提交与发布
 
-- 分支：`restructure-mpv-core`；远端 `fork` = `kashwan/BiliDesk`，`origin` = `ABING1111/BiliDesk`（上游）。
+- 分支：`mpv-core`；远端 `fork` = `kashwan/BiliDesk`，`origin` = `ABING1111/BiliDesk`（上游）。
 - commit message 用中文，格式 `fix(player): …` / `feat(ui): …`，正文写清"为什么"与实机验证点。
 - push 前检查是否被自动插入 `Co-authored-by` 等字段，有就删掉。
 - 发布见 [`docs/development.md`](docs/development.md#发布)。
