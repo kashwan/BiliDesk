@@ -785,16 +785,26 @@ public partial class PlayerWindow : FluentWindow
 
     private async Task LoadUpAvatarAsync(string url)
     {
+        // ★ 先清掉上一条视频的头像位图: 新片没有头像(url 为空)或加载失败时,
+        //   播完页会继续贴上一张 —— 那是**别人**的脸(与"换片残留"同一类 bug)。
+        _upAvatarBitmap = null;
         if (string.IsNullOrEmpty(url)) return;
+        // ★ 代次闸: 换片后上一条的头像可能才刚解码完回来, 它会盖掉新片的(甚至把
+        //   _upAvatarBitmap 写回旧图)。与全站其它异步回填同一条规矩。
+        var epoch = _mediaEpoch;
         // 头像只有 40px 显示, 按小尺寸解码省内存
         var img = await CoverLoader.LoadAsync(url, 80);
         if (img == null) return;
         await Dispatcher.InvokeAsync(() =>
         {
+            if (_closing || epoch != _mediaEpoch) return;
             var brush = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
             brush.Freeze();
             UpAvatarBox.Background = brush;
             UpAvatarFallback.Visibility = Visibility.Collapsed;
+            // 播完页那枚 44px 圆框复用同一份位图, 不重复下载/解码(见 PlayerWindow.EndPage.cs)
+            _upAvatarBitmap = img;
+            if (_endPageVisible) ApplyEndUpAvatar(img);
         });
     }
 

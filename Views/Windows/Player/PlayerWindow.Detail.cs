@@ -272,6 +272,9 @@ public partial class PlayerWindow : FluentWindow
         // 自动连播: 这份列表就是"固定播放队列"(只有会话起点那一份会被采纳, 见实现说明)
         ApplyAutoPlayVideoChain(bvid, items);
 
+        // 播完页可能正显示着(用户在播完页上改了设置/换了片又重新播完): 推荐网格同步刷新。
+        if (_endPageVisible) RefreshEndRelated();
+
         if (showPanel)
         {
             // 先挂第一批(与旧行为一致: 打开播放器先看到 8 条, 不一下铺满 40 条)
@@ -343,6 +346,8 @@ public partial class PlayerWindow : FluentWindow
         if (!Svc.Settings.ShowRelatedVideos)
         {
             ClearRelatedPanel();
+            // 播完页同样要跟着收起推荐区(用户明确说过不想看推荐)。
+            if (_endPageVisible) RefreshEndRelated();
             if (IsRestoringInfoScrollForCurrentVideo) FinishInfoScrollRestore(restoreOffset: false);
             return;
         }

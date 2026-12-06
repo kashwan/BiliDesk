@@ -278,7 +278,12 @@ public partial class PlayerWindow : FluentWindow
         // 进度显示的两个基线一并清: 不清的话"尾部只进不退"钳制会把新片钉在上一片的旧进度上
         _anchorMs = -1;
         _displayedMs = -1;
-        if (EndOverlay != null) EndOverlay.Visibility = Visibility.Collapsed;
+        // 播完页同属"上一条视频"的界面内容: 换片瞬间收起(并放开背景位图引用)。
+        // ★ 走统一入口 HideEndPage, 不再裸赋值 EndOverlay.Visibility —— 那会漏掉
+        //   背景图引用、倒计时胶囊与 _endPageVisible 三个状态。
+        // ★ restoreControls 保持默认 true: ShowEndPage 收掉了控制栏, 换片后必须还回来,
+        //   否则新片起播时控件栏一直是隐形的(要等鼠标动一下才出现)。
+        HideEndPage();
         // 进度条默认可用; 直播那条路会再把它置灰
         if (ProgressSlider != null) ProgressSlider.IsEnabled = true;
         // 弹幕按钮的可用性取决于 _isLive / _isLocalPlayback, 调用方都已在这之前设好这两个标志
@@ -403,6 +408,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_resumeAfterSwitchMs), nameof(_ended), nameof(_anchorMs), nameof(_anchorWall),
         nameof(_resumeIsSeekTarget),
         nameof(_displayedMs),
+        // 播完页(2026-12-05): 它的可见性属于"这一片" —— 换片必须收起(由 HideEndPage 统一做)。
+        //   登记在每片清单里, 否则 DEBUG 自检会点名"未登记字段"。
+        nameof(_endPageVisible),
         // "播完后的跳转"那两个闸(见 SeekTo 里 _ended 的分支): 描述的是本片末尾那次操作
         nameof(_seekAfterEndedGuard),
         // 跳转看门狗
@@ -546,6 +554,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_hasNormalPlacement), nameof(_placementSettling), nameof(_hasPlacementSettleSample), // 常规几何快照与稳定期(2026-11-14 重做)
         nameof(_windowPlacementSaved), // 本次窗口是否已落盘几何
         nameof(_seasonOpen),         // 合集面板的展开态: 用户开着面板连看几集是常态, 换片收起它很烦
+        // 播完页互动按钮组的实测宽度(纯 UI 测量缓存, 与"哪条视频"无关): 换片时保留,
+        // 由 ApplyEndHeaderResponsive 在重新布局时覆盖 —— 清成 0 只会让第一次判定用估算值。
+        nameof(_endInteractionActionsWidth),
         // ---- 2026-11-19 自动连播(见 PlayerWindow.Autoplay.cs) ----
         // ★ 一次连播会话本来就跨好几条视频, 所以这些字段**必须跨片保持**:
         //   ResetForNewMedia 里清了队列, 连播第二集就断在半路了。
