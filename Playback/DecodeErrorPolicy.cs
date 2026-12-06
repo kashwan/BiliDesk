@@ -22,7 +22,7 @@ namespace BiliDesk.Playback;
 ///
 /// ★ 文案是“错了就静默失效”的东西, 必须能被单测钉住。
 /// </summary>
-public static class DecodeErrorPolicy
+public sealed class DecodeErrorPolicy
 {
     /// <summary>判定为“解码失败”的日志片段(mpv/ffmpeg 原样输出)。</summary>
     private static readonly string[] DecodeMarkers =
