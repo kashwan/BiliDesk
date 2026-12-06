@@ -394,7 +394,7 @@ public partial class DynamicCard : UserControl
                 if (string.IsNullOrEmpty(bvid)) return;
                 await DownloadActions.ShowAndDownloadAsync(
                     bvid, 0, it.VideoTitle, QualityPreference.RequestQn(Svc.Settings.PreferredQualityQn),
-                    Window.GetWindow(this));
+                    Window.GetWindow(this), it.VideoCover);
             }, "可选清晰度与保存位置"));
             menu.Items.Add(CardMenu.MakeItem("加入稍后再看", "\uE7C1", async (_, _) => await AddWatchLaterAsync()));
             menu.Items.Add(new Separator());
