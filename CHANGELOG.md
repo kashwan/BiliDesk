@@ -4,9 +4,10 @@
 按主题组织而不是按 commit 罗列——重点写**为什么改**，因为这些都是踩过坑之后的结论。
 逐条 commit 历史见 `git log`。
 
-## 未发布 · 2026-12-07
+## 1.9.2 · 2026-12-07
 
-（打完 `1.9.2-mpv-pre-20261207-1` 之后的改动，会进下一个包。）
+> 下面第一段是**预发布 `v1.9.2-mpv-pre-20261207-1` 之后补的**，同样包含在本次正式版里；
+> 其余内容与预发布一致。
 
 ### 换片重置的自检从"Debug 日志"升级为"CI 契约测试"
 
@@ -27,8 +28,6 @@
 社区标注原数据源已停运，但这类能力以后可能换一个数据源或由别的分支实现。`docs/maintenance.md`
 补了处理方式：旧 hunk 仍然丢弃，但真要恢复时按**新功能**做（新协议/新隐私评估），
 旧实现以 `d19ea77^` 为参考而不是 revert。
-
-## 1.9.2-mpv-pre-20261207-1 · 2026-12-07
 
 ### 修复：评论区闪退（WPF 文本引擎 FailFast，上游 issue #155/#157/#158）
 
@@ -301,7 +300,7 @@ prerelease / draft 为假）→ 只认 `mpv-dev-x86_64-v3-*` → 用 asset diges
 顺带清掉 `SeekTo` 里三个**方法体逐字节相同**的分支（"片源可靠 / DASH 短跳 / DASH 长跳"），
 以及只服务于它们、在发起侧从未起作用的 `SeekSingleMaxMs`。真正的分叉在看门狗，那部分未动。
 
-## 1.9.1-mpv-pre-20261206-4 · 2026-12-06
+## 1.9.1-mpv-pre-20261206-4 · 2026-12-06（已并入 1.9.2）
 
 - **画面冻结自愈第一次真正生效**：`DecodeErrorPolicy` 补齐 HEVC 断流的三条报错文案
   （`Could not find ref with POC` / `Error constructing the frame RPS` /
@@ -312,7 +311,7 @@ prerelease / draft 为假）→ 只认 `mpv-dev-x86_64-v3-*` → 用 asset diges
   点播加 `curl-max-request-size=32MiB` 拆长连接。
 - **hwdec 上报时机**：改到第一次 `playback-restart`（`FILE_LOADED` 时 `hwdec-current` 还是空串）。
 
-## 1.9.1-mpv-pre-20261206-3 · 2026-12-06
+## 1.9.1-mpv-pre-20261206-3 · 2026-12-06（已并入 1.9.2）
 
 - **回退 `audio-files=`**：带查询串/逗号的音轨 URL 会让 `loadfile` 的 options 解析器报
   `Expected '=' and a value`，整条命令失败。恢复为 `FILE_LOADED` 后的 `audio-add`
@@ -320,7 +319,7 @@ prerelease / draft 为假）→ 只认 `mpv-dev-x86_64-v3-*` → 用 asset diges
 - **`errors.txt` 不再暴涨**：冻结诊断 / 启动诊断绕过轮转直接写盘，把带事件快照的报告
   反复追加到 16MB。统一走 `App.AppendWithRotation`（>1MB 轮转，历史 >4MB 只留最后 1MB）。
 
-## 2026-12-06（同日多批，未单独发版）
+## 2026-12-06 同日多批（未单独发版，已并入 1.9.2）
 
 ### 播放正确性
 
