@@ -228,6 +228,9 @@ public partial class SettingsStore
         // 详情栏展开把手(2026-11-28): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
         ShowInfoExpandGrip = s.ShowInfoExpandGrip;
 
+        // 点楼中楼直接开卡片(2026-12-04): 老配置缺字段 ⇒ false(保持原行为)。
+        ThreadClickOpensCard = s.ThreadClickOpensCard;
+
         // 自动连播(2026-11-19): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
         AutoPlayNext = s.AutoPlayNext;
 
@@ -494,6 +497,7 @@ public partial class SettingsStore
         OpenVideoOnComments = OpenVideoOnComments,
         ShowRelatedVideos = ShowRelatedVideos,
         ShowInfoExpandGrip = ShowInfoExpandGrip,
+        ThreadClickOpensCard = ThreadClickOpensCard,
         AutoPlayNext = AutoPlayNext,
         SubtitleEnabled = SubtitleEnabled,
         SubtitleLan = SubtitleLan,

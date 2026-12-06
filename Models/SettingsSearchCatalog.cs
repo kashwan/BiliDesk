@@ -155,6 +155,8 @@ public static class SettingsSearchCatalog
                 "暂停 静音 音频 缓冲 后台 播放"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "详情栏展开把手",
                 "详情栏 信息栏 展开 把手 铺满 评论 简介"),
+            new(TabPlayback, TabTitles[TabPlayback], "播放页", "点楼中楼直接打开详情卡",
+                "评论 楼中楼 详情 卡片 弹出 楼层"),
             new(TabPlayback, TabTitles[TabPlayback], "字幕", "自动显示字幕",
                 "字幕 cc ai 字幕 自动"),
             new(TabPlayback, TabTitles[TabPlayback], "字幕", "字幕字号",

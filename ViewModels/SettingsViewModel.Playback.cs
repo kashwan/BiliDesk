@@ -269,6 +269,27 @@ public partial class SettingsViewModel : ObservableObject
     public string OpenVideoOnCommentsHint =>
         "关闭时先显示简介。切换分 P 时保留当前标签。";
 
+    // ----------------- 点楼中楼直接开卡片(2026-12-04) -----------------
+
+    /// <summary>
+    /// 点楼中楼预览框时直接打开图文卡片(默认关)。关 = 保持原行为(右栏展开详情)。
+    /// </summary>
+    public bool ThreadClickOpensCard
+    {
+        get => Svc.Settings.ThreadClickOpensCard;
+        set
+        {
+            if (value == Svc.Settings.ThreadClickOpensCard) return;
+            Svc.Settings.SetThreadClickOpensCard(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ThreadClickOpensCardHint));
+        }
+    }
+
+    public string ThreadClickOpensCardHint => Svc.Settings.ThreadClickOpensCard
+        ? "点楼中楼会直接弹出图文卡片(覆盖播放器, 整层楼自动展开)"
+        : "点楼中楼在右侧信息栏展开评论详情; 开启后改为直接弹出图文卡片";
+
     // ----------------- 相关视频(2026-11-14) -----------------
 
     /// <summary>

@@ -415,6 +415,13 @@ public partial class SettingsStore
     public bool ShowInfoExpandGrip { get; set; } = true;
 
     /// <summary>
+    /// 点楼中楼预览框时直接打开评论卡片(默认**关**)。
+    /// ★ 行为在点击那一刻读本属性, 无需广播事件(改完立即生效)。
+    /// ★ 与 <see cref="Models.AppSettings.ThreadClickOpensCard"/> 是读写契约。
+    /// </summary>
+    public bool ThreadClickOpensCard { get; set; }
+
+    /// <summary>
     /// 自动连播(2026-11-19 新增, 默认**开**)。
     ///
     /// ★ 播完后自动播下一条: 多P 视频先接下一个 P, 再接合集/番剧的下一集,

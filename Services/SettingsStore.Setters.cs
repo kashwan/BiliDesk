@@ -72,6 +72,17 @@ public partial class SettingsStore
     }
 
     /// <summary>
+    /// 改「点楼中楼直接开卡片」并落盘。
+    /// ★ 不需要广播: 行为在点击那一刻读 <see cref="ThreadClickOpensCard"/>, 改完立即生效。
+    /// </summary>
+    public void SetThreadClickOpensCard(bool value)
+    {
+        if (ThreadClickOpensCard == value) return;
+        ThreadClickOpensCard = value;
+        Save();
+    }
+
+    /// <summary>
     /// 字幕设置变更。播放器据此即时同步(开关状态/当前语言/字号)。
     /// ★ 与 DanmakuSettingsChanged 同款语义: 设置页改动要立刻反映到正在播放的窗口。
     /// </summary>
