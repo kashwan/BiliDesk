@@ -34,9 +34,9 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 | `*.cs` / `*.xaml`（仓库根） | 只剩 `App`。`MainWindow` 已收进 `Views/Windows/Main/` |
 | `Playback/` | 播放内核抽象层：`MpvEngine`（语义翻译）、`MpvEngineHost`（HWND 绑定 / 生命周期）、`PlayerMedia`、**不依赖 Services 的播放策略**（`DecodeErrorPolicy` / `StallRecoveryPolicy` / `PlaybackEndPolicy` / `ResumePolicy`）。依赖 `SettingsStore` 的 `BufferPolicy` 仍留在 `Services/`，否则会形成反向依赖 |
 | `Playback/Mpv/` | libmpv 薄封装：`MpvNative`（P/Invoke）、`MpvPlayer`（事件线程）、`MpvOptions`（选项矩阵）、`MpvLogDeduper` |
-| `Services/` | 业务服务。`Services/Api/` = `ApiClient.*` 的 22 个分部（按接口域拆）；`Services/Diagnostics/` = `PlayerLog` / `DiagnosticsState` / `CrashDumpService` / `DiagnosticReportService` / `UiFreezePolicy` / `UiFreezeWatchdog`；`SettingsStore.*`、`PlayerService`、`BufferPolicy` 在根 |
+| `Services/` | 业务服务。`Services/Api/` = `ApiClient.*` 的 23 个分部（按接口域拆）；`Services/Diagnostics/` = `PlayerLog` / `DiagnosticsState` / `CrashDumpService` / `DiagnosticReportService` / `UiFreezePolicy` / `UiFreezeWatchdog`；`SettingsStore.*`、`PlayerService`、`BufferPolicy` 在根 |
 | `ViewModels/` | MVVM 层，`SettingsViewModel.*` 按设置分组拆 |
-| `Views/` | `Pages/`（主界面页）、`Windows/`（对话框等独立窗口 + 窗口基类 `FluentWindow`）、`Windows/Main/`（`MainWindow.*`，8 个分部）、`Windows/Player/`（`PlayerWindow.*`，34 个分部 + XAML）、`Controls/` |
+| `Views/` | `Pages/`（主界面页）、`Windows/`（对话框等独立窗口 + 窗口基类 `FluentWindow`）、`Windows/Main/`（`MainWindow.*`，8 个分部）、`Windows/Player/`（`PlayerWindow.*`，35 个分部 + XAML）、`Controls/` |
 | `Helpers/` | **不依赖可视树**的纯逻辑（单测落点）。`Helpers/Ui/` 是需要 WPF 的行为/动画/自绘面板，`Helpers/Interop/` 是 Win32 P/Invoke |
 | `Models/` | 数据模型、枚举、静态目录（`QualityPreference`、`SettingsSearchCatalog`）。**一个主题一个文件**：不再有 `MiscModels` / `*AndMessageModels` 这种杂项桶 |
 | `Themes/` `Assets/` | XAML 资源与图标 |

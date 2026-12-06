@@ -38,6 +38,10 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ResetForNewMedia()
     {
+        // 「N 人正在看」属于"这一条视频": 换片/进直播/开本地文件一律先停表并隐藏,
+        // 否则旧数字会挂在新片上, 或在直播/本地文件上残留一个无意义的人数。
+        StopOnlineViewers();
+
         // ★ 自动连播: 换片就收掉倒计时。本条换片可能是连播自己发起的(已经停表, 幂等),
         //   更可能是用户手动换的 —— 后者若还留着倒计时, 它会在新片播到一半时突然换走。
         //   注意: 会话状态(队列/起点)**这里不清**, 由 EnsureAutoPlaySession 显式决定。

@@ -648,6 +648,9 @@ public partial class PlayerWindow : FluentWindow
         PubDateText.Text = detail.Pubdate > 0
             ? DateTimeOffset.FromUnixTimeSeconds(detail.Pubdate).LocalDateTime.ToString("yyyy-MM-dd")
             : "";
+        // 「N 人正在看」(2026-12-06): 发布日期右侧的实时在线人数 —— 起表并立即首拉一次。
+        // 放在这里(_currentCid/_aid 已就绪)而不是 LoadVideoAsync 开头: 首拉要用真实 cid。
+        RestartOnlineViewers();
         UpNameText.Text = string.IsNullOrEmpty(detail.Owner) ? "UP 主" : detail.Owner;
         UpDescText.Text = "UP 主 mid: " + detail.OwnerMid;
         DescText.Text = string.IsNullOrEmpty(detail.Desc) ? "这个 UP 主很懒, 什么都没写~" : detail.Desc;
