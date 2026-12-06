@@ -84,6 +84,47 @@ EOF，而这一场其实还在继续。旧代码在 `PlaybackEndPolicy` 里把 `
   深色胶囊里，去掉深色底板；没有预览能力时退回「时间胶囊 + 章节胶囊」形态。
   顺手修三个圆角漏洞（`Border.CornerRadius` + `ClipToBounds` 只做矩形裁剪）。
 
+### 新增：搜索页类别与排序合并、吸顶胶囊投影、底部加载卡片、历史换片滚动保持
+
+- `5c48893`：类别胶囊与「综合排序 / 最新发布」合并到左上角同一行，排序默认收起成一颗与
+  胶囊等高的圆钮（新增 `Views/Controls/TabSortBox`）。展开后若右缘会压到搜索框，把搜索框
+  整个藏起来，收起后原样放回；不重叠就不藏。
+- `5c0b9da`：设置/收藏/历史/搜索页的吸顶胶囊加一层柔和投影（`CapsuleShadowEffect` /
+  `CapsuleShadowLayerStyle`）。投影挂在**空的投影底层**上 —— 挂到装文字的 Border 上会把
+  整棵子树栅格化导致文字发糊。
+- `f5f4c30`：新增 `Views/Controls/BottomLoadingCard`，把「加载中…」从滚动流里挪到固定吸附
+  内容区底部，首页/搜索/历史/稍后再看共用；历史换片用 `PlayerInfoScrollRestorePolicy` +
+  `PlayerWindow.InfoScroll` 占住旧 extent，修「切历史后快速下滑、又弹回原位置」。
+- `951b814`：单个 UP 的卡片墙改走空间投稿分页（综合动态只覆盖近期发过动态的投稿，
+  只发过图文/直播的 UP 会漏掉大量已投稿视频）。
+- `c70a499`：修最大化后自动隐藏任务栏无法贴边弹出 —— 最大化矩形宽高各减 1 物理像素，
+  打破 Windows 的「客户区盖满显示器 = 全屏」判定（`SHQueryUserNotificationState`）。
+
+### 新增：播放器窗口置顶、打开视频默认显示评论
+
+- `ae96abe`：顶栏加「窗口置顶」图钉（快捷键 `T`）。`ApplyTopmost()` 是 `Topmost` 的唯一
+  落点 —— 小窗与置顶是两个来源，退出小窗不能把用户自己开的置顶抹掉。不落盘，只活在本次窗口。
+- `e887960`：新增设置「打开视频时显示评论」（默认关）。只在**换了稿件**时套一次默认标签，
+  同一稿件切分 P / 重试保留用户手选的标签。
+
+### 新增：评论弹出式图文卡片、互动消息直达评论、私信分享卡片
+
+- `ea69e87`：评论操作行加「在卡片中查看」，把单条评论当图文动态精读（独立顶层窗口覆盖播放器，
+  遮罩能完整压住画面）。赞/踩/删复用播放器既有实现，与右栏双向同步。
+- `cfe3d58`：消息页「回复我的 / @我的 / 收到的赞」点击直接用评论卡片展示对应评论；
+  新增 `GetCommentsAsync(seekRpid:)` + `PlayVideoAndFocusComment` 定位并高亮目标评论。
+- `df6ac0e` / `3c48d9c`：图文类评论的「打开出处」改为应用内动态详情卡片；
+  动态 id **优先**从 `/opus/` 等地址取（图文挂专栏时 `subject_id` 是专栏 cv 号，
+  拿它请求详情必然失败）；同时修最大化后卡片错位（用客户区屏幕坐标而不是 `Left/Top`）。
+- `64373a2`：私信里的分享/视频推送消息解析成可点击卡片（`Helpers/MsgShareParser`）。
+
+### 新增：离线缓存页封面与中断下载
+
+- `10698de`：`Services/DownloadedVideoStore` 记录封面/BV 号/清晰度/时长；`Job` 增加
+  `Token` / `Cancel` / `Phase` / `Ratio`；`VideoDownloader` 全程走取消令牌，
+  `OperationCanceledException` 分支清理 `.part` 并提示「已取消下载」。
+- `18229fe`：右上角下载提示加「终止」按钮 —— 只让按钮参与命中测试，底板与文字仍穿透。
+
 ### 仓库整理：分支改名 `mpv-core`，清掉无产物引用的分支与 tag
 
 - 分支 `restructure-mpv-core` → **`mpv-core`**（GitHub 侧 API 重命名，默认分支自动跟随）。
