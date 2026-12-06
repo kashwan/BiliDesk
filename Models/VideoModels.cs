@@ -1,4 +1,5 @@
-﻿using System;
+﻿using BiliDesk.Helpers;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -124,7 +125,7 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     /// ★ 抽成纯函数是为了能单测 —— 换算错了「稍后再看」会把对勾加到别的视频头上。
     /// </summary>
     public static long ResolveAid(long aid, string? bvid)
-        => aid > 0 ? aid : Utils.UrlParser.BvToAv(bvid);
+        => aid > 0 ? aid : UrlParser.BvToAv(bvid);
 
     /// <summary>
     /// 直播间号。&gt;0 表示这条是**直播间**而不是视频稿件:
