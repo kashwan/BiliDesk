@@ -11,7 +11,7 @@
 # (2026-10-03 由 "Pulish" 更正为 "Publish" —— 这是拼写错误, 目录、脚本、.gitignore、.iss 一起改。)
 #
 # 用法(在仓库根目录):
-#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.9.1] [-FixIntegrity] [-SkipLibMpvFetch]
+#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.9.2] [-FixIntegrity] [-SkipLibMpvFetch]
 #
 # 注意: 这里的默认版本号要跟 App.AppVersion / csproj 的 <Version> / installer.iss 的
 # MyAppVersion 一起改 —— 它只用于版本一致性检查, 不参与文件名。
@@ -22,7 +22,7 @@
 #   libmpv\win-x64\libmpv-provenance.json; 本脚本只**读**那份记录校验 DLL 与生成 Release 附件。
 #   只有离线/自制构建才用 -SkipLibMpvFetch 跳过(此时没有 provenance, 会告警)。
 param(
-    [string]$Version = "1.9.1",
+    [string]$Version = "1.9.2",
     [switch]$FixIntegrity,
     [switch]$SkipLibMpvFetch
 )
