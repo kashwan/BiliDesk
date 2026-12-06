@@ -34,6 +34,12 @@ done
 
 - 把 `WriteLibVLCDebug` 改成 `PlayerLog.Write`。
 - 删掉 `StartVideoBackdropFix` / `ApplyHwndHostLetterboxBackground` 等 VLC 专用调用。
+- **SponsorBlock 相关 hunk 一律丢弃**：上游 2026-12 才移除这个功能，在那之前所有动到
+  `SponsorBlockService` / `SponsorSegment` / `SponsorMarks` / `SkipNotice` / 设置项
+  `SponsorBlockEnabled` / `SponsorBlockCategories` 的补丁，本分支都已经没有对应代码。
+  这类冲突不要"补一段兼容代码"，直接删掉整块 —— 服务已停运，留着只会把 BV 号继续发给第三方。
+- `PageTransition` / `UiTextScale` 是本分支**结构已分叉**的两块（策略层外提、令牌字典运行时生成），
+  上游再动它们时优先看语义而不是逐行对 patch。
 - 重新构建 + 跑测试后再发布。
 
 ## 发布
