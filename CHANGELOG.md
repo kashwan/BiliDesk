@@ -51,10 +51,6 @@ errors.txt 与崩溃转储里都看不到托管栈。只有换行点恰好落在
 发给第三方。整个功能（服务、模型、设置项、进度条色块、撤回提示条）一并删除；
 `PlayerWindow.Sponsor.cs` 里的 Toast 段抽成 `PlayerWindow.Toast.cs` 保留。
 
-### 版本号跟进上游
-
-`1.9.1` → `1.9.4`（四处同步：`App.xaml.cs` / `BiliDesk.csproj` / `installer.iss` / `发布.ps1`）。
-
 ### 修复：直播断流被当成「已播完」（移植上游 issue #146）
 
 B 站直播是一条长时间 FLV 长连接。断流 / CDN 节点轮换 / 转播切源都会让播放引擎发一次
