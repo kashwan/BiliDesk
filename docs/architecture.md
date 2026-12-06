@@ -39,7 +39,14 @@ Playback/Mpv/MpvNative ───────── P/Invoke
 
 `Helpers/` 按"能不能脱离 WPF 单测"分三档：根目录 = 纯逻辑，`Helpers/Ui/` = 需要 WPF 的
 行为/动画/自绘面板，`Helpers/Interop/` = Win32 P/Invoke。`Services/Api/` 收拢 `ApiClient.*` 的
-22 个分部。
+23 个分部。
+
+**字号 / 行距令牌**（`Helpers/Ui/UiTextScale.cs`）：XAML 里文字字号写 `{DynamicResource FsN}`、
+行距写 `{DynamicResource LhN}`、多行限高写 `{DynamicResource MhNxK}`，运行时由这个类往
+`Application.Resources` 里那本**运行时建的**令牌字典写值。改设置 = 改字典里的 Double，
+所有引用自动重新解析 —— 不遍历可视树，未创建的窗口也天然是新字号。
+图标字体不参与缩放（字形按方块尺寸设计）。`RichTextBox` 没有 `LineHeight` 依赖属性，
+评论/私信/简介的行距绑在 `FlowDocument` 上（`BindRichTextLineHeight`）。
 
 **但三个目录共用同一个命名空间**（`BiliDesk.Helpers` / `BiliDesk.Services`）：
 XAML 里有 31 处 `xmlns:h="clr-namespace:BiliDesk.Helpers"`，改命名空间要同步改 XAML，
