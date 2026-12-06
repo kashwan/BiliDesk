@@ -190,7 +190,9 @@ public partial class PlayerWindow : FluentWindow
         // 进度条画面预览属于"这一片"(2026-11-29): 快照信息/帧坐标/在途令牌全部清掉,
         // 并把图框收起来 —— 否则换片瞬间气泡上还挂着上一条视频的缩略图。
         _thumbPreview.Reset();
-        if (ProgressHintThumbFrame != null) ProgressHintThumbFrame.Visibility = Visibility.Collapsed;
+        // ★ 2026-12-06: 走 SetThumbFrameVisible 而不是直接收起图框 —— 它同时把时间胶囊
+        //   切回"图框下方"那个宿主, 否则换片后第一次悬停会是一个没有时间的空壳气泡。
+        SetThumbFrameVisible(false);
         if (ProgressHintImage != null) ProgressHintImage.Source = null;
         HideVolumePctHint();
         // ★ 换片时若正按着进度条: 除了清标志, 还必须**放掉鼠标捕获并复位 _isSeeking**
