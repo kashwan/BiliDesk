@@ -219,6 +219,13 @@ public partial class App : Application
         //   单实例闸门之后 —— 第二个实例不该再起一个看门狗。
         Svc.FreezeWatchdog = new UiFreezeWatchdog(Dispatcher);
         Svc.FreezeWatchdog.Start();
+
+        // ★ UI 延迟常驻监控(2026-12-05): 与看门狗互补 —— 看门狗抓"灾难级冻结"(>5s,
+        //   带现场快照), 这个抓"日常手感"(几十毫秒的持续卡顿, 每分钟出 p50/p95/max)。
+        //   没有它, 用户报"卡"时手里没有任何基线, 也验证不了某次优化到底有没有用。
+        Svc.UiLatency = new UiLatencyMonitor(Dispatcher);
+        Svc.UiLatency.Start();
+
         DiagnosticsState.Note("程序启动, 版本 " + AppVersion);
 
         // 顺带清理短视频的本地合流缓存(vcache)。
@@ -541,6 +548,10 @@ public partial class App : Application
         IsExiting = true;
         ReportNote("正常退出");
         DynamicNotifyService.Instance.Stop();
+        // ★ 2026-12-05: 这两份落盘已改成"后台合并写"(见 AsyncFileWriter), 退出前必须
+        //   同步排空在途写 —— 否则"最后一次写完就退出"会丢掉那一笔。
+        //   顺序放在 Stop 之后: Stop 不会再产生新的写入。
+        DynamicNotifyService.FlushPendingSaves();
         // 播放进度: 退出前把内存里的最后一次位置落盘(播放器关窗时通常已经写过, 这里是兜底)。
         Svc.PlaybackProgress.Flush();
         BiliDesk.Services.PlayerLog.Flush();
@@ -552,6 +563,7 @@ public partial class App : Application
         // 看门狗的探测线程是后台线程(不会拦退出), 但显式停掉更干净:
         // 退出时 Dispatcher 已经在停, 探测线程会一直等一个永远不会来的派发。
         Svc.FreezeWatchdog?.Stop();
+        Svc.UiLatency?.Stop();
         base.OnExit(e);
     }
 }

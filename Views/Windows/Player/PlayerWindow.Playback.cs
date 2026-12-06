@@ -1246,6 +1246,11 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
 
+        // ★ 诊断标记(2026-12-05): 重建 Media 要建新 input、重新拉流、重新建解码器 ——
+        //   是跳转/自愈路径里最重的一步, 也是最容易"看起来卡住"的地方。
+        //   冻结看门狗靠这个标记判断"卡在哪"(见 DiagnosticsState.BeginUiOperation)。
+        using var _rebuildScope = DiagnosticsState.BeginUiOperation("重建 Media");
+
         // 2026-12: VLC 的 :start-time / startTimeLocate 路径已删除。mpv 的 seek 可靠，
         // 统一"正常起播 + Playing 里设 Time"；重建不再传 Media 的起播位置。
 

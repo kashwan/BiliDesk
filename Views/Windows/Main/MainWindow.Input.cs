@@ -102,7 +102,10 @@ public partial class MainWindow : FluentWindow
             //   长时播放里封面位图/弹幕列表/评论树全靠终结器, 内存只涨不落(2026-12-06)。
             //   播放期走温和路径: 后台并发回收 + 256MB/5 分钟闸门, UI 线程不参与。
             if (Svc.Player.IsPlaying) { MemoryTrim.RequestPlaybackTrim(); return; }
-            MemoryTrim.RequestIdleRelease();
+            // ★ 这条路径跑在"窗口**还可见**、只是没人操作"的时刻 ——
+            //   传 IsVisible 让 MemoryTrim 改走温和路径, 不在用户眼前做阻塞式 GC + 交还工作集
+            //   (见 MemoryTrim.RequestIdleRelease 的 windowVisible 说明)。
+            MemoryTrim.RequestIdleRelease(windowVisible: IsVisible);
         };
         _foregroundIdleTimer.Start();
     }
@@ -138,7 +141,10 @@ public partial class MainWindow : FluentWindow
             // 正在看视频时不要做阻塞式 GC/交还工作集 —— 会打断播放/渲染。
             // ★ 但长时播放也不能完全不收: 走播放期的温和路径(见 RequestPlaybackTrim)。
             if (Svc.Player.IsPlaying) { MemoryTrim.RequestPlaybackTrim(); return; }
-            MemoryTrim.RequestIdleRelease();
+            // ★ 失焦但窗口仍**在屏幕上**(用户只是切到别的窗口并排看)时,
+            //   阻塞式回收仍然可能被看到 —— 交给 MemoryTrim 按可见性分流。
+            //   真正的"完全看不见"(最小化 / 收进托盘)才走完整的阻塞式释放。
+            MemoryTrim.RequestIdleRelease(windowVisible: IsVisible);
         };
         return t;
     }
