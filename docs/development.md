@@ -15,11 +15,9 @@
 git clone --branch restructure-mpv-core https://github.com/kashwan/BiliDesk.git
 cd BiliDesk
 
-# libmpv 不进仓库（约 122MB），要自己放
-#   1. 从 https://sourceforge.net/projects/mpv-player-windows/files/ 下载
-#      mpv-dev-x86_64-v3-*.7z（必须是 v3 / AVX2 版）
-#   2. 解压出 libmpv-2.dll
-#   3. 放到 libmpv\win-x64\libmpv-2.dll
+# libmpv 不进仓库（约 122MB）。用仓库里的脚本取最新稳定版：
+pwsh -File .github/scripts/fetch-libmpv.ps1
+#   → libmpv\win-x64\libmpv-2.dll + libmpv-provenance.json
 #
 # 文件缺失时工程仍能构建，只是播放内核不可用（MpvEngine.IsAvailable == false）
 
@@ -119,10 +117,14 @@ CI 不加载 libmpv，下列项目只能在真机上看：
 ### 本地打包（可选）
 
 ```powershell
+# 默认会先取最新稳定版 libmpv（与 CI 同一个脚本），再打包
 powershell -ExecutionPolicy Bypass -File 发布.ps1        # 产出 Publish\BiliDesk-安装器-files\
 & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer.iss
 powershell -ExecutionPolicy Bypass -File 发布.ps1 -FixIntegrity
 ```
+
+离线或想用自己编的 mpv 时加 `-SkipLibMpvFetch`（没有 provenance 会告警）。
+**正式发版不要加** —— 约定就是"发版用最新稳定版"。
 
 `Publish/` 是纯产物目录，每次发布整体清空；`installer.iss` 在仓库根，不在 `Publish/` 里。
 
@@ -131,7 +133,7 @@ powershell -ExecutionPolicy Bypass -File 发布.ps1 -FixIntegrity
 | 工作流 | 触发 | 作用 |
 | --- | --- | --- |
 | `ci.yml` | push / PR 到 `restructure-mpv-core` | Build + Test，**第一道编译关口** |
-| `build-package.yml` | 被调用 / 手动 | 下载 shinchiro 最新 `mpv-dev-x86_64-v3-*.7z`、校验 digest、重写 `发布.ps1` 的期望哈希、构建、打包、上传安装器与 provenance |
+| `build-package.yml` | 被调用 / 手动 | 调 `.github/scripts/fetch-libmpv.ps1` 取最新**稳定版** libmpv（拒绝 prerelease/draft、校验归档 sha256、核对 DLL 内嵌 commit）、构建、打包、上传安装器与 provenance |
 | `release.yml` | 手动 | 调 `build-package.yml`，把安装包 + `libmpv-provenance.json` 挂到 Release |
 | `package.yml` | 手动 | 只打包、不发 Release（排障用） |
 

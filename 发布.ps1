@@ -11,11 +11,21 @@
 # (2026-10-03 由 "Pulish" 更正为 "Publish" —— 这是拼写错误, 目录、脚本、.gitignore、.iss 一起改。)
 #
 # 用法(在仓库根目录):
-#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.9.1] [-FixIntegrity]
+#   powershell -ExecutionPolicy Bypass -File 发布.ps1 [-Version 1.9.1] [-FixIntegrity] [-SkipLibMpvFetch]
 #
 # 注意: 这里的默认版本号要跟 App.AppVersion / csproj 的 <Version> / installer.iss 的
 # MyAppVersion 一起改 —— 它只用于版本一致性检查, 不参与文件名。
-param([string]$Version = "1.9.1", [switch]$FixIntegrity)
+#
+# ★★★ libmpv **默认就取 shinchiro 的最新稳定版**(x86_64-v3), 不需要额外开关 ——
+#   "发版用最新稳定版"是硬约定, 靠"记得加参数"是守不住的。
+#   取包逻辑与 CI 共用 .github/scripts/fetch-libmpv.ps1, 结果记在
+#   libmpv\win-x64\libmpv-provenance.json; 本脚本只**读**那份记录校验 DLL 与生成 Release 附件。
+#   只有离线/自制构建才用 -SkipLibMpvFetch 跳过(此时没有 provenance, 会告警)。
+param(
+    [string]$Version = "1.9.1",
+    [switch]$FixIntegrity,
+    [switch]$SkipLibMpvFetch
+)
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -50,17 +60,35 @@ if ($Version -ne $appVersion -or $Version -ne $csprojVersion -or $Version -ne $i
 }
 Write-Host "  版本号校验通过: $Version"
 
-# libmpv 是必需载荷: 缺失或哈希不符时直接失败, 避免打出"没有播放内核"的包。
+# 取最新稳定版 libmpv(与 CI 同一个脚本)。
+# 放在版本校验**之后**: 版本号不一致这种几秒就能发现的问题, 不该先花几十秒下 116MB。
+if (-not $SkipLibMpvFetch) {
+    Write-Host "== 0/4 获取最新稳定版 libmpv =="
+    & (Join-Path $Root ".github\scripts\fetch-libmpv.ps1") -RepoRoot $Root
+}
+
+# libmpv 是必需载荷: 缺失直接失败, 避免打出"没有播放内核"的包。
+#
+# 哈希校验的依据是 fetch-libmpv.ps1 写下的 libmpv\win-x64\libmpv-provenance.json,
+# **不是**脚本里写死的常量 —— 写死过一次, 结果是本地校验通过、CI 换成新构建后必然对不上。
+# 手工按 README 放的 DLL 没有 provenance 时只告警(仍然要求文件存在), 这样
+# "自己编译一份 mpv 塞进去"这条开发路径不被堵死; CI 与默认流程永远有 provenance。
 $LibMpvPath = Join-Path $Root "libmpv\win-x64\libmpv-2.dll"
-$LibMpvSha256 = "88504ee5560942a955405e99dfb5971368e4cf851321f36565bf2a667271db1b"
+$LibMpvProvPath = Join-Path $Root "libmpv\win-x64\libmpv-provenance.json"
 if (-not (Test-Path $LibMpvPath)) {
-    throw "缺少 libmpv-2.dll: 请按 README 放到 $LibMpvPath"
+    throw "缺少 libmpv-2.dll: 直接跑 发布.ps1(默认会取最新稳定版), 或按 docs/libmpv-build.md 手工放置"
 }
-$libMpvActual = (Get-FileHash $LibMpvPath -Algorithm SHA256).Hash
-if ($libMpvActual -ne $LibMpvSha256) {
-    throw "libmpv-2.dll 哈希不匹配(可能换过构建): 实际 $libMpvActual, 期望 $LibMpvSha256; 确认后同步更新 发布.ps1 与 docs/libmpv-build.md"
+$libMpvActual = (Get-FileHash $LibMpvPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$libMpvProv = $null
+if (Test-Path $LibMpvProvPath) {
+    $libMpvProv = Get-Content $LibMpvProvPath -Raw | ConvertFrom-Json
+    if ($libMpvProv.dll_sha256 -ne $libMpvActual) {
+        throw "libmpv-2.dll 与 libmpv-provenance.json 记录的哈希不一致: 实际 $libMpvActual, 记录 $($libMpvProv.dll_sha256); 重新跑 发布.ps1 或 .github/scripts/fetch-libmpv.ps1"
+    }
+    Write-Host "  libmpv 校验通过: $libMpvActual ($($libMpvProv.asset))"
+} else {
+    Write-Host "  ⚠ 没有 libmpv-provenance.json, 跳过哈希校验(本地自制构建); Release 附件里的来源信息将不完整" -ForegroundColor Yellow
 }
-Write-Host "  libmpv 校验通过: $libMpvActual"
 
 # Publish 是纯产物目录(installer.iss 已移到仓库根), 每次发布前整体清空。
 
@@ -117,20 +145,30 @@ $notices = [regex]::Replace($notices, '\(shinchiro 构建 [^)]+\)', '(shinchiro 
 Write-Host "  第三方说明已按实际 DLL 回填: $mpvVer / $ffVer"
 
 # libmpv 来源快照: 随 Release 附件/安装包发布, 供审计与复现。
-# CI 会通过 LIBMPV_ASSET / LIBMPV_ARCHIVE_SHA256 传入实际下载的资产信息。
-$assetName = if ($env:LIBMPV_ASSET) { $env:LIBMPV_ASSET } else { "local libmpv-2.dll" }
-$archiveSha = if ($env:LIBMPV_ARCHIVE_SHA256) { $env:LIBMPV_ARCHIVE_SHA256 } else { "" }
+# 内容直接来自 fetch-libmpv.ps1 的记录(archive 哈希 / release tag / 资产名都是取包时实测的),
+# 这里只补上"这次发布用的 DLL 是哪个哈希"——两者必须一致, 上面已经校验过。
 $provenancePath = Join-Path $Out "libmpv-provenance.json"
+# ★ 先算成变量再放进哈希表: Windows PowerShell 5.1 不接受 `key = if (...) {...}`
+#   （CI 用的是 powershell.exe 5.1，不是 pwsh 7）。
+$provAsset = "local libmpv-2.dll (no provenance)"
+$provRelease = ""
+$provArchive = ""
+if ($libMpvProv) {
+    $provAsset = $libMpvProv.asset
+    $provRelease = $libMpvProv.release_tag
+    $provArchive = $libMpvProv.archive_sha256
+}
 $provenance = [ordered]@{
     generated_at = [DateTimeOffset]::UtcNow.ToString("o")
-    asset = $assetName
-    archive_sha256 = $archiveSha
-    dll_sha256 = $libMpvActual
-    dll_size = (Get-Item $LibMpvPath).Length
-    mpv = $mpvVer
-    ffmpeg = $ffVer
-    mpv_commit = $mpvCommit
-} | ConvertTo-Json
+    asset        = $provAsset
+    release_tag  = $provRelease
+    archive_sha256 = $provArchive
+    dll_sha256   = $libMpvActual
+    dll_size     = (Get-Item $LibMpvPath).Length
+    mpv          = $mpvVer
+    ffmpeg       = $ffVer
+    mpv_commit   = $mpvCommit
+} | ConvertTo-Json -Depth 3
 [System.IO.File]::WriteAllText($provenancePath, $provenance, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "  libmpv 来源快照: $provenancePath"
 

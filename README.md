@@ -107,23 +107,30 @@ cd BiliDesk
 dotnet build BiliDesk.csproj -c Release
 ```
 
-libmpv 原生库**不进仓库**（约 122MB），需要自行下载并放到固定位置：
+libmpv 原生库**不进仓库**（约 122MB）。用仓库里的脚本取**最新稳定版**（x86-64-v3 / AVX2，
+需要 CPU 支持 AVX2）：
 
-1. 从 [shinchiro 的 mpv Windows 构建](https://sourceforge.net/projects/mpv-player-windows/files/) 下载
-   `mpv-dev-x86_64-v3-*.7z`（**x86-64-v3 / AVX2 版**，需要 CPU 支持 AVX2）；
-2. 解压出其中的 `libmpv-2.dll`；
-3. 放到下面这个路径（目录不存在就新建）：
+```powershell
+pwsh -File .github/scripts/fetch-libmpv.ps1
+```
 
-   ```text
-   libmpv/win-x64/libmpv-2.dll
-   ```
+脚本会从 shinchiro 的 GitHub Release 解析最新**稳定**构建（显式拒绝 prerelease / draft），
+校验归档 SHA-256，核对 DLL 内嵌的 mpv commit 与包名一致，然后落到：
+
+```text
+libmpv/win-x64/libmpv-2.dll
+libmpv/win-x64/libmpv-provenance.json   # 取包记录，发布脚本据此校验
+```
+
+手工放置也行（从 [SourceForge](https://sourceforge.net/projects/mpv-player-windows/files/) 下
+`mpv-dev-x86_64-v3-*.7z` 解出 `libmpv-2.dll`），但那样没有 provenance，
+发布时只能跳过哈希校验并告警。
 
 构建时会自动复制到输出目录；文件缺失时工程仍可构建，只是播放内核不可用。
 
-> 本地源码构建按 [`docs/libmpv-build.md`](docs/libmpv-build.md) 记录的参考版本放置 DLL；
-> 发布工作流每次构建都会从 shinchiro 的最新 Release 解析 `mpv-dev-x86_64-v3-*.7z`，
-> 用 GitHub 提供的 digest 校验归档，再把实际 DLL SHA-256 写入发布脚本并校验；
-> 发布脚本还会按实际 DLL 回填安装包里的 `THIRD-PARTY-NOTICES.txt`。
+> **发版永远用最新稳定版**：`发布.ps1` 默认先跑同一个取包脚本，CI 的 `build-package.yml`
+> 也调它 —— 取包逻辑只有一处，不会出现"本地发的包和 CI 发的包来自不同构建"。
+> 实际用的是哪一版，看 Release 附带的 `libmpv-provenance.json`。
 
 完整发布（Inno 安装器载荷）运行仓库根目录的 `发布.ps1`，再用 Inno Setup 编译仓库根的 `installer.iss`。
 

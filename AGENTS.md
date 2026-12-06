@@ -113,6 +113,8 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
 - commit message 用中文，格式 `fix(player): …` / `feat(ui): …`，正文写清"为什么"与实机验证点。
 - push 前检查是否被自动插入 `Co-authored-by` 等字段，有就删掉。
 - 发布见 [`docs/development.md`](docs/development.md#发布)。
+- **libmpv 永远用最新稳定版**：取包只有一处（`.github/scripts/fetch-libmpv.ps1`），
+  `发布.ps1` 默认调它，CI 的 `build-package.yml` 也调它。不要在脚本里写死 DLL 哈希或版本号。
 - 只在本地使用的 agent 目录（`.codegraph/`、`temp/` 等）写进 `.git/info/exclude`，
   **不要污染上游 `.gitignore`**。
 
