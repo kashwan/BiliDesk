@@ -67,7 +67,7 @@ jobs:
             这是 BiliDesk 的 mpv 分支版本，基于 [`ABING1111/BiliDesk`](https://github.com/ABING1111/BiliDesk)。
 
             - 程序版本：`${{ inputs.app_version }}`（安装器与「关于」页显示的就是这个版本）
-            - 测试标签：`${{ inputs.tag }}`（只用于区分构建批次，不参与版本比较）
+            - 版本标签：`${{ inputs.tag }}`（与程序版本一致即正式版；带 `-mpv-pre-` 后缀的是预发布）
             - 同步说明：${{ inputs.sync_note }}
             - 播放内核：libmpv（已移除 VLC）；使用 shinchiro x86-64-v3 / AVX2 构建，需要 CPU 支持 AVX2
             - 功能与快捷键：https://github.com/kashwan/BiliDesk/tree/mpv-core#-功能特性
