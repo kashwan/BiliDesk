@@ -14,6 +14,7 @@
 [![Platform](https://img.shields.io/badge/Windows-10%2B-0078D4?logo=windows11&logoColor=white&style=flat-square)](#-下载安装)
 [![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white&style=flat-square)](#-从源码构建)
 [![License](https://img.shields.io/github/license/kashwan/BiliDesk?style=flat-square)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/kashwan/BiliDesk?style=flat-square&label=Stars)](https://github.com/kashwan/BiliDesk/stargazers)
 
 [下载](https://github.com/kashwan/BiliDesk/releases/latest) · [功能特性](#-功能特性) · [快捷键](#-快捷键) · [从源码构建](#-从源码构建) · [架构](docs/architecture.md) · [开发与发布](docs/development.md) · [维护说明](docs/maintenance.md)
 
@@ -145,6 +146,16 @@ libmpv/win-x64/libmpv-provenance.json   # 取包记录，发布脚本据此校�
 | [`docs/maintenance.md`](docs/maintenance.md) | 上游同步与 cherry-pick 检查项 |
 | [`docs/libmpv-build.md`](docs/libmpv-build.md) | libmpv 来源、参考版本与许可 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 本分支变更记录（按主题，写"为什么"） |
+
+## ⭐ Star History
+
+<a href="https://star-history.com/#kashwan/BiliDesk&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=kashwan/BiliDesk&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=kashwan/BiliDesk&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=kashwan/BiliDesk&type=Date" width="100%" />
+  </picture>
+</a>
 
 ## ⚖️ 许可
 

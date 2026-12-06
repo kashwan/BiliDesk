@@ -6,6 +6,55 @@
 
 ## 未发布 · 2026-12-06
 
+### 修复：评论区闪退（WPF 文本引擎 FailFast，上游 issue #155/#157/#158）
+
+`CommentText` / `LinkText` / `MessageText` 里有一套「监听 `FlowDocument.PagePadding`，
+一变回 5 就当场拨回 0」。WPF 的 `FlowDocumentView` 在**一次排版过程中**把 PagePadding
+设成 `(5,0,5,0)`，监听在同一趟排版里又改回 0 —— 字宽变化、换行点跟着变，而 PTS 已按旧宽度
+格式化过每一行；渲染时 `TextParaClient` 断言 `line.SafeLength == dcpLim - dcpFirst` 失败，
+抛 `MS.Internal.Invariant.FailFast`。FailFast 不可 catch，**进程直接消失**，
+errors.txt 与崩溃转储里都看不到托管栈。只有换行点恰好落在 5px 边界附近的评论才崩，
+所以表现为"部分评论区闪退"。
+
+- `PagePadding` 从一开始就写成文档视图要的值 `(5,0,5,0)`，排版阶段**零变更**；
+  代价是正文左右各多 5px 内边距。
+- `Unloaded` 不再同步 `Blocks.Clear()`（模板切换时那也是在布局过程中改文本树），
+  改排到渲染之后；`OnCommentChanged` / `OnLoaded` 改排到 `DispatcherPriority.DataBind`
+  （高于 Render，既赶在下一帧前改好文档，又绝不在排版中改）。
+- `RichTextBuilder` 的 emoji 判据补齐 **BMP 区**（❤ ✨ ✅ ⭐ ⚡ 等，不带 U+FE0F）：
+  旧判据把它们当普通文字走 WPF 自动字体回退，同样命中 FailFast。
+  链接与 @提及的文字也改走 `AppendInlines`（昵称里带 emoji 很常见）。
+
+### 修复：崩溃转储一个都写不出来
+
+旧的进程内 VEH + `MiniDumpWriteDump` 有两个硬伤：① 只要 VEH 装着，任何
+`Environment.FailFast`（WPF 的 Invariant.FailFast 最终就是它）都会被 CLR 变成
+`Invalid Program: attempted to call a UnmanagedCallersOnly method`，退出码从 0x80131623
+变成 0x80131506；② FailFast 走 FailFast 通道，VEH 里的 C# 根本执行不到。
+
+- 改用 .NET 运行时自带的 **createdump**：在**进程启动前**注入 `DOTNET_DbgEnableMiniDump`
+  等环境变量。开关打开后，下次启动由 `TryRelaunchForCrashDump` 带环境变量重新拉起自己
+  （`SingleInstance.ReleaseForRelaunch` 先放锁，`BILIDESK_DUMP_BOOTSTRAPPED` 防递归）。
+- 设置页明确区分「本进程已生效 / 重启后生效」；WER 的 LocalDumps 继续保留作兜底。
+
+### 新增：楼中楼 UP 主标识、@提及可点击
+
+- 楼中楼前缀不再拼 `" [UP]"` 纯文字（它与昵称同色同字号，看着只是昵称的一部分），
+  改在昵称与冒号之间内联画粉色小方块（#FB7299，与列表页 UpBadgeStyle 同款）。
+- 评论 `content.members[]` → `CommentItem.MentionMids`（昵称→mid）；
+  `MentionParser.SplitByMembers` 按准确昵称切分（通用扫描在中文里会把后文吞进昵称）；
+  正文里的 @昵称 变成可点链接，跳对方主页。取不到 members 时保持原来的"只染色"。
+
+### 移除：SponsorBlock 跳过赞助片段
+
+公共标注服务已停止运营，这条链路只会白等一次网络请求，并且持续把每条视频的 BV 号
+发给第三方。整个功能（服务、模型、设置项、进度条色块、撤回提示条）一并删除；
+`PlayerWindow.Sponsor.cs` 里的 Toast 段抽成 `PlayerWindow.Toast.cs` 保留。
+
+### 版本号跟进上游
+
+`1.9.1` → `1.9.4`（四处同步：`App.xaml.cs` / `BiliDesk.csproj` / `installer.iss` / `发布.ps1`）。
+
 ### 修复：直播断流被当成「已播完」（移植上游 issue #146）
 
 B 站直播是一条长时间 FLV 长连接。断流 / CDN 节点轮换 / 转播切源都会让播放引擎发一次
