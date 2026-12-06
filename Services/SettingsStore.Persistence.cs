@@ -219,6 +219,9 @@ public partial class SettingsStore
         PreferHighQualityAudio = s.PreferHighQualityAudio;
         AutoResume = s.AutoResume;
 
+        // 打开视频时显示评论(2026-12-06): 老配置缺字段 ⇒ AppSettings 的初始化值 false(保持原有行为)。
+        OpenVideoOnComments = s.OpenVideoOnComments;
+
         // 显示相关视频(2026-11-14): 老配置缺字段 ⇒ AppSettings 的初始化值 true(保持原有行为)。
         ShowRelatedVideos = s.ShowRelatedVideos;
 
@@ -488,6 +491,7 @@ public partial class SettingsStore
         PreferHighQualityAudio = PreferHighQualityAudio,
         PreferredAudioTier = PreferredAudioTier,
         AutoResume = AutoResume,
+        OpenVideoOnComments = OpenVideoOnComments,
         ShowRelatedVideos = ShowRelatedVideos,
         ShowInfoExpandGrip = ShowInfoExpandGrip,
         AutoPlayNext = AutoPlayNext,

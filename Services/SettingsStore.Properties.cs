@@ -387,6 +387,12 @@ public partial class SettingsStore
     public bool AutoResume { get; set; } = true;
 
     /// <summary>
+    /// 打开新视频时先显示评论(默认关, 仍从简介页进入)。
+    /// 播放器在换稿件时读取; 同一稿件切分P不重套默认标签(见 PlayerWindow.Loading 的 _infoTabBvid)。
+    /// </summary>
+    public bool OpenVideoOnComments { get; set; }
+
+    /// <summary>
     /// 是否在播放器信息栏显示「相关视频」(默认开)。
     ///
     /// ★ 关闭后: 播放器不请求 /x/web-interface/archive/related, 信息栏也不显示那一块。

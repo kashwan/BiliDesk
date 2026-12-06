@@ -279,6 +279,13 @@ public partial class PlayerWindow : FluentWindow
         UpdateDanmakuButton();
         // 直播看聊天列表, 点播看信息面板 —— 切换点就是换片源(调用方已设好 _isLive)
         UpdateLiveLayout();
+        // 直播 / 本地文件没有"打开视频时显示评论"这回事: 清掉已应用标记,
+        // 并把标签拉回简介, 否则从评论区切进直播会留一个空的评论页。
+        if (_isLive || _isLocalPlayback)
+        {
+            _infoTabBvid = "";
+            if (TabIntro != null) TabIntro.IsChecked = true;
+        }
         // 「听视频」的可用性同样取决于那两个标志(直播/本地文件没有独立音轨)。
         // ★ 必须在 _isListenMode 已经确定之后调: 它内部会在"不支持聆听"时顺手退出聆听态,
         //   否则聆听遮罩会盖在一个根本没有音轨的本地文件上。
@@ -577,6 +584,9 @@ public partial class PlayerWindow : FluentWindow
         // 本地文件章节的读取代次(2026-11-28): 同 _loadGen —— 窗口级单调计数, 换片不清;
         //   每次打开本地文件自己 ++, 后台读盘回来时用它判断"用户是不是已经换片了"。
         nameof(_localChapterGen),
+        // 已应用默认标签的稿件(2026-12-06): 同一稿件切分P也走 ResetForNewMedia,
+        //   保留这个标记才不会再次套上默认标签把用户手选的标签顶掉。
+        nameof(_infoTabBvid),
         // 信息栏滚动保持的代次(2026-12-06): 同 _loadGen —— 窗口级单调计数, 换片不清;
         //   每次开始新的恢复自己 ++, 让还挂在 Dispatcher 队列里的旧恢复回调作废。
         nameof(_infoScrollRestoreGeneration),

@@ -66,6 +66,12 @@ public partial class PlayerWindow : FluentWindow
     private bool _reportedIsPlaying;
 
     /// <summary>
+    /// 已应用默认标签的稿件(2026-12-06)。切分P或重试仍在同一稿件, 保留用户手选的标签。
+    /// 空串 = 还没有应用过任何默认标签(直播/本地文件也会清回空串)。
+    /// </summary>
+    private string _infoTabBvid = "";
+
+    /// <summary>
     /// 把"当前是否在播放"通知出去, 值没变就什么都不做。
     /// ★ 必须在 UI 线程调用 —— 所有调用点(Playing/Paused/EndReached 的派发体、OnClosing)
     ///   都已经在 UI 线程, 订阅方(PlayerFab)可以直接更新控件。
@@ -105,7 +111,9 @@ public partial class PlayerWindow : FluentWindow
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (TabIntro != null && IntroPanel != null) TabIntro.IsChecked = true;
+        // ★ 2026-12-06: 别无条件抢回「简介」—— 打开视频时按设置默认选中评论的路径
+        //   会在 LoadVideoAsync 里把 TabComments 选中, 这里再点一下简介就等于把设置废了。
+        if (TabIntro != null && TabComments?.IsChecked != true) TabIntro.IsChecked = true;
         UpdateButtonState();
         // 窗口是复用的: 按当前状态(铺满/常规)同步一次信息栏与窗口最小尺寸
         ApplyInfoPanelState();
@@ -171,6 +179,14 @@ public partial class PlayerWindow : FluentWindow
         //   没有这一道时, 连点两张卡片会跑两条完整的加载链, 后回来的那条会把画面/标题盖掉。
         var gen = ++_loadGen;
         _loadRunning = true;
+        // ★ 默认标签(2026-12-06): 只在"换了稿件"时套一次 —— 同一稿件切分P / 重试
+        //   都走这条加载链, 每次都重套会把用户手选的标签顶掉。
+        if (_infoTabBvid != _currentBvid)
+        {
+            _infoTabBvid = _currentBvid;
+            var tab = Svc.Settings.OpenVideoOnComments ? TabComments : TabIntro;
+            if (tab != null) tab.IsChecked = true;
+        }
         var sw = Stopwatch.StartNew();
         long tDetail = 0, tPlayUrl = 0, tRemux = 0, tSponsor = 0;
 
@@ -223,7 +239,7 @@ public partial class PlayerWindow : FluentWindow
                 return;
             }
 
-            // ★ 评论区 Tab 是**窗口级状态**: 换片不会自动回到「简介」。
+            // ★ 评论标签可能在打开视频时按默认设置选中, 或从同稿件的上一分 P 保留下来。
             //   它已经处于选中态时 Checked 事件不会再触发, 新视频的评论就永远不加载 ——
             //   用户看到的就是"停在评论区、一片空白, 必须先点简介再点回来"(2026-10-30)。
             //   这里补一次(与取流并行, 不占起播时间)。

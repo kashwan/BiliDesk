@@ -252,6 +252,23 @@ public partial class SettingsViewModel : ObservableObject
     public string AutoResumeHint =>
         "打开视频时自动跳到此前的观看进度(本机记录 + B 站云端); 关闭后仍会记录, 只是从头播放";
 
+    /// <summary>打开新视频时先显示评论(2026-12-06)。</summary>
+    public bool OpenVideoOnComments
+    {
+        get => Svc.Settings.OpenVideoOnComments;
+        set
+        {
+            if (value == Svc.Settings.OpenVideoOnComments) return;
+            Svc.Settings.OpenVideoOnComments = value;
+            Svc.Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>副标题: 说明关闭时的行为与切分P的保留规则</summary>
+    public string OpenVideoOnCommentsHint =>
+        "关闭时先显示简介。切换分 P 时保留当前标签。";
+
     // ----------------- 相关视频(2026-11-14) -----------------
 
     /// <summary>
