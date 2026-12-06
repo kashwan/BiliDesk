@@ -191,12 +191,10 @@ public partial class MainWindow : FluentWindow
     /// <summary>把指定页面放进内嵌层(不碰返回栈, 栈的入/出由调用方管理)。</summary>
     private void DisplayEmbeddedPage(FrameworkElement page, string title, bool animate)
     {
-        // 切页过渡还在跑时先把状态落定: 内嵌页会把整个 PageLayer 藏起来,
-        // 若此时有页面停在"内容半透明"的中途, 回来时会看到它没完全显示。
+        // 先落定导航页/上一段内嵌页的 Claude 入场, 再准备新页。
+        // 内嵌页会藏起整个 PageLayer, 不能让原页面停在内容半透明的中途。
         if (NavTransition.InFlight) NavTransition.FinishNow();
-
-        // 先放掉当前内嵌页: 同一时刻只留一个
-        EmbeddedContent.Content = null;
+        NavTransition.PrepareIncoming(page);
 
         EmbeddedTitle.Text = title;
         EmbeddedContent.Content = page;
@@ -210,24 +208,21 @@ public partial class MainWindow : FluentWindow
 
         // 页面层整体藏起来(显示中的那一页保持原状, 收起内嵌页后立刻还原, 不必重新布局)
         PageLayer.Visibility = Visibility.Collapsed;
+        EmbeddedHost.BeginAnimation(OpacityProperty, null);
+        EmbeddedHost.Opacity = 1;
         EmbeddedHost.Visibility = Visibility.Visible;
+        page.UpdateLayout();
 
         if (animate)
         {
-            // 淡入 + 轻微上浮, 和切换导航页的入场观感保持一致
-            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            EmbeddedHost.BeginAnimation(OpacityProperty,
-                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
-            page.RenderTransform = new TranslateTransform(0, 12);
-            ((TranslateTransform)page.RenderTransform).BeginAnimation(
-                TranslateTransform.YProperty,
-                new DoubleAnimation(12, 0, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
+            // 与导航页完全相同的 Claude 入场: 170ms 淡入 + 8px 上浮, 不再单独维护一套参数。
+            NavTransition.Enter(page);
         }
         else
         {
-            EmbeddedHost.BeginAnimation(OpacityProperty, null);
-            EmbeddedHost.Opacity = 1;
-            page.RenderTransform = null;
+            // 返回栈弹回时上一页仍保留原状, 不重播入场。
+            NavTransition.Cancel();
+            NavTransition.ResetVisual(page);
         }
 
         // 触发源可能在别的窗口上(例如在播放器里点了 UP 主头像)。
@@ -245,6 +240,8 @@ public partial class MainWindow : FluentWindow
     {
         // 收起内嵌层 = 整段内嵌浏览结束, 历史一并清掉(下个入口重新开始)
         _embeddedHistory.Clear();
+        // 收起时先取消内嵌页入场, 避免旧 Completed 回调在页面释放后继续改视觉状态。
+        if (NavTransition.InFlight) NavTransition.FinishNow();
         if (EmbeddedHost.Visibility != Visibility.Visible) return;
         // 先清掉淡入动画: 不然下次显示时 Opacity 的动画值还挂着, 会跳过入场动画直接跳满
         EmbeddedHost.BeginAnimation(OpacityProperty, null);
