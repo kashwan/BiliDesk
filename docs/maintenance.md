@@ -34,10 +34,22 @@ done
 
 - 把 `WriteLibVLCDebug` 改成 `PlayerLog.Write`。
 - 删掉 `StartVideoBackdropFix` / `ApplyHwndHostLetterboxBackground` 等 VLC 专用调用。
-- **SponsorBlock 相关 hunk 一律丢弃**：上游 2026-12 才移除这个功能，在那之前所有动到
-  `SponsorBlockService` / `SponsorSegment` / `SponsorMarks` / `SkipNotice` / 设置项
-  `SponsorBlockEnabled` / `SponsorBlockCategories` 的补丁，本分支都已经没有对应代码。
-  这类冲突不要"补一段兼容代码"，直接删掉整块 —— 服务已停运，留着只会把 BV 号继续发给第三方。
+- **SponsorBlock 的旧实现已删除，上游那批 hunk 一律丢弃**：上游 2026-12 才移除这个功能，
+  在那之前所有动到 `SponsorBlockService` / `SponsorSegment` / `SponsorMarks` / `SkipNotice` /
+  设置项 `SponsorBlockEnabled` / `SponsorBlockCategories` 的补丁，本分支都已经没有对应代码。
+  这类冲突不要"补一段兼容代码"，直接删掉整块 —— 原数据源（bsbsb.top）已停运，
+  留着只会把每条视频的 BV 号继续发给第三方。
+
+  ★ **但这是"删除实现"，不是"永久放弃功能"**。社区标注这类能力可能换一个数据源、
+  或由别的分支给出新的客户端实现，将来完全可能重新加回来。真的要做时：
+  1. 当作**新功能**实现 —— 新数据源/协议先查清（是否要账号、是否收费、隐私代价），
+     不要为了"少改代码"去复活旧协议；
+  2. 旧实现可以直接翻出来当参考，别 revert：删除提交是 `d19ea77`，
+     删除前的播放器侧逻辑在同提交父版本的 `Views/Windows/Player/PlayerWindow.Sponsor.cs`
+     （`git show d19ea77^:Views/Windows/Player/PlayerWindow.Sponsor.cs`），
+     服务与模型是 `Services/SponsorBlockService.cs` / `Models/SponsorModels.cs`；
+  3. 设置项照"四处一起改"的规矩来（`SettingsStore.*` / `SettingsViewModel.*` /
+     `SettingsTabs.xaml` / `SettingsSearchCatalog.cs`），漏一处 `SettingsSearchTests` 会红。
 - `PageTransition` / `UiTextScale` 是本分支**结构已分叉**的两块（策略层外提、令牌字典运行时生成），
   上游再动它们时优先看语义而不是逐行对 patch。
 - 重新构建 + 跑测试后再发布。

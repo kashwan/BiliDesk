@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using BiliDesk.Playback;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -199,6 +199,15 @@ public partial class PlayerWindow : FluentWindow
         SetThumbFrameVisible(false);
         if (ProgressHintImage != null) ProgressHintImage.Source = null;
         HideVolumePctHint();
+        // ★ 2026-12-07: 片源级的两个"上一片残留"复位(登记见 PerMediaStateFields)。
+        //   ① mpv 缓冲态: playback-restart / EOF 也会清, 但换片到出帧之间有一段空窗,
+        //      上一次若正卡在缓冲, 进度区会先按旧值显示"缓冲中"。
+        //   ② 弹幕重绘的媒体时钟锚点: 新片时钟从 0 起, 若恰好 seek 回同一个时间点,
+        //      同值判断会少画一帧。恢复成初始哨兵, 与新开一个窗口时一致。
+        _mpvBuffering = false;
+        _mpvCachePercent = -1;
+        _mpvCachePercentAt = 0;
+        _dmLastRenderClock = double.NaN;
         // ★ 换片时若正按着进度条: 除了清标志, 还必须**放掉鼠标捕获并复位 _isSeeking**
         //   (2026-11-20 拖动改由代码接管后新增)。否则捕获会一直留在进度条上, 新片的
         //   每一次点击都被重定向过去; 而 _isSeeking 为真会让进度条永不回写、控制栏永不隐藏。
@@ -506,6 +515,15 @@ public partial class PlayerWindow : FluentWindow
         nameof(_activationClickPending), nameof(_activationLongPress), nameof(_activationClickStartTick),
         // 章节(2026-11-21): 章节列表本身是引用类型(自检不审), 由 ResetChaptersForNewMedia 清。
         // 这里没有需要登记的值类型字段 —— 当前章是每帧按播放位置现算的, 不落状态。
+
+        // ---- 2026-12-07 补登记: 这 4 项是**片源状态**, 对应的清零语句在 ResetForNewMedia 里 ----
+        //
+        // mpv 的缓冲态是"这一条 input"的属性。新文件 playback-restart / EOF 也会清,
+        // 但换片到出帧之间有一段时间, 上一次若正卡在缓冲, 进度区会先按旧值显示"缓冲中"。
+        nameof(_mpvBuffering), nameof(_mpvCachePercent), nameof(_mpvCachePercentAt),
+        // 弹幕重绘记录的是"上一片媒体时钟渲染到哪一帧"; 新片时钟从 0 起,
+        // 若恰好 seek 回同一个时间点, 同值判断会少画一帧。恢复初始哨兵最稳。
+        nameof(_dmLastRenderClock),
     };
 
     /// <summary>
@@ -660,6 +678,34 @@ public partial class PlayerWindow : FluentWindow
         // 填充章节弹层时抑制 SelectionChanged: 与 _fillingSpeedMenu 同款纯 UI 瞬时闸,
         //   由 FillChapterMenu 的 finally 收尾, 与片源无关。
         nameof(_fillingChapterMenu),
+
+        // ---- 2026-12-07 补登记(15 个: 11 跨片 / 4 每片) ----
+        //
+        // 这一批是历史上"新增字段没归类"攒下来的。逐个核过实现后分成两类, 归类理由写在这里,
+        // 以后看到别的字段时照这几条判即可。
+        //
+        // ① 窗口/手势/闸门态 —— 与片源无关, 清了反而打开闸门或让布局弹一下。
+        //    信息栏重入闸: ApplyInfoPanelState 内部置 true / finally 复位, 调用外恒为 false。
+        nameof(_applyingInfoPanel),
+        //    拖边缘临时放宽窗口下限: 只在 WM_ENTERSIZEMOVE 的模态循环里为 true,
+        //    松手由 OnModalMoveResizeEnded 复位; 换片不可能发生在这个模态循环中途。
+        nameof(_edgeResizeMinWidthRelaxed),
+        //    收藏夹缓存的 aid 键: 缓存本身就是"按 aid 索引"的(见 RefreshFavStateAsync),
+        //    换了视频 aid 不同就自动重查, 不需要清; 账号切换由 InvalidateFavFolderCache 清。
+        nameof(_favFoldersAid),
+        //    窄窗自适应的排队闸与排队参数: 与 _chaptersCompact / _isInfoAutoCollapsed 同一类,
+        //    全部挂在窗口宽度上; 闸门由自己的 Loaded 回调复位, 宽度参数每次排队都覆写。
+        nameof(_responsiveQueued), nameof(_queuedWidth), nameof(_queuedWidthShrinking),
+        //    控制栏上一档形态: 同上, 宽度派生。清成 false 会让换片后首次布局**重播一次**
+        //    收起动画(宽度值本身已经正确, 纯闪一下), 所以保持。
+        nameof(_controlBarWasCompact), nameof(_controlBarWasMicro),
+        //    弹幕重绘的墙钟节流锚点: 用的是整窗唯一那只 _dmWatch(不随片重置),
+        //    与片源无关; 清了只会让下一次 Rendering 无条件多画一帧。
+        nameof(_dmLastRenderWallMs),
+        //    拆机闸: Interlocked.Exchange 一次性置位, **清它就是允许二次 Dispose**。
+        nameof(_teardownStarted),
+        //    窗口最大化记忆: 关窗时落盘为用户偏好, 与片源无关。
+        nameof(_windowWasMaximized),
     };
 
     /// <summary>
