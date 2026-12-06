@@ -183,6 +183,14 @@ public static class BufferPolicy
     /// ★ 抽出来是因为点播"卡顿"与直播"断流"两张表的记账口径完全一样, 只是窗口/上限不同;
     ///   各写一遍必然漂移(上游 2026-12-05 就是这么抽的)。
     /// </summary>
+    /// <summary>按 host 归因的表最多记多少个 host。超出就清掉"窗口内已经没有任何记录"的项。</summary>
+    /// <remarks>
+    /// ★ 为什么需要: 每项只是一条 host 字符串, 但长会话里连换几十个直播间会一直往里加,
+    ///   而 <see cref="RecordLocked"/> 只修剪**单个 host 的记录**, 从不删 host 本身。
+    ///   上限 32 与上游一致, 正常使用（同一批 CDN）根本碰不到, 只是兜住"越积越多"。
+    /// </remarks>
+    private const int MaxTrackedHosts = 32;
+
     private static void RecordLocked(Dictionary<string, List<long>> table, string host,
         long now, long windowMs, int cap)
     {
@@ -190,11 +198,19 @@ public static class BufferPolicy
         {
             list = new List<long>();
             table[host] = list;
+            if (table.Count > MaxTrackedHosts) PruneExpiredHostsLocked(table, now, windowMs);
         }
         list.Add(now);
         list.RemoveAll(t => now - t > windowMs);
         if (list.Count > cap)
             list.RemoveRange(0, list.Count - cap);
+    }
+
+    /// <summary>把"窗口内一条记录都不剩"的 host 从表里删掉(调用方已持锁)。</summary>
+    private static void PruneExpiredHostsLocked(Dictionary<string, List<long>> table, long now, double windowMs)
+    {
+        var dead = table.Where(kv => kv.Value.All(t => now - t > windowMs)).Select(kv => kv.Key).ToList();
+        foreach (var key in dead) table.Remove(key);
     }
 
     /// <summary>这条媒体要不要加深预读(加深多少毫秒)。命中条件见 StallCountToBoost</summary>

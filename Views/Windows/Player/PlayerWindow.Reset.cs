@@ -546,6 +546,9 @@ public partial class PlayerWindow : FluentWindow
         // 播完页互动按钮组的实测宽度(纯 UI 测量缓存, 与"哪条视频"无关): 换片时保留,
         // 由 ApplyEndHeaderResponsive 在重新布局时覆盖 —— 清成 0 只会让第一次判定用估算值。
         nameof(_endInteractionActionsWidth),
+        // 播放期内存回收的检查节拍(纯计时戳, 与"哪条视频"无关): 换片保留,
+        // 免得换一集就立刻再检查一次(闸门本身有 5 分钟冷却, 这里只是省一次判断)。
+        nameof(_lastPlaybackTrimCheck),
         // ---- 2026-11-19 自动连播(见 PlayerWindow.Autoplay.cs) ----
         // ★ 一次连播会话本来就跨好几条视频, 所以这些字段**必须跨片保持**:
         //   ResetForNewMedia 里清了队列, 连播第二集就断在半路了。

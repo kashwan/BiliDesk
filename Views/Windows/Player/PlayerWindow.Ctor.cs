@@ -392,6 +392,10 @@ public partial class PlayerWindow : FluentWindow
             // 播放地址保鲜(2026-11-14, issue #81): B 站 playurl 签名只有约 2 小时,
             // 长播放必须在到期前后台换一条新地址, 否则断流后重建会直接 403。
             MaybeRefreshPlayUrl();
+            // 播放期内存回收(2026-12-06): 粗节拍, 每分钟最多检查一次。
+            // ★ 必须挂在这里而不是主窗口的空闲计时器 —— 看视频时前台是播放器窗口,
+            //   主窗口那条路径不会触发(详见 MaybeRequestPlaybackTrim 的说明)。
+            MaybeRequestPlaybackTrim();
         };
         _progressTimer.Start();
 
