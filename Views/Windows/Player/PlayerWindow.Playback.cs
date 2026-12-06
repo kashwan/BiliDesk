@@ -1126,7 +1126,11 @@ public partial class PlayerWindow : FluentWindow
     /// 统一的 seek 发起入口 —— **所有跳转都必须走这里**(拖进度条 / 方向键 / 快进快退 /
     /// 点击轨道 / 跳过推广片段)。
     ///
-    /// ★★★ 曾经为什么需要这么多补偿(2026-10-17 已全部删除, 这里是结论留档):
+    /// ★ 这里只做三件事：算边界、去重、发一次 seek。**不按距离分段、不在这里重建**。
+    ///   "落点是否到位"全部交给 UpdateProgressUi 的看门狗（那里按 _isReliableSeekSource
+    ///   决定等多久、要不要重建）。历史教训见下面那段结论留档。
+    ///
+    /// ★★★ 曾经的补偿为什么全删了(2026-10-17, 结论留档):
     ///   当年以为根因是"libvlc 对 frag-MP4 的 seek 有单次跳跃距离上限", 于是叠了
     ///   分段跳(每段 ≤150s)、重建补跳(最多 20 次、要求连续 3 次稳住)、看门狗重发。
     ///   探针 bd-probe-muxed5 实测否掉了这个前提 —— DASH 双流连发三次同一个 Time,
@@ -1144,7 +1148,6 @@ public partial class PlayerWindow : FluentWindow
         targetMs = Math.Clamp(targetMs, 0, Math.Max(0, length - 500));
 
         var cur = _lastKnownMs > 0 ? _lastKnownMs : 0;
-        var delta = targetMs - cur;
 
         // ★★ 2026-11-05: 同一次点击会被**两条路**各发一次 ——
         //   ValueChanged(点击轨道时 WPF 先把值挪到点击点) + Thumb.DragCompleted
@@ -1190,39 +1193,18 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        // ★★★ 2026-10-17 播放器手术第 2 步: 两条路, 由**片源类型**决定, 不由距离决定。
+        // 发一次，剩下的交给看门狗（UpdateProgressUi 里那套）。
         //
-        //   【可靠路】单文件合流(durl + :demux=avformat): seek 一次到位, 实测来回 7 跳
-        //           偏差 0.9~2.2s 且画面持续推进(探针 bd-probe-muxed2)。
-        //           ⇒ 只发一次 `_engine.Time = target`, 剩下的交给那套**通用**看门狗。
+        // ★★★ 2026-12-06: 这里原先按"片源可靠 / DASH 短跳 ≤150s / DASH 长跳"分三支，
+        //   但三支的**方法体完全相同**（都是 `Time = target` + MarkSeekIssued）——
+        //   分支只在注释里存在。合并成一条，行为不变。
         //
-        //   【旧路】DASH 双流(input-slave): libvlc 对 frag-MP4 的远跳会 `cannot seek`,
-        //           位置掉回开头(实测偏差 -1180s/-910s/-590s, 探针 bd-probe-muxed5)。
-        //           这条路救不回来 —— 分段跳/重建补跳实测只是把"一次跳"换成
-        //           "多次跳", 中途照样丢, 用户体感就是"卡在半路、无限缓冲"。
-        //           既然主路已换成可靠源(见 ApiClient.GetPlayUrlAsync), 这里
-        //           **不再叠补偿**: 发一次 + 看门狗超时后重建一次, 重建也失败就如实
-        //           停在原地(让用户看见真实位置), 好过让进度条说谎。
-        //           ★ 2026-10-31: 曾试过"长跳一律直接重建"以修"跳 1 小时没声",
-        //             结果引入"打开黑屏 / 拖进度条卡死"两个更严重的回归(见 RebuildMediaAndSeek),
-        //             已回退。真正的无声根因是音量写回被 aout 就绪窗口吞掉, 由
-        //             RestoreVolumeWhenReady 那套补写修复 —— 与跳转距离无关。
-        if (_isReliableSeekSource)
-        {
-            try { _engine.Time = targetMs; } catch { }
-            MarkSeekIssued(targetMs);
-            return;
-        }
-
-        // DASH: 短跳(≤150s)实测可靠, 一步到位
-        if (Math.Abs(delta) <= SeekSingleMaxMs)
-        {
-            try { _engine.Time = targetMs; } catch { }
-            MarkSeekIssued(targetMs);
-            return;
-        }
-
-        // 长跳: 发一次, 由看门狗确认; 确认不到就重建一次(见 UpdateProgressUi 的看门狗分支)
+        //   历史（保留，免得有人再"按距离优化"一次）：2026-10 之前 DASH 双流
+        //   (input-slave) 远跳会被 libvlc 丢回开头，当时叠了分段跳 + 重建补跳，
+        //   实测只是把"一次跳"换成"多次跳"，中途照样丢。主路换成可靠源之后补偿全部删除。
+        //   真正需要按可靠度分叉的是**看门狗**（等多久、要不要重建），
+        //   那部分仍在 UpdateProgressUi 里按 _isReliableSeekSource 分流。
+        //   ★ 2026-10-31 曾试过"长跳一律直接重建"，引入"打开黑屏 / 拖进度条卡死"，已回退。
         try { _engine.Time = targetMs; } catch { }
         MarkSeekIssued(targetMs);
     }
@@ -1235,9 +1217,6 @@ public partial class PlayerWindow : FluentWindow
     /// (远跳不可靠), 只有 durl 合流单流与本地文件是普通 MP4(可靠)。
     /// </summary>
     private bool _isReliableSeekSource = true;
-
-    /// <summary>单次 seek 能可靠完成的最大距离(毫秒)。超过它 libvlc 会把位置丢回原处。</summary>
-    private const long SeekSingleMaxMs = 150_000;
 
     /// <summary>
     /// 重建 Media 后跳到目标 —— **看门狗放弃时的兜底**(不是长跳的常规路径)。
