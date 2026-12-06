@@ -6,6 +6,20 @@
 
 ## 未发布 · 2026-12-06
 
+### 仓库整理：分支改名 `mpv-core`，清掉无产物引用的分支与 tag
+
+- 分支 `restructure-mpv-core` → **`mpv-core`**（GitHub 侧 API 重命名，默认分支自动跟随）。
+  "restructure" 说的是 2026-11 那次一次性重构，早就做完了；留在名字里只会让 clone 命令
+  看起来像在说一件没做完的事。
+- 删掉 3 个功能分支（`feat/update-mirror`、`feat/update-mirror-upstream`、
+  `fix/comment-composer-chevron-icons`）—— 提交都已在 `mpv-core` 或上游 `main` 里。
+- 删掉 32 个没有对应 Release 的 tag（`v1.2.x`~`v1.8.1` 的历史版本号、
+  以及被 `-4`/`-5` 取代的 `v1.9.1-mpv-pre-20261206`/`-2`/`-3`）。
+  删除前逐个校验过：每个 tag 的提交都还能从 `mpv-core` 或上游 `main` 到达，零信息损失。
+  剩下的 7 个 tag 与 7 个 Release 一一对应。
+- 清理判据写进 `docs/maintenance.md`：分支只留发行线与上游镜像，tag 只留有 Release 的；
+  顺序必须是"先确认没 Release，再删 tag"。
+
 ### 修复：外挂音轨时间戳错乱导致 HEVC 解码报错爆发
 
 实机两处（02:05:37、15:04:12）HEVC `Could not find ref with POC` 爆发的真正成因不是 CDN 坏流：
