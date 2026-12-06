@@ -26,6 +26,34 @@
 - `docs/libmpv-build.md` 的参考版本表更新，并说明"以发布 provenance 为准"。
 - `build-release` 工作流拆出 `app_version` / `notes` 两个输入，修掉"程序版本 = tag"的错话。
 
+### 目录重排（纯移动，零逻辑改动）
+
+判据只有一条：**能不能脱离 WPF 单测**。子目录只服务于"人找文件"，命名空间一律不动
+（XAML 里 31 处 `clr-namespace:BiliDesk.Helpers` 映射，改命名空间要同步改 XAML，
+并让上游 cherry-pick 大面积冲突）。
+
+| 原来 | 现在 |
+| --- | --- |
+| `Helpers/`（116 个平铺） | `Helpers/` 73 个纯逻辑 + `Helpers/Ui/` 41 个 WPF 行为 + `Helpers/Interop/` 4 个 P/Invoke |
+| `Utils/`（2 文件孤岛，独立命名空间） | 并入 `Helpers/`（`UrlParser` / `LinkParser`） |
+| `Services/ApiClient.*` 散在 45 个服务里 | `Services/Api/`（22 个分部） |
+| 日志/诊断 6 个文件平铺 | `Services/Diagnostics/` |
+| 根目录 9 个 `MainWindow.*` | `Views/Windows/Main/`（根目录只剩 `App`） |
+| `Views/Windows/PlayerWindow.*` | `Views/Windows/Player/` |
+| `Views/FluentWindow.cs` | `Views/Windows/FluentWindow.cs` |
+
+同时拆掉几个"杂项桶"文件：`Models/MiscModels.cs`（9 个不相干的类型）、
+`Models/FavoriteAndMessageModels.cs`（收藏夹 + 私信）、`VideoModels.cs` 里的合集与 DASH 描述、
+寄生在 `ApiClient.Download.cs` 末尾的 `StringExtensions`。
+
+三个超大的 `PlayerWindow` 分部按职责拆开（成员名前后逐一核对，无丢失无重复）：
+
+- `Loading.cs` 2264 → `Loading`(839) / `Detail`(542) / `Reset`(671) / `Live`(188) / `LocalFile`(169)
+- `Danmaku.cs` 1820 → `Danmaku`(1266) / `VideoInput`(541) / `Cache`(75)
+
+顺带清掉 `SeekTo` 里三个**方法体逐字节相同**的分支（"片源可靠 / DASH 短跳 / DASH 长跳"），
+以及只服务于它们、在发起侧从未起作用的 `SeekSingleMaxMs`。真正的分叉在看门狗，那部分未动。
+
 ## 1.9.1-mpv-pre-20261206-4 · 2026-12-06
 
 - **画面冻结自愈第一次真正生效**：`DecodeErrorPolicy` 补齐 HEVC 断流的三条报错文案
