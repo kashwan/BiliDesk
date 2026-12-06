@@ -555,6 +555,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_isInfoExpand),       // 「详情栏展开」同理: 窗口级显示模式, 连看几集时用户就是只想看评论/简介
         nameof(_infoExpandApplied),  // ApplyInfoPanelState 上一次套用的展开态(纯 UI 比对缓存, 换片会重算)
         nameof(_isMiniWindow),       // 「小窗」同理: 窗口级的显示模式, 换片/连播下一集仍留在小窗里
+        // 「窗口置顶」(2026-12-05): 窗口级显示模式(同 _isFillWindow) —— 用户点了置顶连看几集,
+        //   换片不该把它弹回去。★ 不落盘, 只活在本次窗口里(用户明确要求)。
+        nameof(_alwaysOnTop),
         nameof(_commentSort),        // 评论排序是用户看评论的习惯(同 _seasonOpen): 选过一次就一直是那个顺序
         nameof(_isListenMode),       // 「听视频」是窗口级的播放模式(同 _isFullscreen): 换片不该把它弹回视频
         // hover 预览锁是"上一次操作的瞬时反馈"(750ms 自己过期, 与片源无关), 不属于任何一片

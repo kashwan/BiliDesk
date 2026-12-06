@@ -134,6 +134,10 @@ public partial class PlayerWindow : FluentWindow
         UpdateFillWindowButton();
         // 「详情栏展开」把手同理(2026-11-28): 复用到"上次已展开"的窗口时箭头要朝右。
         UpdateInfoExpandButton();
+        // 「窗口置顶」图钉同理(2026-12-05): 复用到"上次已置顶"的窗口时要把图钉点亮,
+        // 并把实际 Topmost 再套一次(状态是窗口级的, 换片不清)。
+        UpdateAlwaysOnTopButton();
+        ApplyTopmost();
         // ★ 这条路径(带 bvid 直接 new 出窗口)**不走 ResetForNewMedia**(与 ApplyPreferredQuality
         //   当年踩的是同一个坑), 所以「听视频」按钮的可用性也要在这里同步一次。
         //   位置在 LoadVideoAsync **之前**: UpdateListenButtonState 依赖 _isLive/_isLocalPlayback,
