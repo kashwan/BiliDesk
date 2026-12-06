@@ -1,4 +1,4 @@
-namespace BiliDesk.Services;
+namespace BiliDesk.Playback;
 
 /// <summary>收到 EOF 时该做什么(见 <see cref="PlaybackEndPolicy"/>)。</summary>
 public enum PlaybackEndAction

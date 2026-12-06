@@ -32,7 +32,7 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 | 路径 | 内容 |
 | --- | --- |
 | `*.cs` / `*.xaml`（仓库根） | 只剩 `App`。`MainWindow` 已收进 `Views/Windows/Main/` |
-| `Playback/` | 播放内核抽象层：`MpvEngine`（语义翻译）、`MpvEngineHost`（HWND 绑定 / 生命周期）、`PlayerMedia`、各策略类 |
+| `Playback/` | 播放内核抽象层：`MpvEngine`（语义翻译）、`MpvEngineHost`（HWND 绑定 / 生命周期）、`PlayerMedia`、**不依赖 Services 的播放策略**（`DecodeErrorPolicy` / `StallRecoveryPolicy` / `PlaybackEndPolicy` / `ResumePolicy`）。依赖 `SettingsStore` 的 `BufferPolicy` 仍留在 `Services/`，否则会形成反向依赖 |
 | `Playback/Mpv/` | libmpv 薄封装：`MpvNative`（P/Invoke）、`MpvPlayer`（事件线程）、`MpvOptions`（选项矩阵）、`MpvLogDeduper` |
 | `Services/` | 业务服务。`Services/Api/` 是 `ApiClient.*` 的 22 个分部（按接口域拆）；`SettingsStore.*`、`PlayerService`、`BufferPolicy`、日志/诊断在根 |
 | `ViewModels/` | MVVM 层，`SettingsViewModel.*` 按设置分组拆 |

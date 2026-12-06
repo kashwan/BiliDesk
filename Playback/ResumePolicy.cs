@@ -1,6 +1,6 @@
 using System;
 
-namespace BiliDesk.Services;
+namespace BiliDesk.Playback;
 
 /// <summary>
 /// 「续播位置」与「片尾」的统一判定规则(2026-11-19, issue #88 / #93)。

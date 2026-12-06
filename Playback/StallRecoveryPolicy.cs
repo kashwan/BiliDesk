@@ -1,6 +1,6 @@
 using System;
 
-namespace BiliDesk.Services;
+namespace BiliDesk.Playback;
 
 /// <summary>卡顿自愈此刻该做什么(见 <see cref="StallRecoveryPolicy"/>)</summary>
 public enum StallRecoveryAction

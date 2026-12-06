@@ -99,7 +99,7 @@ playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓�
 
 | 触发 | 判定 | 动作 | 代码 |
 | --- | --- | --- | --- |
-| 位置长时间不推进 | `StallRecoveryPolicy`（缓存还在涨就不算冻住；有重建预算与退避） | 提示 → 重建 → 放弃 | `Services/StallRecoveryPolicy.cs` |
+| 位置长时间不推进 | `StallRecoveryPolicy`（缓存还在涨就不算冻住；有重建预算与退避） | 提示 → 重建 → 放弃 | `Playback/StallRecoveryPolicy.cs` |
 | 解码连续报错 / mpv 报音画失步 | `DecodeErrorPolicy`：10s 内 3 条，或 `Audio/Video desynchronisation detected` 立即 | 重建 input | `Playback/DecodeErrorPolicy.cs` |
 | 外挂音轨时间戳重置后紧跟解码报错 | 同上策略的 `AudioPtsResetDamaged`：1.5s 宽限窗内的解码报错；30s 内最多重 seek 2 次 | **原地重 seek**，压不住才升级重建 | 同上 + `PlayerWindow.HandleAudioPtsResetDamaged` |
 
