@@ -13,19 +13,6 @@ namespace BiliDesk.ViewModels;
 /// <summary>设置页 ViewModel: 外观 + 账户 + 数据 + 关于</summary>
 public partial class SettingsViewModel : ObservableObject
 {
-    /// <summary>
-    /// 按 Models 里的类别表建勾选项, 并把设置里存的勾选状态还原上去。
-    /// 认不出来的 id(用户手改过 settings.json / 以后服务端加了新类别)直接忽略 ——
-    /// 界面按自己认识的这几类显示, 不认识的类别的开关状态保持原样(不会被这次改写抹掉)。
-    /// </summary>
-    private void BuildSponsorCategoryOptions()
-    {
-        var enabled = SponsorBlockService.SplitCsv(Svc.Settings.SponsorBlockCategories);
-        SponsorCategoryOptions.Clear();
-        foreach (var (id, label) in SponsorCategories.All)
-            SponsorCategoryOptions.Add(new SponsorCategoryOption(id, label, enabled.Contains(id), OnCategoryOptionChanged));
-    }
-
     /// <summary>进入设置页时刷新</summary>
     public void OnNavigated()
     {

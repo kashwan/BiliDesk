@@ -244,12 +244,6 @@ public partial class SettingsStore
     /// </summary>
     public RecommendSource RecommendSource { get; set; } = RecommendSource.Web;
 
-    /// <summary>是否启用"跳过赞助片段"(默认关, 原因见 AppSettings.SponsorBlockEnabled)</summary>
-    public bool SponsorBlockEnabled { get; set; }
-
-    /// <summary>要跳过的片段类别(逗号分隔的服务端 category 原值)</summary>
-    public string SponsorBlockCategories { get; set; } = SponsorCategories.Sponsor;
-
     /// <summary>
     /// 主题色(强调色)的 `#RRGGBB`。空 = 用默认的 B 站粉。
     /// 老配置没有这个字段 → 反序列化保持初始化值(空串) → 自动落到默认色。

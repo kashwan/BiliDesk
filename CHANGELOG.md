@@ -254,7 +254,7 @@ prerelease / draft 为假）→ 只认 `mpv-dev-x86_64-v3-*` → 用 asset diges
 - **`seek` 参数修正**：mpv 的签名是 `seek <target> [<flags>]`，多个 flag 必须合成单个 token
   （`absolute+exact`）。旧代码传了 3 个参数，`set_node_arg` 返回 `MPV_ERROR_INVALID_PARAMETER`，
   命令**完全不执行**，而调用方不检查返回值——所有 seek（拖进度条、方向键、续播、
-  SponsorBlock、卡顿自愈）都是静默 no-op。
+  卡顿自愈）都是静默 no-op。
 - **`start` 走 `loadfile` 第 4 参**：`file-local-options/*` 在没有文件加载时写入会报错并
   静默回落成全局，导致 `start` 成为跨片残留。
 - **DASH 音轨串片**：单字段 `_pendingAudioUrl` 改为按 load 顺序的 `(audio, serial)` 队列，

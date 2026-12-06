@@ -17,7 +17,7 @@ Services/* ───────────────────── 业�
    │                            崩溃转储 / 诊断报告 / UI 冻结看门狗）、
    │                            SettingsStore.*、PlayerService、BufferPolicy、缓存
    │
-Views/Windows/Player/PlayerWindow.* ─ 播放器窗口（35 个分部：Playback / Recovery / Loading /
+Views/Windows/Player/PlayerWindow.* ─ 播放器窗口（38 个分部：Playback / Recovery / Loading /
    │                            Danmaku / Subtitle / Chapters / MiniWindow / …）
    │
 Playback/MpvEngineHost ───────── 宿主边界：延迟创建、HWND 绑定、事件转发、幂等 Dispose

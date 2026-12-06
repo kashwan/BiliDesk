@@ -61,12 +61,6 @@ public partial class SettingsStore
     public event Action? AcrylicChanged;
 
     /// <summary>
-    /// SponsorBlock 开关 / 类别变更。播放器据此重算"当前该跳哪些片段" ——
-    /// 关掉要立刻停跳, 改类别要立刻生效, 否则用户会以为开关是坏的。
-    /// </summary>
-    public event Action? SponsorBlockChanged;
-
-    /// <summary>
     /// 「显示相关视频」开关变更。已打开的播放器据此立即隐藏 / 重新加载信息栏里的相关视频 ——
     /// 不广播的话用户改完设置得重开视频才生效, 看起来像开关没作用。
     /// </summary>

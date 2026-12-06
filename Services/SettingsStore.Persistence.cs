@@ -167,8 +167,6 @@ public partial class SettingsStore
 
         // 类别串要 Sanitize: 配置里可能留着本应用不做的 interaction, 或被手改坏 ——
         // 不清掉就会出现"界面上一个都没勾、后台却还在按旧类别跳"的矛盾。
-        SponsorBlockEnabled = s.SponsorBlockEnabled;
-        SponsorBlockCategories = SponsorCategories.Sanitize(s.SponsorBlockCategories);
 
         // 以下几项老配置都缺字段, 靠属性初始化值兜底(true / false / 空串), 不需要版本号兼容。
         CloseToTray = s.CloseToTray;
@@ -483,8 +481,6 @@ public partial class SettingsStore
         AccentColor = AccentColor,
         UiFontFamily = UiFontFamily,
         Shortcuts = new Dictionary<string, string>(Shortcuts),
-        SponsorBlockEnabled = SponsorBlockEnabled,
-        SponsorBlockCategories = SponsorBlockCategories,
         CloseToTray = CloseToTray,
         OpenLinksInExternalBrowser = OpenLinksInExternalBrowser,
         AutoCheckUpdate = AutoCheckUpdate,

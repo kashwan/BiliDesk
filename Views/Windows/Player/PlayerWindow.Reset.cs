@@ -84,17 +84,6 @@ public partial class PlayerWindow : FluentWindow
         // 异步请求回来 —— 那中间几百毫秒里, 界面上挂着的还是**上一条**的推荐,
         // 用户一点就跳到一个跟当前标题完全对不上的视频。
         ClearRelatedPanel();
-        // SponsorBlock: 上一片的片段数据与"已处理"记录全部作废。
-        // 掐掉那个查询同样重要 —— 否则上一个视频的响应回来了会写进新视频的状态。
-        CancelSponsorFetch();
-        _sponsorRaw = Array.Empty<SponsorSegment>();
-        _sponsorActive = Array.Empty<SponsorSegment>();
-        _sponsorHandled.Clear();
-        _lastSkipSeg = null;
-        HideSkipNotice();
-        // 进度条上的旧色块也要立刻清掉: 本地文件/直播这两条路根本不会去取片段,
-        // 不主动刷新的话上一条视频的色块会一直挂在进度条上。
-        RenderSponsorMarks();
         _totalMs = 0;
         // 新的直播/视频都从服务端默认清晰度开始; 同一直播的重连/重播不经过这里, 会沿用上次选的档。
         _liveQn = 0;

@@ -235,7 +235,7 @@ public partial class PlayerWindow : FluentWindow
             if (tab != null) tab.IsChecked = true;
         }
         var sw = Stopwatch.StartNew();
-        long tDetail = 0, tPlayUrl = 0, tRemux = 0, tSponsor = 0;
+        long tDetail = 0, tPlayUrl = 0, tRemux = 0;
 
         ShowLoading("正在获取视频信息…");
         FailOverlay.Visibility = Visibility.Collapsed;
@@ -309,11 +309,6 @@ public partial class PlayerWindow : FluentWindow
             {
                 _ = LoadCommentsAsync();
             }
-
-            // ★ 片段查询**立刻发起, 与下面"取播放地址 / 合流下载"并行** ——
-            // 起播**不等它**(服务端首包实测 2.6s, 等了也拿不到); 回来得早才做开场空降,
-            // 否则由 500ms 心跳补跳(见 BeforePlayApplySponsorAsync)。
-            var sponsorTask = FetchSponsorSegmentsAsync();
 
             // ★ 播放器信息(字幕轨 + 章节)**同样并行发起**(2026-11-15 / 2026-11-21):
             //   用的是刚定下来的 cid, 且**不 await** —— 轨道列表/章节晚几秒到完全没关系
@@ -424,16 +419,13 @@ public partial class PlayerWindow : FluentWindow
             PlayerLog.Write(
                 $"\n[LoadVideo] bvid={_currentBvid} cid={_currentCid} qn={actualQn} url={url} audio={playAudio}\n");
 
-            // 片段数据: 只落地"已经回来"的结果 —— 绝不为它推迟起播(见 BeforePlayApplySponsorAsync)
-            await BeforePlayApplySponsorAsync(sponsorTask);
-            tSponsor = sw.ElapsedMilliseconds;
             if (_closing || gen != _loadGen) return;
 
             // 起播耗时诊断: 每段都是**本段耗时**(不是累计), 与 [Playing] 的 first-frame 对齐看
             PlayerLog.Write(
                 $"\n[Timing] bvid={_currentBvid} detail={tDetail}ms " +
                 $"playurl={tPlayUrl - tDetail}ms remux={tRemux - tPlayUrl}ms " +
-                $"sponsor={tSponsor - tRemux}ms toPlay={sw.ElapsedMilliseconds}ms " +
+                $"toPlay={sw.ElapsedMilliseconds}ms " +
                 $"source={(local != null ? "local" : "remote")} qn={actualQn} " +
                 $"cdnWait=0\n");
 

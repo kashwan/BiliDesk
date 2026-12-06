@@ -433,47 +433,8 @@ public partial class SettingsViewModel : ObservableObject
         _ = RefreshUserAsync();
         UpdateCacheSizeText();
         UpdateVideoCacheSizeText();
-        BuildSponsorCategoryOptions();
     }
 
-}
-
-/// <summary>
-/// 设置页里"跳过赞助片段"的一个类别勾选项。
-///
-/// 单独做一个 ViewModel 项(而不是直接在 XAML 里绑字符串集合的 CheckBox):
-/// 勾选状态要能回写、还要触发"重新拼 category 串 + 落盘 + 刷新说明文字",
-/// 这三件事需要一个带变更通知的对象来承载。
-/// </summary>
-public sealed class SponsorCategoryOption : ObservableObject
-{
-    private readonly Action _onChanged;
-    private bool _isChecked;
-
-    public SponsorCategoryOption(string id, string label, bool isChecked, Action onChanged)
-    {
-        Id = id;
-        Label = label;
-        _isChecked = isChecked;
-        _onChanged = onChanged;
-    }
-
-    /// <summary>服务端的 category 原值(存进设置用的就是它)</summary>
-    public string Id { get; }
-
-    /// <summary>界面显示的中文名</summary>
-    public string Label { get; }
-
-    public bool IsChecked
-    {
-        get => _isChecked;
-        set
-        {
-            // 构造时赋初值不走通知, 也不该触发落盘
-            if (!SetProperty(ref _isChecked, value)) return;
-            _onChanged();
-        }
-    }
 }
 
 /// <summary>

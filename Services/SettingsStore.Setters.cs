@@ -12,21 +12,6 @@ namespace BiliDesk.Services;
 /// <summary>应用设置存储(settings.json)</summary>
 public partial class SettingsStore
 {
-    /// <summary>
-    /// 改"跳过赞助片段"的开关与类别并落盘。
-    /// 两个值放在同一个方法里: 它们总是被同一个界面动, 分开写迟早出现"改了类别却把开关重置"。
-    /// </summary>
-    public void SetSponsorBlock(bool enabled, string categories)
-    {
-        var next = categories ?? "";
-        if (SponsorBlockEnabled == enabled &&
-            string.Equals(SponsorBlockCategories, next, StringComparison.Ordinal)) return;
-        SponsorBlockEnabled = enabled;
-        SponsorBlockCategories = next;
-        Save();
-        SponsorBlockChanged?.Invoke();
-    }
-
     /// <summary>改"关闭时最小化到托盘"并落盘</summary>
     public void SetCloseToTray(bool value)
     {
