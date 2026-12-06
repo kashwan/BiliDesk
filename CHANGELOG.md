@@ -26,6 +26,33 @@
 - `docs/libmpv-build.md` 的参考版本表更新，并说明"以发布 provenance 为准"。
 - `build-release` 工作流拆出 `app_version` / `notes` 两个输入，修掉"程序版本 = tag"的错话。
 
+### 构建：发版一律用最新稳定版 libmpv
+
+原先取包逻辑写在 `build-package.yml` 里，本地 `发布.ps1` 只有一条写死的 DLL 哈希
+（对应 2026-11-11 那次构建）。结果是"发版用什么内核"被拆成两处维护：本地必须手工先放对
+DLL，CI 每次换新构建又要把脚本里的常量改写一遍。
+
+现在只有一个入口 `.github/scripts/fetch-libmpv.ps1`：读 `/releases/latest`（并显式断言
+prerelease / draft 为假）→ 只认 `mpv-dev-x86_64-v3-*` → 用 asset digest 校验归档 →
+解出 DLL 后**核对内嵌 mpv commit 与包名一致** → 写 `libmpv-provenance.json`。
+`发布.ps1` 默认调它（`-SkipLibMpvFetch` 只给离线/自制构建留口子），
+不再持有任何写死的哈希；CI 也调同一个脚本，并在取过之后用 `-SkipLibMpvFetch` 跑发布。
+
+顺手修掉三个只在 Windows PowerShell 5.1 上才暴露的坑（CI 的 `Publish payload` 用
+`powershell.exe` 而不是 `pwsh`）：
+
+- 含中文的 `.ps1` 没有 UTF-8 BOM → 5.1 按 CP1252 解码，中文标点的字节（0x91~0x94）
+  被当成 ‘’“” 智能引号，整份脚本括号配平崩掉；
+- `[ordered]@{ key = if(...) {...} }` 在 5.1 是语法错误；
+- 5.1 默认 TLS 协商可能仍是 1.0，GitHub 只收 1.2+。
+
+这三条都写进了 `LibMpvReleaseTests`（含"非 ASCII 的 ps1 必须有 BOM"），
+并把 CI 取包那步改成 `shell: powershell`，让本地发版那条路径真正被测到。
+
+当前取到的版本（已实测核对）：release `20261204`、
+`mpv v0.42.0-248-g97f1d5071` / `FFmpeg N-129488-g2c28a8c9a`，
+归档 sha256 `f38a78df…0eadcec`，DLL sha256 `3457554d…b38ae48`。
+
 ### 目录重排（纯移动，零逻辑改动）
 
 判据只有一条：**能不能脱离 WPF 单测**。子目录只服务于"人找文件"，命名空间一律不动
