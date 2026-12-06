@@ -60,12 +60,14 @@ public partial class SettingsViewModel : ObservableObject
             var ok = Svc.Settings.SetCrashDumpEnabled(value);
             OnPropertyChanged();
             OnPropertyChanged(nameof(CrashDumpHint));
-            // ★ 能力没落地必须告诉用户 —— 否则界面显示"已开启"、崩了却没有转储,
-            //   是最难排查的那种"看起来生效了"。关不掉也要说(说明处理器还装着)。
+            // ★ 能力没落地必须告诉用户 —— 否则界面显示"已开启"、崩了却没有转储。
             if (!ok)
                 Svc.Toast.Show(value
                     ? "崩溃转储没能开启(转储目录不可写), 详情已记入日志"
                     : "崩溃转储没能关闭, 详情已记入日志");
+            else if (value && !CrashDumpService.IsRuntimeDumpActive)
+                // createdump 的环境变量只能在进程启动前给, 当前进程开了也要下次启动才生效。
+                Svc.Toast.Show("崩溃转储已开启, 重启 BiliDesk 后生效");
         }
     }
 
@@ -75,11 +77,12 @@ public partial class SettingsViewModel : ObservableObject
         get
         {
             if (!CrashDumpEnabled)
-                return "已关闭(默认关闭)。安装器登记的 WER 仍会尝试生成转储; 若需更详细的进程内现场, " +
-                       "可在稳定复现时手动打开它, 复现一次后再导出报告";
+                return "已关闭(默认关闭)。开启后由 .NET 运行时的 createdump 在崩溃时落盘, " +
+                       "能定位原生层崩溃(这类崩溃不会留下托管栈)";
             var dir = CrashDumpService.CurrentDumpDirectory() ?? CrashDumpService.DefaultDumpDirectory;
             var count = CrashDumpService.ListDumpFiles(dir).Length;
-            return $"已开启。转储文件保存在 {dir}(当前 {count} 个); 崩溃后导出报告时会一并打包";
+            var active = CrashDumpService.IsRuntimeDumpActive ? "本进程已生效" : "重启后生效";
+            return $"已开启（{active}）。转储文件保存在 {dir}(当前 {count} 个); 崩溃后导出报告时会一并打包";
         }
     }
 

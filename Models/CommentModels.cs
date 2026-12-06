@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -276,6 +276,19 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     /// <summary>正文里有没有 @ 人(用于决定要不要做高亮扫描)</summary>
     public bool HasMentions => Mentions.Count > 0;
 
+    /// <summary>
+    /// 正文 @ 到的用户 **昵称 → mid** 映射(来自接口 <c>content.members[]</c>)。
+    ///
+    /// ★ 为什么需要它(2026-12-06): 用户要求"评论区 @ 的人点一下跳到 TA 的主页"。
+    ///   <see cref="Mentions"/> 只有昵称、没有主键; 而接口的 <c>content.members</c>
+    ///   实测(2026-12-06 抓 /x/v2/reply/main 与 /x/v2/reply/reply)是一组
+    ///   <c>{ mid, uname, avatar, ... }</c>, 正是 @ 到的那些用户 —— 直接拿它建映射,
+    ///   比按昵称去搜人可靠得多(重名/改名都不用担心)。
+    /// ★ 只有 <c>members</c> 里存在的昵称才可点; 取不到就保持原来的"只染色"。
+    /// ★ 用 Ordinal: B 站昵称区分大小写, 且要与正文里的字面串精确对上。
+    /// </summary>
+    public Dictionary<string, long> MentionMids { get; } = new(StringComparer.Ordinal);
+
     // ------------------------------------------------------------ 评论图片(2026-10-31)
 
     /// <summary>
@@ -341,15 +354,20 @@ public class CommentItem : System.ComponentModel.INotifyPropertyChanged
     ///   · 正文以 "回复 @XXX：" 开头(接口对"回复楼中楼里的人"的正文**自带**这截前缀)
     ///     → 前缀只给"用户名 "一个空格, 免得出现"用户名 回复 @XX 回复 @XX"；
     ///   · 否则(直接回复楼主) → 前缀给"用户名：", 冒号由我们补。
-    /// UP 主的评论在用户名后面挂 [UP]。
+    ///
+    /// ★ 2026-12-05 修"楼中楼里 UP 标识不显示": 以前这里直接拼一个 " [UP]" 纯文字,
+    ///   楼中楼方框/详情里它和正文同色同字号, 看着只是昵称的一部分, 认不出是身份标。
+    ///   现在前缀**只给昵称 + 尾部**(冒号 / 空格), UP 标由
+    ///   <see cref="Views.Controls.CommentText"/> 在昵称与尾部之间内联画成小方块
+    ///   (与列表页的 UP 标同款粉色, #FB7299)。所以这里**不能**再拼 [UP],
+    ///   否则昵称后面会同时出现"文字 [UP]"和"方块 UP"两个标。
     /// </summary>
     public string ReplyPrefix
     {
         get
         {
-            var name = UserName;
-            if (IsUp) name += " [UP]";
-            return Content.StartsWith("回复 @", StringComparison.Ordinal) ? name + " " : name + "：";
+            // 尾部(冒号 / 空格)决定前缀的最后一段; CommentText 靠"昵称 + 尾部"把 UP 标插在中间
+            return Content.StartsWith("回复 @", StringComparison.Ordinal) ? UserName + " " : UserName + "：";
         }
     }
 

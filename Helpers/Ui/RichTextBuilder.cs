@@ -218,8 +218,21 @@ public static class RichTextBuilder
         // 增补平面的 emoji 区块(1F000~1FAFF) + 变体选择符 / ZWJ / 键帽组合符.
         // ★ 不用"v > 0xFFFF"一把抓: 那会把 CJK 扩展 B 区(𠀀 这类)也塞进 emoji 字体,
         //   虽然通常能回退, 但没必要让生僻汉字走错字体。
-        return (v >= 0x1F000 && v <= 0x1FAFF)
-               || v == 0xFE0F || v == 0xFE0E || v == 0x200D || v == 0x20E3;
+        //
+        // ★★ 2026-12-06 补齐 **BMP 里的 emoji**(此前只认增补平面 + 变体选择符):
+        //   很多常用表情是 BMP 字符、且**不带 U+FE0F**(❤ ✨ ✅ ⭐ ⚡ ❗ ❌ ☀ ✊ ✌ ☺ ♦ ♥ …),
+        //   旧判据把它们当普通文字塞进普通 Run, 于是又走 WPF 的自动字体回退 →
+        //   重新命中 FlowDocument 的 "Line length is out of sync" FailFast(#155 的"部分评论区")。
+        //   这里把各表情符号块显式纳入, 让它们和增补平面 emoji 一样直接落到 Segoe UI Symbol。
+        //   (按 Unicode 的 emoji 数据块取, 不做单字符白名单 —— 白名单永远会漏。)
+        return (v >= 0x1F000 && v <= 0x1FAFF)   // 增补符号与象形文字(大部分彩色 emoji)
+               || (v >= 0x2600 && v <= 0x27BF)   // 杂项符号 + 装饰符号(Dingbats)
+               || (v >= 0x2B00 && v <= 0x2BFF)   // 杂项符号与箭头(⭐ ⭕ ⬆ ⬇ …)
+               || (v >= 0x2300 && v <= 0x23FF)   // 杂项技术符号(⌚ ⏰ ⏳ ⏩ ⏸ …)
+               || (v >= 0x25A0 && v <= 0x25FF)   // 几何图形(▪ ▫ ◻ ◼ ▶ ◀ …)
+               || v == 0x203C || v == 0x2049 || v == 0x2139   // ‼ ⁉ ℹ
+               || v == 0x3030 || v == 0x303D || v == 0x3297 || v == 0x3299 // 〰 〽 ㊗ ㊙
+               || v == 0xFE0F || v == 0xFE0E || v == 0x200D || v == 0x20E3; // 变体选择符 / ZWJ / 键帽
     }
 
     /// <summary>
@@ -240,16 +253,41 @@ public static class RichTextBuilder
     /// </summary>
     public static Hyperlink CreateLink(string displayText, string url, DependencyObject host,
         Brush? foreground = null)
+        => CreateHyperlink(displayText,
+            () => LinkLauncher.OpenInBrowser(url, Window.GetWindow(host)),
+            host, foreground, underline: true, toolTip: url);
+
+    /// <summary>
+    /// 造一个可点击的**@提及**(Hyperlink): 点击跳对方的 UP 主主页。
+    ///
+    /// ★ 与网页链接共用同一套点击 / 拖选 / 捕获处理(见 <see cref="CreateHyperlink"/>),
+    ///   避免"在只读 RichTextBox 里点一下却把鼠标捕获卡住"的老坑。
+    /// ★ 不画下划线、用传入的强调色 —— 与 B 站网页版"@昵称只是变色"的观感一致。
+    /// </summary>
+    public static Hyperlink CreateMentionLink(string displayText, Action onClick,
+        DependencyObject host, Brush foreground, string? toolTip = "查看 TA 的主页")
+        => CreateHyperlink(displayText, onClick, host, foreground, underline: false, toolTip: toolTip);
+
+    /// <summary>
+    /// 可点击内联项的公共实现: 外观 + 去重 + 拖选判定 + 释放鼠标捕获。
+    /// ★ <paramref name="onClick"/> 是真正的动作(打开链接 / 跳主页), 由两个公开方法注入;
+    ///   点击判定那套绕法是**为了只读 RichTextBox** 专门踩出来的, 两条路径都要完整保留。
+    /// </summary>
+    private static Hyperlink CreateHyperlink(string displayText, Action onClick, DependencyObject host,
+        Brush? foreground, bool underline, string? toolTip)
     {
         var link = new Hyperlink { Cursor = System.Windows.Input.Cursors.Hand };
         if (foreground != null)
             link.Foreground = foreground;
         else
             link.SetResourceReference(TextElement.ForegroundProperty, LinkBrushKey);
-        link.TextDecorations = TextDecorations.Underline;
+        link.TextDecorations = underline ? TextDecorations.Underline : null;
 
-        // 链接文字本身不再切 emoji: 地址里不会有 emoji, 走普通 Run 最轻。
-        link.Inlines.Add(new Run(displayText));
+        // ★ 文字本身也要走 emoji 字体回退: 链接地址里虽然极少有 emoji, 但 **@提及的昵称**
+        //   是真实用户名 —— B 站昵称里带 emoji 很常见。以前这里直接 new Run 绕过了
+        //   AppendInlines 的 emoji 拆分, 带 emoji 的昵称会重新触发 WPF FlowDocument 的
+        //   字体回退 FailFast(见 AppendText 的说明)。统一走 AppendInlines。
+        AppendInlines(link.Inlines, displayText, foreground);
 
         // ★★ 同一次点击可能走到两条路: ① 下面自己接的 PreviewMouseLeftButtonUp;
         //   ② WPF 只读 RichTextBox 内建的 Hyperlink 点击(会再抛一次 Click)。
@@ -262,7 +300,7 @@ public static class RichTextBuilder
             var now = Environment.TickCount64;
             if (now - lastOpenTicks < LinkDedupMs) return;
             lastOpenTicks = now;
-            LinkLauncher.OpenInBrowser(url, Window.GetWindow(host));
+            onClick();
         }
 
         // ★★ 拖选文字的判定必须**同时**挂在两条路上:
@@ -346,9 +384,8 @@ public static class RichTextBuilder
         //     · 在链接上松开 → Up 到了就清(或置 suppress 交给 Click 清);
         //     · 在链接外松开 → Click 不来, 但下一次在链接上按下会先重置 down。
 
-        // 悬停时把"这条能点"的提示交给系统: 地址本身在 ToolTip 里给出,
-        // 长链接在窄栏里被折行时也还能看全。
-        link.ToolTip = url;
+        // 悬停时给出"这条能点"的提示(网页链接给地址, @提及给"查看主页")。
+        link.ToolTip = toolTip;
         return link;
     }
 

@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
+using BiliDesk.Services;
 
 namespace BiliDesk.Views.Controls;
 
@@ -27,24 +28,34 @@ namespace BiliDesk.Views.Controls;
 ///
 /// 高度自适应的三件事(少一件内容就会被裁掉一行):
 ///   1. VerticalScrollBarVisibility=Disabled —— 让文档把高度撑开而不是滚动;
-///   2. Document 的 PagePadding 清零 —— RichTextBox 默认给它留一圈边距;
+///   2. Document 的 PagePadding 取 RichTextBox 文档视图实际使用的值(5,0,5,0) ——
+///      绝不运行时改它(否则触发 WPF 文本引擎 FailFast, 详见 DocumentPagePadding);
 ///   3. 控件不设 Height, 由内容决定。
 /// </summary>
 public class CommentText : RichTextBox
 {
     /// <summary>
-    /// PagePadding 变更监听的 handler(存成字段才能 RemoveValueChanged)。
-    /// ★★ 2026-11-17 修"评论区越滚越卡": DependencyPropertyDescriptor.AddValueChanged
-    ///   会**强引用**目标 Document(且 handler 捕获控件自身), 从不 Remove 的话,
-    ///   每一轮"离屏换空模板 → 回来换回原模板"都会永久泄漏一整棵旧
-    ///   RichTextBox + FlowDocument + 内联表情位图 —— 热门区滚几分钟就是几百份,
-    ///   Gen2 越滚越大、GC 越来越频繁, 表现就是滑动持续掉帧。
-    ///   现在 Unloaded 时摘监听并清空 Blocks, Loaded 时重挂/重建(见 OnUnloaded/OnLoaded)。
+    /// RichTextBox 的文档视图在**排版阶段**会把 <see cref="FlowDocument.PagePadding"/>
+    /// 固定成这个值(左右各 5, 上下 0)。
+    ///
+    /// ★★★ 2026-12-06 修"打开部分评论区闪退"(issue #155/#157/#158 的 WPF 文本引擎 FailFast):
+    ///   以前是在构造函数里把 PagePadding 设成 0, 再用 <c>DependencyPropertyDescriptor</c>
+    ///   **监听它的变化、一变回 5 就当场改回 0** —— 这正是崩溃根因:
+    ///   WPF 的 <c>FlowDocumentView</c> 在**一次排版过程中**把 PagePadding 设成 5,0,5,0,
+    ///   我们的 ValueChanged 监听在同一趟排版里又把它改成 0 —— **字宽因此变化、换行点跟着变**,
+    ///   而 PTS 已经按旧宽度格式化过每一行了。渲染时
+    ///   <c>TextParaClient.RenderSimpleLines</c> / <c>CreateLineVisual</c> 断言
+    ///   <c>line.SafeLength == dcpLim - dcpFirst</c> 失败("Line length is out of sync"),
+    ///   抛 <c>MS.Internal.Invariant.FailFast</c> —— FailFast 无法 catch, 进程直接消失,
+    ///   所以 errors.txt / 崩溃转储里都看不到托管栈。只有"换行点恰好落在 5px 边界附近"的
+    ///   评论才会崩, 所以表现为"**部分**评论区闪退"。
+    ///   ★ 与 dotnet/wpf + MaaAssistantArknights #18772 是同一类问题: **绝不能在 WPF 已经
+    ///     建立 PTS 排版状态之后再去改文档(文本树或影响换行的布局属性)**。
+    ///   现在改为**从一开始就写成文档视图要的值**, 排版阶段不再发生任何变更(探针实测
+    ///   PagePadding 变更次数 0)。代价是正文比控件左边多 5px 内边距 —— 与"进程直接消失"
+    ///   相比这是可接受的视觉取舍(旧版靠运行时改回 0 才对齐, 而正是那一改导致崩溃)。
     /// </summary>
-    private readonly EventHandler _pagePaddingHandler;
-
-    /// <summary>PagePadding 监听当前是否挂着(防重复订阅/重复摘除)。</summary>
-    private bool _pagePaddingHooked;
+    internal static readonly Thickness DocumentPagePadding = new(5, 0, 5, 0);
 
     /// <summary>
     /// 正文内容是否已被"离屏释放"。
@@ -56,6 +67,19 @@ public class CommentText : RichTextBox
     ///   <see cref="RestoreContent"/> 重建。
     /// </summary>
     private bool _contentReleased;
+
+    /// <summary>上次绑行距时用的设计字号(0 = 还没绑过)。避免每次 FontSize 变化都白绑一次。</summary>
+    private double _lineHeightBoundFor;
+
+    /// <summary>
+    /// ★★★ 为什么行距要单独处理(2026-12-05 修"设置页切换行距没变化"):
+    ///   <see cref="RichTextBox"/> **没有** LineHeight 依赖属性 —— 它不在继承链上
+    ///   (真机反射核对: RichTextBox 没有, TextBlock / Paragraph / FlowDocument 有)。
+    ///   所以 XAML 里那批 <c>LineHeight="{DynamicResource LhN}"</c> 令牌**完全覆盖不到**
+    ///   评论区正文, 行距只能设在 Document 上(见 <see cref="UiTextScale.BindRichTextLineHeight"/>)。
+    /// ★ 而 Document 上的行距键由**设计字号**算出, 不能拿运行时的 FontSize(已乘倍率)去算 ——
+    ///   那样会算出没登记的键, 静默失效。反推逻辑见 <see cref="UiTextScale.DesignSizeOf"/>。
+    /// </summary>
 
     public static readonly DependencyProperty CommentProperty = DependencyProperty.Register(
         nameof(Comment), typeof(CommentItem), typeof(CommentText),
@@ -126,7 +150,10 @@ public class CommentText : RichTextBox
         IsDocumentEnabled = true;
         Document = new FlowDocument
         {
-            PagePadding = new Thickness(0),
+            // ★★ 从一开始就写成文档视图排版时用的值(见 DocumentPagePadding 的崩溃说明)。
+            //   写 0 会在第一次排版时被 FlowDocumentView 改成 5,0,5,0, 那一改就会让
+            //   PTS 的行长度与重新格式化的行不一致 → FailFast。
+            PagePadding = DocumentPagePadding,
             // 别让 FlowDocument 自作主张加列宽(窄栏里的文字会提前换行)
             ColumnWidth = double.PositiveInfinity
         };
@@ -147,48 +174,26 @@ public class CommentText : RichTextBox
         menu.Items.Add(copy);
         ContextMenu = menu;
 
-        // ★★ 钉住 PagePadding = 0(2026-10-31 修"正文和昵称不对齐")。
-        //
-        //   构造函数里给 FlowDocument.PagePadding 写的 0 **撑不过第一次排版**:
-        //   文档视图(FlowDocumentView)在排版阶段会把它改回默认的 5, 每个 LineVisual
-        //   因此被推到 X=+5 —— 探针 bd-probe-commentalign 实测: 昵称墨迹从 X=39 起,
-        //   正文墨迹从 X=44 起, 整条正文比昵称右缩 5px, 上下看着不齐。
-        //   ★ 构造后再设一次也挡不住(重置发生在排版阶段, 不是赋值阶段),
-        //     所以这里挂属性变更监听: 只要它被改回 5 就拨回 0。
-        //     (DependencyPropertyDescriptor 走的是 DependencyProperty 的实际变更,
-        //      排版阶段的修改也会触发; 只在非 0 时才赋值, 不会造成死循环。)
-        // ★★ 2026-11-17: handler 存字段 + Loaded/Unloaded 成对挂摘(见 _pagePaddingHandler),
-        //   否则 DPD 的强引用会把每次被模板替换销毁的旧文档永久钉在内存里。
-        _pagePaddingHandler = (_, _) =>
-        {
-            if (Document.PagePadding != default)
-                Document.PagePadding = new Thickness(0);
-        };
-        HookPagePadding();
+        // ★★ PagePadding 不再挂**任何**运行时监听(旧的 DependencyPropertyDescriptor
+        //   "变回 5 就拨回 0" 正是 #155/#157/#158 崩溃的根因 —— 见 DocumentPagePadding)。
+        //   排版阶段零变更; 代价是正文左/右各多 5px 内边距(可接受)。
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
-
-        // ★ 行距(2026-12-05): RichTextBox 没有 LineHeight, 必须设在 Document 上,
-        //   再靠 Block.LineHeight 的 Inherits 传给每个段落(见 SyncLineHeight)。
+        // ★ 行距(2026-12-05): RichTextBox 没有 LineHeight, 必须设在 Document 上。
+        //   XAML 里的 FontSize 令牌变化后字号会变, 行高基准也要跟着换键 —— 见 OnPropertyChanged。
         SyncLineHeight();
     }
 
-    /// <summary>上次绑行距时用的设计字号(0 = 还没绑过)。避免每次 FontSize 变化都白绑一次。</summary>
-    private double _lineHeightBoundFor;
-
     /// <summary>
-    /// ★★★ 为什么行距要单独处理(2026-12-05 修"设置页切换行距没变化"):
-    ///   <see cref="RichTextBox"/> **没有** LineHeight 依赖属性 —— 它不在继承链上
-    ///   (TextBlock / Paragraph / FlowDocument 才有)。
-    ///   所以 XAML 里那批 <c>LineHeight="{DynamicResource LhN}"</c> 令牌**完全覆盖不到**
-    ///   评论/私信/简介正文, 行距只能设在 Document 上
-    ///   (见 <see cref="UiTextScale.BindRichTextLineHeight"/>)。
-    /// ★ 而 Document 上的行距键由**设计字号**算出, 不能拿运行时的 FontSize(已乘倍率)去算 ——
-    ///   那样会算出没登记的键, 静默失效。反推逻辑见 <see cref="UiTextScale.DesignSizeOf"/>。
-    /// ★ 为什么必须挂 OnPropertyChanged 而不是只绑一次: 行高令牌按"基准像素"命名,
-    ///   同一控件在不同 XAML 里用不同字号(评论正文/楼中楼/播放器评论区各不相同),
-    ///   行距必须绑到与自身字号对应的那个键。FontSize 走 DynamicResource,
-    ///   字典一变 WPF 就改属性值, 这里自然被调到, 不必订阅全局事件。
+    /// 字号变化时重绑行距键。
+    ///
+    /// ★ 为什么必须挂这个: 行高令牌按"基准像素"命名, 基准 = 设计字号 × 1.55。
+    ///   同一个控件在不同 XAML 里用不同字号(Fs125/Fs130/Fs140/Fs150 —— 评论正文、
+    ///   楼中楼、播放器评论区各不相同), 行距必须绑到**与自身字号对应**的那个键。
+    ///   只绑一次固定键的话, Fs150 的评论会用到 Fs140 的行高(略紧), 反之则略松。
+    /// ★ 用 OnPropertyChanged 而不是订阅 UiTextScale.Changed: FontSize 走 DynamicResource,
+    ///   字典一变 WPF 就改 FontSize 属性, 这里自然被调到(探针实测确实会触发);
+    ///   订阅全局事件则每个控件实例都要挂/摘, 还得管内存泄漏。
     /// </summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
@@ -205,43 +210,54 @@ public class CommentText : RichTextBox
         UiTextScale.BindRichTextLineHeight(this);
     }
 
-    private void HookPagePadding()
-    {
-        if (_pagePaddingHooked) return;
-        _pagePaddingHooked = true;
-        DependencyPropertyDescriptor.FromProperty(FlowDocument.PagePaddingProperty, typeof(FlowDocument))
-            .AddValueChanged(Document, _pagePaddingHandler);
-    }
-
-    private void UnhookPagePadding()
-    {
-        if (!_pagePaddingHooked) return;
-        _pagePaddingHooked = false;
-        DependencyPropertyDescriptor.FromProperty(FlowDocument.PagePaddingProperty, typeof(FlowDocument))
-            .RemoveValueChanged(Document, _pagePaddingHandler);
-    }
-
     /// <summary>
-    /// 离树(评论卡片被换成空模板 / 列表清空)时: 摘掉 DPD 监听、放掉文档内容。
-    /// ★ 换模板释放路径(PlayerWindow.ReleaseCommentCard)只丢控件引用、不清 Blocks ——
-    ///   没有这一步, 旧文档和表情位图会随 DPD 强引用永久泄漏(见 _pagePaddingHandler)。
+    /// 离树(评论卡片被换成空模板 / 列表清空)时放掉文档内容。
+    ///
+    /// ★★★ 2026-12-06(同 #155 崩溃): **不能在 Unloaded 里同步 <c>Blocks.Clear()</c>** ——
+    ///   模板切换(PlayerWindow.ReleaseCommentCard 把 ContentTemplate 换成空模板)时,
+    ///   Unloaded 是在 WPF 的布局/视觉树重建过程中触发的, 这时清空文本树会让 PTS 已经
+    ///   量好的行与随后的渲染对不上, 触发 TextParaClient 的 "Line length is out of sync"
+    ///   FailFast(不可 catch, 进程直接消失)。改为排到渲染之后再清, 且若这棵树又被接回去
+    ///   (容器复用)就直接跳过 —— 内容还新鲜, 没必要清。
     /// ★ 只清内容不销毁控件: 若这棵树随后又被接回去(容器复用), OnLoaded 会重建。
     /// </summary>
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
-        UnhookPagePadding();
-        if (!_contentReleased)
+        if (_contentReleased) return;
+        _contentReleased = true;
+        var doc = Document;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
         {
-            _contentReleased = true;
-            Document.Blocks.Clear();
-        }
+            // 已经又被加载回去了: 内容还在, 交给 OnLoaded/重建路径, 这里别清。
+            if (!IsLoaded) doc.Blocks.Clear();
+        }));
     }
 
-    /// <summary>入树时重挂监听; 内容被离屏释放过就按当前 Comment 重建。</summary>
+    /// <summary>入树时: 内容被离屏释放过就按当前 Comment 重建(排到本帧渲染之前, 绝不在排版中改文本树)。</summary>
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        HookPagePadding();
-        if (_contentReleased) Rebuild();
+        if (_contentReleased) ScheduleRebuild();
+    }
+
+    /// <summary>是否已排了一次重建(合并多次 Comment/尺寸变化, 避免重复清建)。</summary>
+    private bool _rebuildScheduled;
+
+    /// <summary>
+    /// 把一次 <see cref="Rebuild"/> 排到 <see cref="System.Windows.Threading.DispatcherPriority.DataBind"/>。
+    ///
+    /// ★ DataBind 优先级**高于 Render**: 会赶在下一帧渲染之前把文档改好, 因此既不会出现
+    ///   "内容晚一帧才出来", 又保证**绝不在 PTS 正在排版/渲染时改文本树**(#155 崩溃根因)。
+    /// ★ 只排一次: 连续绑定/表情表补全会触发多次, 合并成一趟重建。
+    /// </summary>
+    private void ScheduleRebuild()
+    {
+        if (_rebuildScheduled) return;
+        _rebuildScheduled = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, new Action(() =>
+        {
+            _rebuildScheduled = false;
+            Rebuild();
+        }));
     }
 
     /// <summary>
@@ -268,13 +284,23 @@ public class CommentText : RichTextBox
     }
 
     private static void OnCommentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-        => ((CommentText)d).Rebuild();
+    {
+        // 已加载的控件若在绑定/属性变化时**同步**重建, 可能正好撞进 WPF 的排版/渲染过程,
+        // 命中 PTS 的 "Line length is out of sync" FailFast(#155)。已加载时排到渲染前的一帧;
+        // 还没加载(构造/首次生成容器)时立刻建, 不影响首屏高度与滚动位置。
+        var self = (CommentText)d;
+        if (self.IsLoaded) self.ScheduleRebuild();
+        else self.Rebuild();
+    }
 
     private void Rebuild()
     {
         // 数据变了 / 恢复内容时都算"已加载": 之后可以被再次离屏释放
         _contentReleased = false;
 
+        // ★ PagePadding 由文档视图固定为 5,0,5,0(见 DocumentPagePadding); 这里不再用
+        //   负边距之类的技巧去"抢"回那 5px —— Block.Margin 不接受负值, 而任何在排版中
+        //   改宽度的做法都会重新触发 #155 的 FailFast。
         var p = new Paragraph { Margin = new Thickness(0) };
         Document.Blocks.Clear();
         Document.Blocks.Add(p);
@@ -282,10 +308,30 @@ public class CommentText : RichTextBox
         var item = Comment;
         var text = item?.Content ?? "";
 
-        // 前缀(用户名那一截)先入流: 它与正文同行混排、一起折行
+        // 前缀(用户名那一截)先入流: 它与正文同行混排、一起折行。
+        // ★ 2026-12-05 修"楼中楼区域 UP 主标识不显示": UP 主的 UP 标插在"昵称"与"尾部(：/空格)"
+        //   之间, 而不是把 "[UP]" 当普通文字混进前缀 —— 那样它和昵称同色同字号, 用户看到的
+        //   只是"昵称的一部分", 认不出是身份标(楼中楼方框/详情截图反馈)。
+        //   前缀由 CommentItem.ReplyPrefix 生成(= 昵称 + 尾部), 所以按昵称长度切一刀即可;
+        //   拿不到昵称 / 前缀不是以它开头时**整段原样输出**, 绝不吞字。
         var prefix = Prefix ?? "";
         if (prefix.Length > 0)
-            RichTextBuilder.AppendText(p, prefix, PrefixForeground, FontWeights.SemiBold);
+        {
+            var prefixName = item?.UserName ?? "";
+            if (item?.IsUp == true && prefixName.Length > 0
+                && prefix.Length > prefixName.Length
+                && prefix.StartsWith(prefixName, StringComparison.Ordinal))
+            {
+                RichTextBuilder.AppendText(p, prefixName, PrefixForeground, FontWeights.SemiBold);
+                p.Inlines.Add(BuildUpBadge());
+                RichTextBuilder.AppendText(p, prefix.Substring(prefixName.Length),
+                    PrefixForeground, FontWeights.SemiBold);
+            }
+            else
+            {
+                RichTextBuilder.AppendText(p, prefix, PrefixForeground, FontWeights.SemiBold);
+            }
+        }
 
         if (text.Length == 0) return;
 
@@ -310,12 +356,16 @@ public class CommentText : RichTextBox
         // 依次按 **链接 → @提及 → 表情** 三层切分:
         //   · 链接段做成 Hyperlink, 点击走内置浏览器(地址里可能带 @, 所以链接必须最先切,
         //     否则 "https://x.com/@user" 会被 @ 切成两半);
-        //   · 剩下的文字再按 @ 提及切段, 提及段整段染强调色;
+        //   · 剩下的文字再按 @ 提及切段: **有 members 映射时做成可点击链接(跳对方主页)**,
+        //     没有映射时保持原来的"只染色";
         //   · 最后的普通文字扫表情短代码, 换成内联图片。
         // ---------------------------------------------------------------
         var linkSegments = hasLinks
             ? LinkParser.Split(text)
             : new List<LinkSegment> { new(text, false, "") };
+
+        var members = item?.MentionMids;
+        var hasMentionTargets = hasMentions && members != null && members.Count > 0;
 
         foreach (var link in linkSegments)
         {
@@ -326,6 +376,28 @@ public class CommentText : RichTextBox
                 continue;
             }
 
+            // 有结构化 @ 目标(content.members): 按准确昵称切分, Mid>0 的段做成可点链接。
+            // ★ 用 members 的 "@昵称" 精确匹配, 而不是通用扫描 —— 中文正文里昵称后常无分隔符,
+            //   通用规则会把后面的字一起吞进昵称(见 MentionParser.SplitByMembers)。
+            if (hasMentionTargets)
+            {
+                foreach (var (segText, mid) in MentionParser.SplitByMembers(link.Text, members))
+                {
+                    if (mid > 0)
+                    {
+                        var targetMid = mid;
+                        p.Inlines.Add(RichTextBuilder.CreateMentionLink(
+                            segText, () => OpenMention(targetMid), this, mentionBrush!));
+                    }
+                    else
+                    {
+                        AppendTextWithEmotes(this, p, segText, emotes, hasEmotes, item);
+                    }
+                }
+                continue;
+            }
+
+            // 没有 members 映射: 保持旧行为 —— 通用扫描 + 提及段只染强调色(不可点)。
             var segments = hasMentions
                 ? MentionParser.Split(link.Text)
                 : new List<(string Text, bool IsMention)> { (link.Text, false) };
@@ -343,6 +415,19 @@ public class CommentText : RichTextBox
                 AppendTextWithEmotes(this, p, segText, emotes, hasEmotes, item);
             }
         }
+    }
+
+    /// <summary>
+    /// 点正文里的 @提及 → 打开对方 UP 主主页(与头像点击同一套导航)。
+    /// ★ mid 来自接口 content.members(见 CommentItem.MentionMids), 不是按昵称猜的。
+    /// ★ 宿主窗口拿不到(控件已离树/正在销毁)时静默返回, 不抛异常。
+    /// </summary>
+    private void OpenMention(long mid)
+    {
+        if (mid <= 0) return;
+        var win = Window.GetWindow(this);
+        if (win == null) return;
+        new NavigationDispatcher(win).OpenUserSpace(mid.ToString());
     }
 
     /// <summary>
@@ -389,6 +474,64 @@ public class CommentText : RichTextBox
             i++;
         }
         FlushText();
+    }
+
+    /// <summary>
+    /// 楼中楼前缀里的 UP 标(内联小方块)。
+    ///
+    /// ★ 2026-12-05 修"楼中楼区域 UP 主标识不显示": 前缀以前把 "[UP]" 当普通文字拼进正文流,
+    ///   方框/详情里它与昵称同色同字号 —— 看到的是"昵称的一部分", 而不是身份标。
+    ///   这里改成与评论列表页 UpBadgeStyle **同款**的实心粉色圆角块(#FB7299 + 白字),
+    ///   插在昵称与冒号/空格之间, 并把正文流里的 "[UP]" 去掉(见 CommentItem.ReplyPrefix)。
+    /// ★ 颜色写死、不跟主题强调色走: 身份标跟着主题变绿/变黄会认不出是"UP 主"
+    ///   (与 PlayerWindow.xaml 的 LevelBadgeStyle/UpBadgeStyle 同一理由)。
+    /// ★ 只能用 InlineUIContainer 承载(Border 进不了 FlowDocument 的纯文字流);
+    ///   表情也是这么内联的, 所以与既有排版路径一致, 不额外引入渲染分支。
+    /// </summary>
+    private InlineUIContainer BuildUpBadge()
+    {
+        var label = new TextBlock
+        {
+            Text = "UP",
+            Foreground = Brushes.White,
+            FontWeight = FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        // 与列表页 UP 标同为 9 号字, 走字号令牌 —— 用户调大字号时跟着放大。
+        // 行高也必须显式绑定: TextBlock 会从所在的 FlowDocument 继承正文行高(约 20px),
+        // 小字号文字的墨迹却只占顶部约 10px, 粉色方块因此被撑高、文字贴顶。
+        // BlockLineHeight 让文字在自己的紧凑行盒里垂直居中, 不再跟随正文行距。
+        UiTextScale.BindFontSizeAndLineHeight(label, 9);
+        label.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+
+        var badge = new Border
+        {
+            Background = UpBadgeBrush,
+            CornerRadius = new CornerRadius(3),
+            // 与列表页 UpBadgeStyle 的 Padding/Margin 基本一致; 只把左边距挪到 inline 上,
+            // 让它与昵称之间留一点空隙, 冒号紧跟在后面
+            Padding = new Thickness(4, 0, 4, 1),
+            // 右边留 2px: 紧跟着的冒号/空格贴着圆角会显得挤, 与 B 站网页版 "昵称 [UP]：" 的观感一致
+            Margin = new Thickness(4, 0, 2, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            SnapsToDevicePixels = true,
+            Child = label,
+        };
+
+        return new InlineUIContainer(badge) { BaselineAlignment = BaselineAlignment.Center };
+    }
+
+    /// <summary>
+    /// UP 标的底色(#FB7299, B 站官方粉)。冻结成静态共享笔刷:
+    /// 楼中楼里 UP 主本人的回复很少, 但每次重建都 new 一个 SolidColorBrush 没必要。
+    /// </summary>
+    private static readonly Brush UpBadgeBrush = CreateUpBadgeBrush();
+
+    private static Brush CreateUpBadgeBrush()
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(0xFB, 0x72, 0x99));
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>把一个表情做成内联图片。图片异步加载, 加载完再赋值(期间按占位尺寸撑住行高)</summary>

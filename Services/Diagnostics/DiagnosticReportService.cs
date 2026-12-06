@@ -229,7 +229,9 @@ public static class DiagnosticReportService
         sb.AppendLine();
 
         sb.AppendLine("== 诊断开关 ==");
-        sb.AppendLine("崩溃转储: " + (CrashDumpService.IsEnabled() ? "已开启" : "未开启"));
+        sb.AppendLine("崩溃转储: " + (CrashDumpService.IsEnabled()
+            ? (CrashDumpService.IsRuntimeDumpActive ? "已开启(本进程 createdump 已生效)" : "已开启(重启后生效)")
+            : "未开启"));
         sb.AppendLine("转储目录: " + RedactUserProfile(CrashDumpService.CurrentDumpDirectory() ?? "(无)"));
         sb.AppendLine("mpv 原生日志: " + (Environment.GetEnvironmentVariable("BILIDESK_MPV_DEBUG") == "1" ? "开" : "关"));
         sb.AppendLine();
