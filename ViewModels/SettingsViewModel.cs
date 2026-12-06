@@ -477,6 +477,32 @@ public sealed class SponsorCategoryOption : ObservableObject
 }
 
 /// <summary>
+/// 字号 / 行距分段按钮的一项(2026-12-05)。
+///
+/// 只承载"百分比 + 文案"两个值, 选中态由 XAML 用 <c>IsChecked</c> 绑定比较得出
+/// (见 SettingsTabs.xaml 里那两个分段按钮的 ItemTemplate)。
+/// ★ 不做成 ObservableObject: 它是**不可变的常量集合**, 选中态是每次读设置算出来的,
+///   自己存一份会与 SettingsStore 漂移。
+/// </summary>
+public sealed class TextScalePresetOption
+{
+    public TextScalePresetOption(int percent, string label)
+    {
+        Percent = percent;
+        Label = label;
+    }
+
+    /// <summary>百分比(直接存进设置)</summary>
+    public int Percent { get; }
+
+    /// <summary>界面显示的中文档位名(紧凑/标准/大…)</summary>
+    public string Label { get; }
+
+    /// <summary>按钮上的完整文字: "大 110%" —— 只写档位名看不出实际大小, 两者都给。</summary>
+    public string Display => Label + " " + Percent + "%";
+}
+
+/// <summary>
 /// 界面字体下拉的一项(2026-11-14): 显示名 + 存储值 + 预览字体。
 /// ★ Preview 让每一项用自己的字体渲染(所见即所得); 「默认」项用默认字体栈。
 /// ★ 相等性只看 Stored: 下拉重建后新旧实例仍能匹配成同一项 ——

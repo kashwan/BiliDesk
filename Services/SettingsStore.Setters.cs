@@ -347,6 +347,44 @@ public partial class SettingsStore
     }
 
     /// <summary>
+    /// 设置界面**文字**缩放百分比并落盘。
+    ///
+    /// ★ **不需要** LayoutChanged 广播(与软件缩放不同): 生效值落在 UiTextScale 的令牌字典里,
+    ///   而 XAML 用的是 DynamicResource —— 字典一改值, 所有引用它的元素自动重新解析。
+    ///   这比"逐窗口重排"既快又完整(未创建的窗口也天然是新字号)。
+    /// ★ 但**需要** UiTextScale.Changed: 限行高度(<see cref="Helpers.UiTextScale.ClampHeightKey"/>)
+    ///   和设置页说明文字不是纯 DynamicResource 能覆盖的, 它们要重算。
+    /// </summary>
+    public void SetUiTextScalePercent(int percent)
+    {
+        var v = Helpers.UiTextScale.ClampPercent(percent);
+        if (UiTextScalePercent == v) return;
+        UiTextScalePercent = v;
+        Helpers.UiTextScale.SetPercent(v);
+        Save();
+        TextScaleChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 设置多行文本的行距倍率并落盘。与 <see cref="SetUiTextScalePercent"/> 同一套路。
+    /// </summary>
+    public void SetUiLineSpacingPercent(int percent)
+    {
+        var v = Helpers.UiTextScale.ClampLineSpacing(percent);
+        if (UiLineSpacingPercent == v) return;
+        UiLineSpacingPercent = v;
+        Helpers.UiTextScale.SetLineSpacing(v);
+        Save();
+        TextScaleChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 字号 / 行距变化。窗口订阅它来重算"按行数限高"的那几处。
+    /// ★ 与 <see cref="LayoutChanged"/> 分开: 那个是整窗重排(昂贵), 这个只影响文字高度。
+    /// </summary>
+    public event Action? TextScaleChanged;
+
+    /// <summary>
     /// 设置鼠标滚轮速度百分比并落盘。
     /// ★ 不需要任何广播: 生效值落在 <see cref="Helpers.WheelScroll"/> 的静态字段上,
     ///   下一次滚轮事件直接读到新值, 没有已存在的可视树需要重排。

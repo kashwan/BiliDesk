@@ -37,27 +37,27 @@
                     </Border>
 
                     <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="自动检查更新" FontSize="12" FontWeight="SemiBold"
+                        <TextBlock Text="自动检查更新" FontSize="{DynamicResource Fs120}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                         <TextBlock x:Name="HeadlineText" Margin="0,3,0,0"
-                                   FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                   FontSize="{DynamicResource Fs200}" FontWeight="SemiBold" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" LineHeight="{DynamicResource Lh310}" />
                     </StackPanel>
                 </Grid>
             </Border>
 
             <!-- ==================== 原因说明 ==================== -->
             <TextBlock x:Name="MessageText" Margin="2,16,2,0"
-                       FontSize="13" LineHeight="22" TextWrapping="Wrap"
+                       FontSize="{DynamicResource Fs130}" LineHeight="{DynamicResource Lh220}" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextSecondaryBrush}" />
 
             <TextBlock x:Name="DetailText" Margin="2,8,2,0"
-                       FontSize="11.5" TextWrapping="Wrap" Visibility="Collapsed"
-                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                       FontSize="{DynamicResource Fs115}" TextWrapping="Wrap" Visibility="Collapsed"
+                       Foreground="{DynamicResource TextTertiaryBrush}" LineHeight="{DynamicResource Lh180}" />
 
             <TextBlock x:Name="RetryStatus" Margin="2,10,2,0"
-                       FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"
-                       Foreground="{DynamicResource TextTertiaryBrush}" />
+                       FontSize="{DynamicResource Fs120}" TextWrapping="Wrap" Visibility="Collapsed"
+                       Foreground="{DynamicResource TextTertiaryBrush}" LineHeight="{DynamicResource Lh190}" />
 
             <!-- ==================== 操作栏 ==================== -->
             <Grid Margin="0,20,0,0">
@@ -67,7 +67,7 @@
                     <CheckBox x:Name="DisableAutoCheck" VerticalAlignment="Center"
                               Style="{StaticResource FluentCheckBoxStyle}" />
                     <TextBlock Text="以后不再自动检查更新" Margin="8,0,0,0"
-                               FontSize="12" VerticalAlignment="Center"
+                               FontSize="{DynamicResource Fs120}" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                 </StackPanel>
 

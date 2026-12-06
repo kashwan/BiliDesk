@@ -167,6 +167,42 @@ public class CommentText : RichTextBox
         HookPagePadding();
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+
+        // ★ 行距(2026-12-05): RichTextBox 没有 LineHeight, 必须设在 Document 上,
+        //   再靠 Block.LineHeight 的 Inherits 传给每个段落(见 SyncLineHeight)。
+        SyncLineHeight();
+    }
+
+    /// <summary>上次绑行距时用的设计字号(0 = 还没绑过)。避免每次 FontSize 变化都白绑一次。</summary>
+    private double _lineHeightBoundFor;
+
+    /// <summary>
+    /// ★★★ 为什么行距要单独处理(2026-12-05 修"设置页切换行距没变化"):
+    ///   <see cref="RichTextBox"/> **没有** LineHeight 依赖属性 —— 它不在继承链上
+    ///   (TextBlock / Paragraph / FlowDocument 才有)。
+    ///   所以 XAML 里那批 <c>LineHeight="{DynamicResource LhN}"</c> 令牌**完全覆盖不到**
+    ///   评论/私信/简介正文, 行距只能设在 Document 上
+    ///   (见 <see cref="UiTextScale.BindRichTextLineHeight"/>)。
+    /// ★ 而 Document 上的行距键由**设计字号**算出, 不能拿运行时的 FontSize(已乘倍率)去算 ——
+    ///   那样会算出没登记的键, 静默失效。反推逻辑见 <see cref="UiTextScale.DesignSizeOf"/>。
+    /// ★ 为什么必须挂 OnPropertyChanged 而不是只绑一次: 行高令牌按"基准像素"命名,
+    ///   同一控件在不同 XAML 里用不同字号(评论正文/楼中楼/播放器评论区各不相同),
+    ///   行距必须绑到与自身字号对应的那个键。FontSize 走 DynamicResource,
+    ///   字典一变 WPF 就改属性值, 这里自然被调到, 不必订阅全局事件。
+    /// </summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == TextElement.FontSizeProperty) SyncLineHeight();
+    }
+
+    /// <summary>把 Document 的行距绑到"当前设计字号"对应的行高令牌上(幂等)。</summary>
+    private void SyncLineHeight()
+    {
+        var design = UiTextScale.DesignSizeOf(FontSize);
+        if (Math.Abs(design - _lineHeightBoundFor) < 0.001) return;
+        _lineHeightBoundFor = design;
+        UiTextScale.BindRichTextLineHeight(this);
     }
 
     private void HookPagePadding()

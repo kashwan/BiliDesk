@@ -321,7 +321,7 @@
              ★ 与 PlayerTextBtn 分开: 那个还带着"半透明黑胶囊"的老观感, 给跳过提示的「撤回」按钮用。 -->
         <Style x:Key="PlayerGhostTextBtn" TargetType="Button">
             <Setter Property="Foreground" Value="#F2FFFFFF" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
@@ -561,12 +561,12 @@
                优先级高于继承) —— 这是本项目的老坑, 省略就等于什么都没写。 -->
         <Style x:Key="DanmakuRowLabelStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="#E6FFFFFF" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
         <Style x:Key="DanmakuRowValueStyle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="#99FFFFFF" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
             <Setter Property="TextAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -603,7 +603,7 @@
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Foreground" Value="#F2FFFFFF" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="Template">
                 <Setter.Value>

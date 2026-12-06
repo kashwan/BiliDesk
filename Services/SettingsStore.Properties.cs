@@ -106,6 +106,23 @@ public partial class SettingsStore
     public int UiScalePercent { get; set; } = 100;
 
     /// <summary>
+    /// 界面**文字**缩放百分比(默认 110)。只放大字号与行距, 控件/间距/图片不动。
+    /// 范围/默认值见 <see cref="Helpers.UiTextScale"/> —— 只写在那里一处。
+    ///
+    /// ★ 与上面的 <see cref="UiScalePercent"/> 是**两件事**, 别合并:
+    ///   那个是整窗按比例放大(LayoutTransform, 字与控件一起变), 这个只动文字。
+    ///   用户抱怨"字小"时真正要的是这个 —— 整窗放大会把一屏的条目数一起减掉。
+    /// ★ 与 Models/AppSettings.UiTextScalePercent 是**读写契约**, 两处必须一致。
+    /// </summary>
+    public int UiTextScalePercent { get; set; } = Helpers.UiTextScale.DefaultPercent;
+
+    /// <summary>
+    /// 多行文本的行距倍率(默认 100)。与字号缩放共用同一本令牌字典, 但独立可调。
+    /// ★ 与 Models/AppSettings.UiLineSpacingPercent 是**读写契约**, 两处必须一致。
+    /// </summary>
+    public int UiLineSpacingPercent { get; set; } = Helpers.UiTextScale.DefaultLineSpacing;
+
+    /// <summary>
     /// 鼠标滚轮速度百分比(默认 250 = 系统默认每格距离的 2.5 倍, 100 = 与原生相同)。
     /// 范围/默认值见 <see cref="Helpers.WheelScroll"/> —— 只写在那里一处。
     ///

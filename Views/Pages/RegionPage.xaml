@@ -46,7 +46,7 @@
                         Visibility="{Binding ShowFirstError, Converter={StaticResource BoolToVis}}">
                 <TextBlock Text="{Binding Error}" Style="{StaticResource MetaTextStyle}"
                            HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="420"
-                           TextAlignment="Center" />
+                           TextAlignment="Center" LineHeight="{DynamicResource Lh190}" />
                 <Button Content="重试" Style="{StaticResource SubtleButtonStyle}" Margin="0,12,0,0"
                         HorizontalAlignment="Center" Command="{Binding RetryCommand}" />
             </StackPanel>

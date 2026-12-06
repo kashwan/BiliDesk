@@ -74,7 +74,7 @@
         <Style x:Key="DynamicActionButtonStyle" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
@@ -129,19 +129,19 @@
                 </Border>
 
                 <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding AuthorName}" FontSize="14" FontWeight="SemiBold"
+                    <TextBlock Text="{Binding AuthorName}" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
                                Cursor="Hand" MouseLeftButtonUp="OnUpClick"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding AuthorName, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                        <TextBlock Text="{Binding PubText, Mode=OneWay}" FontSize="12"
+                        <TextBlock Text="{Binding PubText, Mode=OneWay}" FontSize="{DynamicResource Fs120}"
                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                    ToolTip="{Binding PubFullText, Mode=OneWay}" />
-                        <TextBlock Text="·" Margin="6,0" FontSize="12"
+                        <TextBlock Text="·" Margin="6,0" FontSize="{DynamicResource Fs120}"
                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                    Visibility="{Binding ActionLabel, Converter={StaticResource StrToVis}}" />
-                        <TextBlock Text="{Binding ActionLabel, Mode=OneWay}" FontSize="12"
+                        <TextBlock Text="{Binding ActionLabel, Mode=OneWay}" FontSize="{DynamicResource Fs120}"
                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
                 </StackPanel>
@@ -160,18 +160,18 @@
                         Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}">
                 <controls:LinkTextBlock x:Name="ContentTextBlock" SourceText="{Binding ContentText}"
                                         Emotes="{Binding Emotes}"
-                                        FontSize="14" LineHeight="22" TextWrapping="Wrap"
+                                        FontSize="{DynamicResource Fs140}" LineHeight="{DynamicResource Lh220}" TextWrapping="Wrap"
                                         Foreground="{DynamicResource TextPrimaryBrush}"
                                         MaxHeight="176" TextTrimming="CharacterEllipsis" />
                 <!-- ★ 展开态的 RichTextBox 不带 Text 绑定: 卡片收起时(绝大多数时候)不建 FlowDocument,
                      点「全文」时由 OnExpandClick 再灌文本 —— 一屏十几张卡, 每张都提前建文档太浪费。 -->
                 <controls:LinkText x:Name="ContentRichText"
                                    Emotes="{Binding Emotes}"
-                                   FontSize="14"
+                                   FontSize="{DynamicResource Fs140}"
                                    Foreground="{DynamicResource TextPrimaryBrush}"
                                    Visibility="Collapsed" />
                 <Button x:Name="ExpandButton" Content="全文" Style="{StaticResource LinkButtonStyle}"
-                        HorizontalAlignment="Left" Margin="0,4,0,0" FontSize="12"
+                        HorizontalAlignment="Left" Margin="0,4,0,0" FontSize="{DynamicResource Fs120}"
                         Visibility="Collapsed" Click="OnExpandClick" />
             </StackPanel>
 
@@ -204,18 +204,18 @@
                         </Border>
                     </Grid>
                 </Border>
-                <TextBlock Text="{Binding VideoTitle}" FontSize="15" FontWeight="SemiBold"
-                           Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="21"
-                           MaxHeight="44" TextTrimming="CharacterEllipsis"
+                <TextBlock Text="{Binding VideoTitle}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                           Margin="0,8,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh210}"
+                           MaxHeight="{DynamicResource Mh21x2}" TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextPrimaryBrush}"
                            Cursor="Hand" MouseLeftButtonUp="OnVideoClick"
                            ToolTip="{Binding VideoTitle, Mode=OneWay}" />
             </StackPanel>
 
             <!-- ===== 专栏标题(封面走下面的图片网格) ===== -->
-            <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"
-                       Margin="0,12,0,0" TextWrapping="Wrap" LineHeight="21"
-                       MaxHeight="44" TextTrimming="CharacterEllipsis"
+            <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                       Margin="0,12,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh210}"
+                       MaxHeight="{DynamicResource Mh21x2}" TextTrimming="CharacterEllipsis"
                        Foreground="{DynamicResource TextPrimaryBrush}"
                        Cursor="Hand" MouseLeftButtonUp="OnArticleClick"
                        Visibility="{Binding ShowArticleTitle, Converter={StaticResource BoolToVis}}" />
@@ -239,15 +239,15 @@
                         <Border HorizontalAlignment="Left" VerticalAlignment="Top"
                                 Margin="8,8,0,0" CornerRadius="4" Padding="6,2"
                                 Background="{DynamicResource DangerBrush}">
-                            <TextBlock Text="直播中" FontSize="10" FontWeight="SemiBold" Foreground="White" />
+                            <TextBlock Text="直播中" FontSize="{DynamicResource Fs100}" FontWeight="SemiBold" Foreground="White" />
                         </Border>
                     </Grid>
                 </Border>
-                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold"
-                           Margin="0,8,0,0" TextWrapping="Wrap" MaxHeight="44"
+                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                           Margin="0,8,0,0" TextWrapping="Wrap" MaxHeight="{DynamicResource Mh23x2}"
                            TextTrimming="CharacterEllipsis"
                            Foreground="{DynamicResource TextPrimaryBrush}"
-                           Cursor="Hand" MouseLeftButtonUp="OnLiveClick" />
+                           Cursor="Hand" MouseLeftButtonUp="OnLiveClick" LineHeight="{DynamicResource Lh230}" />
             </StackPanel>
 
             <!-- ===== 转发原动态(内嵌浅色块) ===== -->
@@ -256,23 +256,23 @@
                     Visibility="{Binding IsForward, Converter={StaticResource BoolToVis}}">
                 <StackPanel DataContext="{Binding Orig}">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="{Binding AuthorName}" FontSize="13" FontWeight="SemiBold"
+                        <TextBlock Text="{Binding AuthorName}" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                    Foreground="{DynamicResource AccentTextBrush}"
                                    Cursor="Hand" MouseLeftButtonUp="OnOrigUpClick" />
-                        <TextBlock Text="{Binding PubText, Mode=OneWay}" FontSize="12" Margin="8,0,0,0"
+                        <TextBlock Text="{Binding PubText, Mode=OneWay}" FontSize="{DynamicResource Fs120}" Margin="8,0,0,0"
                                    Foreground="{DynamicResource TextTertiaryBrush}"
                                    VerticalAlignment="Center" />
                     </StackPanel>
-                    <controls:LinkText Text="{Binding ContentText}" FontSize="13"
+                    <controls:LinkText Text="{Binding ContentText}" FontSize="{DynamicResource Fs130}"
                                        Emotes="{Binding Emotes}"
                                        Margin="0,6,0,0"
                                        Foreground="{DynamicResource TextPrimaryBrush}"
                                        Visibility="{Binding HasText, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
-                               Margin="0,6,0,0" TextWrapping="Wrap" MaxHeight="40"
+                    <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
+                               Margin="0,6,0,0" TextWrapping="Wrap" MaxHeight="{DynamicResource Mh20x2}"
                                TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource TextPrimaryBrush}"
-                               Visibility="{Binding HasTitle, Converter={StaticResource BoolToVis}}" />
+                               Visibility="{Binding HasTitle, Converter={StaticResource BoolToVis}}" LineHeight="{DynamicResource Lh200}" />
                     <!-- ★ 高度由代码按 16:9 算(见 UpdateVideoHeight): 原来写死 Height="120",
                          而宽度跟转发块撑满 → 约 5.5:1 的长条, 封面被 UniformToFill 裁掉上下(issue #122)。
                          这里不设固定高度: 量出宽度前是 0 高, 由自己的 SizeChanged 定高。 -->
@@ -287,7 +287,7 @@
                                     CornerRadius="0,0,6,6"
                                     Background="{StaticResource CoverBottomScrimBrush}" />
                             <TextBlock HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                       Margin="0,0,6,4" Text="{Binding Duration}" FontSize="10"
+                                       Margin="0,0,6,4" Text="{Binding Duration}" FontSize="{DynamicResource Fs100}"
                                        Style="{StaticResource CoverStatTextStyle}"
                                        Visibility="{Binding Duration, Converter={StaticResource StrToVis}}" />
                         </Grid>

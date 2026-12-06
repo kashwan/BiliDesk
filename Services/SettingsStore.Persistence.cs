@@ -32,6 +32,10 @@ public partial class SettingsStore
         Helpers.CardWall.SetFixedColumns(CardColumns);
         // 同理: 缩放倍率也是静态的, 启动时要先落到 UiScale 上, 窗口创建时才会按它施加变换。
         Helpers.UiScale.SetPercent(UiScalePercent);
+        // ★ 同理(第六处): 字号/行距落在 UiTextScale 的令牌字典上。**必须在这里先建好字典**,
+        //   晚于第一个窗口创建的话, 首帧会用 WPF 的属性默认字号(12)渲染, 然后才跳变一次。
+        Helpers.UiTextScale.SetPercent(UiTextScalePercent);
+        Helpers.UiTextScale.SetLineSpacing(UiLineSpacingPercent);
         // 同理(第三处静态值): 滚轮速度落在 WheelScroll 的静态字段上, 滚轮事件里直接读 ——
         // 漏了这一步的表现是"设置里存着 250%, 重启后滚轮又变回引擎默认距离"。
         Helpers.WheelScroll.SetPercent(WheelSpeedPercent);
@@ -86,6 +90,12 @@ public partial class SettingsStore
         // ★ 缩放也要夹取: 老配置没这个字段(默认 100), 手改过的可能有 0/负数/超大值。
         //   0 会让整个界面缩成不可见的点, 必须挡住。
         UiScalePercent = Helpers.UiScale.ClampPercent(s.UiScalePercent <= 0 ? 100 : s.UiScalePercent);
+
+        // ★ 字号/行距同理: 0 或负数(字段缺失/手改坏)回落默认档, 其余夹回范围。
+        //   ★ 注意这里用的是 NormalizeStored 而不是 ClampPercent —— 后者会把 0 夹到下限 85,
+        //     于是"从没设置过"的用户会拿到 85% 的**比默认更小**的字号, 正是最坏的结果。
+        UiTextScalePercent = Helpers.UiTextScale.NormalizeStored(s.UiTextScalePercent);
+        UiLineSpacingPercent = Helpers.UiTextScale.NormalizeStoredLineSpacing(s.UiLineSpacingPercent);
 
         // ★ 滚轮速度同理: 老配置没这个字段(反序列化保持 0)要回落到默认, 手改的越界值夹回范围。
         WheelSpeedPercent = Helpers.WheelScroll.ClampPercent(s.WheelSpeedPercent);
@@ -447,6 +457,8 @@ public partial class SettingsStore
         AcrylicOpacityDark = AcrylicOpacityDark,
         CardColumns = CardColumns,
         UiScalePercent = UiScalePercent,
+        UiTextScalePercent = UiTextScalePercent,
+        UiLineSpacingPercent = UiLineSpacingPercent,
         WheelSpeedPercent = WheelSpeedPercent,
         FollowCardWall = FollowCardWall,
         DownloadDir = DownloadDir,

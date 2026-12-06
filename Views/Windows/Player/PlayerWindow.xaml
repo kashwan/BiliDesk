@@ -46,7 +46,7 @@
                                     </Style>
                                 </Path.Style>
                             </Path>
-                            <TextBlock Text="{Binding LikeText}" FontSize="11" Margin="4,0,0,0"
+                            <TextBlock Text="{Binding LikeText}" FontSize="{DynamicResource Fs110}" Margin="4,0,0,0"
                                        VerticalAlignment="Center">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -114,7 +114,7 @@
                          接口给的 Location 已自带 "IP属地：" 前缀, 直接显示即可;
                          没有就整块不显示(用户可在 B 站设置里关掉 / 未登录时接口不下发)。 -->
                     <TextBlock Text="{Binding Location}"
-                               FontSize="11" Margin="10,1,0,0" VerticalAlignment="Center"
+                               FontSize="{DynamicResource Fs110}" Margin="10,1,0,0" VerticalAlignment="Center"
                                Foreground="{DynamicResource TextTertiaryBrush}"
                                Visibility="{Binding HasLocation, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
@@ -216,7 +216,7 @@
                                        FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                        FontSize="9" Margin="0,0,2,0" VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextOnAccentBrush}" />
-                            <TextBlock Text="置顶" FontSize="9" FontWeight="SemiBold"
+                            <TextBlock Text="置顶" FontSize="{DynamicResource Fs90}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextOnAccentBrush}" />
                         </StackPanel>
                     </Border>
@@ -224,16 +224,16 @@
                          那里昵称是次要色, 正文才是主色。之前昵称是主色(纯白/纯黑),
                          一屏评论全是"白底白字黑字", 昵称比正文还抢眼。 -->
                     <TextBlock Text="{Binding UserName}"
-                               FontWeight="SemiBold" FontSize="13"
+                               FontWeight="SemiBold" FontSize="{DynamicResource Fs130}"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
                     <!-- 等级徽章 + UP 标 -->
                     <Border Style="{StaticResource LevelBadgeStyle}"
                             Visibility="{Binding HasLevel, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding LevelText}" FontSize="9" Foreground="White" />
+                        <TextBlock Text="{Binding LevelText}" FontSize="{DynamicResource Fs90}" Foreground="White" />
                     </Border>
                     <Border Style="{StaticResource UpBadgeStyle}"
                             Visibility="{Binding IsUp, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="UP" FontSize="9" FontWeight="SemiBold" Foreground="White" />
+                        <TextBlock Text="UP" FontSize="{DynamicResource Fs90}" FontWeight="SemiBold" Foreground="White" />
                     </Border>
                     <!-- ★ 时间移到**昵称下方**独立一行(2026-10-30 照 B 站网页版改)。
                          之前它与昵称同行靠右, 长昵称 + 等级标 + UP 标会把它挤出可见区域
@@ -242,7 +242,7 @@
                 </StackPanel>
                 <TextBlock Text="{Binding RcTime}"
                            Style="{StaticResource MetaTextStyle}"
-                           FontSize="11" Margin="0,2,0,0" />
+                           FontSize="{DynamicResource Fs110}" Margin="0,2,0,0" />
                 <!-- 评论内容: 走 CommentText, 把 [表情] 内联成图片。
                      换成它之后就不能再拖选复制了(TextBlock 没有选中能力),
                      所以控件自带右键菜单"复制评论文字"补回来。
@@ -250,7 +250,7 @@
                        12px 在 1080p/125% 缩放下偏小, 一段长评论要凑近看。
                        提到 14 后与正文其它区块(简介/操作栏说明)同档, 又不至于像标题那样抢。 -->
                 <controls:CommentText Comment="{Binding}"
-                                     FontSize="14" Margin="0,5,0,0"
+                                     FontSize="{DynamicResource Fs140}" Margin="0,5,0,0"
                                      Foreground="{DynamicResource TextPrimaryBrush}"
                                      MentionForeground="{DynamicResource AccentTextBrush}" />
                 <!-- ===== 评论图片(2026-10-31 新增) =====
@@ -271,7 +271,7 @@
                             且它按底色亮度自动取黑/白(见 Styles.xaml 的说明)。 -->
                 <Border Style="{StaticResource UpLikedBadgeStyle}"
                         Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                    <TextBlock Text="{Binding UpLikedText}" FontSize="{DynamicResource Fs100}"
                                Foreground="{DynamicResource TextOnAccentBrush}" />
                 </Border>
                 <!-- 评论操作行(赞 / 踩 / 回复): 统一走 CommentActionBarTemplate, 别在这里另写一份 -->
@@ -302,7 +302,7 @@
                                     <controls:CommentText Comment="{Binding}"
                                                           Prefix="{Binding ReplyPrefix}"
                                                           PrefixForeground="{DynamicResource TextTertiaryBrush}"
-                                                          FontSize="13" Margin="0,0,0,3"
+                                                          FontSize="{DynamicResource Fs130}" Margin="0,0,0,3"
                                                           Foreground="{DynamicResource TextSecondaryBrush}"
                                                           MentionForeground="{DynamicResource AccentTextBrush}" />
                                 </DataTemplate>
@@ -310,7 +310,7 @@
                         </ItemsControl>
                         <!-- 底部提示行: 明确"这里能点", 顺便给出真实回复总数
                              ★ 预览已列全全部回复时这行会收起来(见 ReplyBoxText) -->
-                        <TextBlock Text="{Binding ReplyBoxText}" FontSize="11" Margin="0,1,0,0"
+                        <TextBlock Text="{Binding ReplyBoxText}" FontSize="{DynamicResource Fs110}" Margin="0,1,0,0"
                                    FontWeight="SemiBold"
                                    Foreground="{DynamicResource AccentTextBrush}"
                                    Visibility="{Binding ReplyBoxText, Converter={StaticResource StrToVis}}" />
@@ -465,7 +465,7 @@
                ★ 为什么不用 MinWidth 顶开: MinWidth 只是给文字块留白, 文字默认左对齐,
                  所以留白落在**右边**(数字右边的空档), 左边的"贴"一点没变。 -->
         <Style x:Key="ActionCountText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
             <Setter Property="Margin" Value="6,0,0,0" />
             <Setter Property="MinWidth" Value="20" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -477,7 +477,7 @@
                加上 ActionIconBox 的固定 20×20: 两者等高居中, 一排六个图标的基线才一致。
                (用户报过"6 个按钮没有上下对齐", 根因是当时下载图标格写了 18 而其余是 20。) -->
         <Style x:Key="ActionLabelText" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
             <Setter Property="Margin" Value="6,0,0,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
@@ -627,7 +627,7 @@
         <!-- 动作按钮下方的小字(11px)。★ 必须显式绑 Foreground: 全局隐式 TextBlock 样式
              带 Foreground setter, 优先级高于继承, 不绑的话点亮时只有图标变色。 -->
         <Style x:Key="EndActionLabel" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
             <Setter Property="Margin" Value="0,4,0,0" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="Foreground"
@@ -636,7 +636,7 @@
 
         <!-- 播完页推荐卡标题(压在封面底部)。同上: 显式白色, 不吃主题色。 -->
         <Style x:Key="EndCardTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontSize" Value="{DynamicResource Fs125}" />
             <Setter Property="Foreground" Value="#F2FFFFFF" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
             <Setter Property="TextWrapping" Value="NoWrap" />
@@ -677,7 +677,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock x:Name="TitleText" Grid.Column="0" FontSize="13" FontWeight="SemiBold"
+                <TextBlock x:Name="TitleText" Grid.Column="0" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                            Margin="0,0,14,0" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" Text="播放器" />
 
@@ -730,7 +730,7 @@
                                      不写死任何颜色; 等宽字体用 "Consolas, Segoe UI" 带回退,
                                      Consolas 缺失时退到 Segoe UI 也不会变形。 -->
                             <TextBlock x:Name="ListenLabelText" Text="听视频"
-                                       FontSize="14"
+                                       FontSize="{DynamicResource Fs140}"
                                        FontFamily="Consolas, Segoe UI"
                                        Margin="9,0,0,0"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -930,9 +930,9 @@
                                     BorderBrush="#1FFFFFFF" BorderThickness="1"
                                     IsHitTestVisible="False" Visibility="Collapsed">
                                 <TextBlock x:Name="SubtitleText"
-                                           Foreground="White" FontSize="20" FontWeight="SemiBold"
+                                           Foreground="White" FontSize="{DynamicResource Fs200}" FontWeight="SemiBold"
                                            TextWrapping="Wrap" TextAlignment="Center"
-                                           MaxWidth="900" />
+                                           MaxWidth="900" LineHeight="{DynamicResource Lh310}" />
                             </Border>
 
                             <!-- ===== 「听视频」聆听态画面(2026-10-06 新增) =====
@@ -985,12 +985,12 @@
                                         <Border x:Name="BigWave6" Style="{StaticResource ListenBigWaveBar}" />
                                         <Border x:Name="BigWave7" Style="{StaticResource ListenBigWaveBar}" />
                                     </StackPanel>
-                                    <TextBlock x:Name="ListenOverlayTitle" Text="" FontSize="15"
+                                    <TextBlock x:Name="ListenOverlayTitle" Text="" FontSize="{DynamicResource Fs150}"
                                                Foreground="#E8E8EA" HorizontalAlignment="Center"
                                                Margin="0,26,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
-                                               MaxHeight="46" TextAlignment="Center" LineHeight="23" />
+                                               MaxHeight="{DynamicResource Mh23x2}" TextAlignment="Center" LineHeight="{DynamicResource Lh230}" />
                                     <!-- 提示行: 明确"再点一次就能退出", 不留死路(设计稿第 05 节) -->
-                                    <TextBlock Text="正在聆听 · 点击右上角「听视频」可退出" FontSize="12"
+                                    <TextBlock Text="正在聆听 · 点击右上角「听视频」可退出" FontSize="{DynamicResource Fs120}"
                                                Foreground="#8A8A94" HorizontalAlignment="Center"
                                                Margin="0,10,0,0" />
                                 </StackPanel>
@@ -1000,11 +1000,11 @@
                                     Visibility="Collapsed">
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <controls:LoadingRing Width="40" Height="40" HorizontalAlignment="Center" />
-                                    <TextBlock x:Name="LoadingKaomoji" Text="(´･ω･`)" FontSize="20"
+                                    <TextBlock x:Name="LoadingKaomoji" Text="(´･ω･`)" FontSize="{DynamicResource Fs200}"
                                                Margin="0,18,0,0" HorizontalAlignment="Center"
                                                Foreground="{DynamicResource AccentTextBrush}" />
                                     <TextBlock x:Name="LoadingText" Text="正在加载视频…" Margin="0,8,0,0"
-                                               Foreground="#999" FontSize="13" HorizontalAlignment="Center" />
+                                               Foreground="#999" FontSize="{DynamicResource Fs130}" HorizontalAlignment="Center" />
                                 </StackPanel>
                             </Border>
                             <!-- 失败遮罩 -->
@@ -1013,7 +1013,7 @@
                                     <TextBlock Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                FontSize="34" Foreground="#666" HorizontalAlignment="Center" />
                                     <TextBlock x:Name="FailText" Text="播放器初始化失败" Margin="0,12,0,0"
-                                               Foreground="#999" FontSize="13" />
+                                               Foreground="#999" FontSize="{DynamicResource Fs130}" />
                                     <Button Content="重试" Style="{StaticResource AccentButtonStyle}"
                                             HorizontalAlignment="Center" Margin="0,16,0,0" Padding="24,7"
                                             Click="OnRetryClick" />
@@ -1113,7 +1113,7 @@
                                                         </Grid>
                                                     </Border>
                                                     <TextBlock x:Name="EndUpNameText" Text="" Margin="12,0,0,0"
-                                                               FontSize="16" FontWeight="SemiBold"
+                                                               FontSize="{DynamicResource Fs160}" FontWeight="SemiBold"
                                                                Foreground="#F2FFFFFF" VerticalAlignment="Center"
                                                                TextTrimming="CharacterEllipsis"
                                                                Cursor="Hand" ToolTip="进入 UP 主主页"
@@ -1131,7 +1131,7 @@
                                                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                                                   Data="M 12,21 L 10.55,19.65 C 5.4,15.04 2,12.05 2,8.5 C 2,5.42 4.42,3 7.5,3 C 9.24,3 10.91,3.81 12,5.08 C 13.09,3.81 14.76,3 16.5,3 C 19.58,3 22,5.42 22,8.5 C 22,12.05 18.6,15.04 13.45,19.65 Z" />
                                                             <TextBlock x:Name="EndFollowLabel" Text="+ 关注"
-                                                                       FontSize="12" Margin="5,0,0,0" />
+                                                                       FontSize="{DynamicResource Fs120}" Margin="5,0,0,0" />
                                                         </StackPanel>
                                                     </Button>
                                                 </StackPanel>
@@ -1228,7 +1228,7 @@
                                                    不留一个空标题(那看着像功能坏了)。 -->
                                             <StackPanel x:Name="EndRelatedPanel" Margin="0,30,0,0"
                                                         Visibility="Collapsed">
-                                                <TextBlock Text="相关推荐" FontSize="16" FontWeight="SemiBold"
+                                                <TextBlock Text="相关推荐" FontSize="{DynamicResource Fs160}" FontWeight="SemiBold"
                                                            Foreground="#F2FFFFFF" Margin="0,0,0,14" />
                                                 <!-- ★ UniformGrid 按列数均分宽度; 行数不写死 ——
                                                      条数由 EndPagePolicy 算(列数×2, 最多 8), 面板自己折行。
@@ -1307,7 +1307,7 @@
                                                                             IsHitTestVisible="False"
                                                                             Background="{DynamicResource DurationBadgeBackgroundBrush}"
                                                                             Visibility="{Binding Duration, Converter={StaticResource StrToVis}}">
-                                                                        <TextBlock Text="{Binding Duration}" FontSize="11"
+                                                                        <TextBlock Text="{Binding Duration}" FontSize="{DynamicResource Fs110}"
                                                                                    Foreground="#F2FFFFFF" />
                                                                     </Border>
                                                                 </Grid>
@@ -1344,29 +1344,29 @@
                                                         VerticalAlignment="Center" />
                                                 <StackPanel Margin="10,0,0,0" VerticalAlignment="Center"
                                                             MaxWidth="170">
-                                                    <TextBlock Text="即将播放下一条" FontSize="11"
+                                                    <TextBlock Text="即将播放下一条" FontSize="{DynamicResource Fs110}"
                                                                Foreground="#99FFFFFF" />
                                                     <TextBlock x:Name="EndAutoTitleText" Text="" Margin="0,3,0,0"
-                                                               FontSize="12.5" FontWeight="SemiBold"
+                                                               FontSize="{DynamicResource Fs125}" FontWeight="SemiBold"
                                                                Foreground="#F2FFFFFF"
                                                                TextTrimming="CharacterEllipsis" MaxWidth="170" />
                                                 </StackPanel>
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" Margin="0,9,0,0"
                                                         VerticalAlignment="Center">
-                                                <TextBlock x:Name="EndAutoCountdownText" Text="" FontSize="12"
+                                                <TextBlock x:Name="EndAutoCountdownText" Text="" FontSize="{DynamicResource Fs120}"
                                                            Foreground="#B3FFFFFF" VerticalAlignment="Center" />
                                                 <Button Style="{StaticResource AccentButtonStyle}"
                                                         Padding="12,4" Margin="10,0,0,0"
                                                         Click="OnAutoPlayPlayNowClick">
-                                                    <TextBlock Text="立即播放" FontSize="12"
+                                                    <TextBlock Text="立即播放" FontSize="{DynamicResource Fs120}"
                                                                Foreground="{Binding Foreground,
                                                                             RelativeSource={RelativeSource AncestorType=Button}}" />
                                                 </Button>
                                                 <Button Style="{StaticResource SubtleButtonStyle}"
                                                         Foreground="#CCC" Padding="10,4" Margin="6,0,0,0"
                                                         Click="OnAutoPlayCancelClick">
-                                                    <TextBlock Text="取消连播" FontSize="12"
+                                                    <TextBlock Text="取消连播" FontSize="{DynamicResource Fs120}"
                                                                Foreground="{Binding Foreground,
                                                                             RelativeSource={RelativeSource AncestorType=Button}}" />
                                                 </Button>
@@ -1382,7 +1382,7 @@
                                         <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                    FontSize="34" Foreground="#99FFFFFF" HorizontalAlignment="Center" />
                                         <TextBlock Text="已播完" Margin="0,12,0,0"
-                                                   Foreground="#DDFFFFFF" FontSize="14"
+                                                   Foreground="#DDFFFFFF" FontSize="{DynamicResource Fs140}"
                                                    HorizontalAlignment="Center" />
                                         <Button Content="重播" Style="{StaticResource AccentButtonStyle}"
                                                 HorizontalAlignment="Center" Margin="0,18,0,0" Padding="28,8"
@@ -1405,7 +1405,7 @@
                                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                FontSize="16" Foreground="White" VerticalAlignment="Center" />
                                     <TextBlock x:Name="VolumeOsdText" Text="80%" Margin="9,0,0,0"
-                                               FontSize="14" Foreground="White" VerticalAlignment="Center" />
+                                               FontSize="{DynamicResource Fs140}" Foreground="White" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Border>
 
@@ -1432,7 +1432,7 @@
                                     <TextBlock Text="&#xE7C1;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                FontSize="16" Foreground="White" VerticalAlignment="Center" />
                                     <TextBlock x:Name="SpeedOsdLabel" Text="倍速播放中" Margin="9,0,0,0"
-                                               FontSize="14" Foreground="White" VerticalAlignment="Center" />
+                                               FontSize="{DynamicResource Fs140}" Foreground="White" VerticalAlignment="Center" />
                                     <!-- 竖排倍速选择器(2026-11-21 用户指定): 只在"按住"期间显示,
                                          松手收起、提示缩回成"已恢复 x"的小胶囊。
                                          ★ 不写"用 ↑↓ 切换"的提示, 也不写「倍速选择」标题:
@@ -1459,17 +1459,17 @@
                                                 ★ 字号/行高/透明度由代码按当前档位设置(带过渡动画),
                                                  XAML 这里只是初值(默认 2x)。 -->
                                             <TextBlock x:Name="SpeedOsdChip15Text" Text="1.5x"
-                                                       FontSize="10" LineHeight="12"
+                                                       FontSize="{DynamicResource Fs100}" LineHeight="{DynamicResource Lh120}"
                                                        LineStackingStrategy="BlockLineHeight"
                                                        Foreground="#FFFFFF" Opacity="0.35"
                                                        HorizontalAlignment="Center" />
                                             <TextBlock x:Name="SpeedOsdChip20Text" Text="2x"
-                                                       FontSize="14" FontWeight="Bold" LineHeight="17"
+                                                       FontSize="{DynamicResource Fs140}" FontWeight="Bold" LineHeight="{DynamicResource Lh170}"
                                                        LineStackingStrategy="BlockLineHeight"
                                                        Foreground="#FFFFFF" Opacity="1"
                                                        HorizontalAlignment="Center" />
                                             <TextBlock x:Name="SpeedOsdChip30Text" Text="3x"
-                                                       FontSize="10" LineHeight="12"
+                                                       FontSize="{DynamicResource Fs100}" LineHeight="{DynamicResource Lh120}"
                                                        LineStackingStrategy="BlockLineHeight"
                                                        Foreground="#FFFFFF" Opacity="0.35"
                                                        HorizontalAlignment="Center" />
@@ -1495,7 +1495,7 @@
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="&#xE76C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                FontSize="12" Foreground="#F2FFFFFF" VerticalAlignment="Center" />
-                                    <TextBlock x:Name="SkipNoticeText" Margin="8,0,0,0" FontSize="12"
+                                    <TextBlock x:Name="SkipNoticeText" Margin="8,0,0,0" FontSize="{DynamicResource Fs120}"
                                                Foreground="#F2FFFFFF" VerticalAlignment="Center" />
                                     <!-- 撤回按钮复用控制栏那个 PlayerTextBtn: 它本来就是为"压在视频上"定的
                                          (深色半透明底 + 白字 + 悬停加深), 换成主题里的浅色按钮样式反而会看不清。
@@ -1681,7 +1681,7 @@
                                                                             BorderBrush="#26FFFFFF"
                                                                             BorderThickness="1">
                                                                         <TextBlock x:Name="ProgressHintTimeOverlay" Text="00:00"
-                                                                                   Foreground="White" FontSize="13"
+                                                                                   Foreground="White" FontSize="{DynamicResource Fs130}"
                                                                                    FontWeight="SemiBold"
                                                                                    FontFamily="Consolas, Segoe UI" />
                                                                     </Border>
@@ -1698,7 +1698,7 @@
                                                                 BorderThickness="1" CornerRadius="6"
                                                                 Padding="9,3" HorizontalAlignment="Center">
                                                             <TextBlock x:Name="ProgressHintText" Text="00:00"
-                                                                       Foreground="White" FontSize="13"
+                                                                       Foreground="White" FontSize="{DynamicResource Fs130}"
                                                                        FontWeight="SemiBold"
                                                                        FontFamily="Consolas, Segoe UI" />
                                                         </Border>
@@ -1715,7 +1715,7 @@
                                                                 Padding="8,2" Margin="0,4,0,0"
                                                                 MaxWidth="192" HorizontalAlignment="Center">
                                                             <TextBlock x:Name="ProgressHintChapter" Text=""
-                                                                       Foreground="#E6FFFFFF" FontSize="11"
+                                                                       Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs110}"
                                                                        TextTrimming="CharacterEllipsis" />
                                                         </Border>
                                                     </StackPanel>
@@ -1756,7 +1756,7 @@
                                             <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                         VerticalAlignment="Center" Margin="8,0,0,0">
                                                 <TextBlock x:Name="TimeText" Foreground="#E6FFFFFF"
-                                                           FontFamily="Consolas, Segoe UI" FontSize="12"
+                                                           FontFamily="Consolas, Segoe UI" FontSize="{DynamicResource Fs120}"
                                                            VerticalAlignment="Center"
                                                            Text="00:00 / 00:00" />
                                                 <Button x:Name="BtnChapters" Visibility="Collapsed"
@@ -1772,11 +1772,11 @@
                                                                    Margin="0,0,6,0" VerticalAlignment="Center"
                                                                    Visibility="Collapsed" />
                                                         <TextBlock x:Name="ChapterCapsuleText" Text=""
-                                                                   FontSize="11.5" Foreground="#E6FFFFFF"
+                                                                   FontSize="{DynamicResource Fs115}" Foreground="#E6FFFFFF"
                                                                    MaxWidth="132" TextTrimming="CharacterEllipsis"
                                                                    VerticalAlignment="Center" />
                                                         <TextBlock x:Name="ChapterCaret" Text="&#x2304;"
-                                                                   FontSize="11" Foreground="#99FFFFFF"
+                                                                   FontSize="{DynamicResource Fs110}" Foreground="#99FFFFFF"
                                                                    Margin="5,0,0,0" VerticalAlignment="Center" />
                                                     </StackPanel>
                                                 </Button>
@@ -1791,10 +1791,10 @@
                                                         <StackPanel>
                                                             <Grid>
                                                                 <TextBlock Text="章节" Foreground="#E6FFFFFF"
-                                                                           FontSize="12" VerticalAlignment="Center" />
+                                                                           FontSize="{DynamicResource Fs120}" VerticalAlignment="Center" />
                                                                 <TextBlock x:Name="ChapterMetaText" Text=""
                                                                            HorizontalAlignment="Right"
-                                                                           Foreground="#80FFFFFF" FontSize="11"
+                                                                           Foreground="#80FFFFFF" FontSize="{DynamicResource Fs110}"
                                                                            VerticalAlignment="Center" />
                                                             </Grid>
                                                             <!-- ListBox 而非 ItemsControl: 靠 SelectedItem 给"正在播的
@@ -1821,13 +1821,13 @@
                                                                                     CornerRadius="6" Background="#26FFFFFF"
                                                                                     helpers:Cover.Source="{Binding ImageUrl}" />
                                                                             <TextBlock Grid.Column="1" Text="{Binding Content}"
-                                                                                       Margin="10,0,10,0" FontSize="12.5"
+                                                                                       Margin="10,0,10,0" FontSize="{DynamicResource Fs125}"
                                                                                        VerticalAlignment="Center"
-                                                                                       TextWrapping="Wrap" MaxHeight="34"
+                                                                                       TextWrapping="Wrap" MaxHeight="{DynamicResource Mh19x2}"
                                                                                        TextTrimming="CharacterEllipsis"
-                                                                                       Foreground="#F2FFFFFF" />
+                                                                                       Foreground="#F2FFFFFF" LineHeight="{DynamicResource Lh190}" />
                                                                             <TextBlock Grid.Column="2" Text="{Binding TimeText}"
-                                                                                       FontSize="11" Margin="0,0,2,0"
+                                                                                       FontSize="{DynamicResource Fs110}" Margin="0,0,2,0"
                                                                                        FontFamily="Consolas, Segoe UI"
                                                                                        VerticalAlignment="Center"
                                                                                        Foreground="#80FFFFFF" />
@@ -1923,7 +1923,7 @@
                                                 <Grid Width="16" Height="16">
                                                     <TextBlock x:Name="SubtitleBtnText" Text="CC"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                               FontSize="10.5" FontWeight="SemiBold"
+                                                               FontSize="{DynamicResource Fs105}" FontWeight="SemiBold"
                                                                Foreground="#F2FFFFFF" />
                                                     <Line x:Name="SubtitleOffSlash" X1="1.5" Y1="1.5" X2="14.5" Y2="14.5"
                                                           Stroke="#99FFFFFF" StrokeThickness="1.4"
@@ -1936,7 +1936,7 @@
                                                    PopupAnimation="Fade">
                                                 <Border Style="{StaticResource PlayerGlassPopupStyle}" Width="250" Padding="12,10">
                                                     <StackPanel>
-                                                        <TextBlock Text="字幕" Foreground="#E6FFFFFF" FontSize="12" />
+                                                        <TextBlock Text="字幕" Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs120}" />
                                                         <ListBox x:Name="SubtitleList" Background="Transparent"
                                                                  BorderThickness="0" Foreground="White"
                                                                  ItemContainerStyle="{StaticResource PlayerPopupItemStyle}"
@@ -1954,7 +1954,7 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="42" />
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="字号" Foreground="#E6FFFFFF" FontSize="12"
+                                                            <TextBlock Text="字号" Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs120}"
                                                                        VerticalAlignment="Center" />
                                                             <Slider Grid.Column="1" x:Name="SubtitleFontSlider"
                                                                     Style="{StaticResource PlayerSlider}"
@@ -1962,7 +1962,7 @@
                                                                     IsSnapToTickEnabled="True" TickFrequency="10"
                                                                     Margin="8,0,8,0" ValueChanged="OnSubtitleFontChanged" />
                                                             <TextBlock Grid.Column="2" x:Name="SubtitleFontValue" Text="100%"
-                                                                       Foreground="#99FFFFFF" FontSize="11"
+                                                                       Foreground="#99FFFFFF" FontSize="{DynamicResource Fs110}"
                                                                        HorizontalAlignment="Right" VerticalAlignment="Center" />
                                                         </Grid>
 
@@ -1974,28 +1974,28 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="延迟" Foreground="#E6FFFFFF" FontSize="12"
+                                                            <TextBlock Text="延迟" Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs120}"
                                                                        VerticalAlignment="Center" />
                                                             <Button Grid.Column="1" x:Name="SubtitleDelayMinus"
                                                                     Style="{StaticResource PlayerGhostTextBtn}"
                                                                     Padding="8,2" Click="OnSubtitleDelayMinusClick"
                                                                     ToolTip="字幕提前(画面还没说到, 字幕先出)">
-                                                                <TextBlock Text="−0.2s" Foreground="#F2FFFFFF" FontSize="11" />
+                                                                <TextBlock Text="−0.2s" Foreground="#F2FFFFFF" FontSize="{DynamicResource Fs110}" />
                                                             </Button>
                                                             <TextBlock Grid.Column="2" x:Name="SubtitleDelayValue" Text="0.0s"
-                                                                       Foreground="#99FFFFFF" FontSize="11"
+                                                                       Foreground="#99FFFFFF" FontSize="{DynamicResource Fs110}"
                                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                             <Button Grid.Column="3" x:Name="SubtitleDelayPlus"
                                                                     Style="{StaticResource PlayerGhostTextBtn}"
                                                                     Padding="8,2" Click="OnSubtitleDelayPlusClick"
                                                                     ToolTip="字幕延后(声音说完了字幕才出)">
-                                                                <TextBlock Text="+0.2s" Foreground="#F2FFFFFF" FontSize="11" />
+                                                                <TextBlock Text="+0.2s" Foreground="#F2FFFFFF" FontSize="{DynamicResource Fs110}" />
                                                             </Button>
                                                         </Grid>
 
                                                         <TextBlock x:Name="SubtitleHintText" Text=""
-                                                                   Foreground="#99FFFFFF" FontSize="10.5"
-                                                                   Margin="2,8,2,0" TextWrapping="Wrap" MaxWidth="226" />
+                                                                   Foreground="#99FFFFFF" FontSize="{DynamicResource Fs105}"
+                                                                   Margin="2,8,2,0" TextWrapping="Wrap" MaxWidth="226" LineHeight="{DynamicResource Lh160}" />
                                                     </StackPanel>
                                                 </Border>
                                             </Popup>
@@ -2026,7 +2026,7 @@
                                                         <Border Height="1" Background="#1FFFFFFF" Margin="4,4" />
                                                         <StackPanel Margin="4,2,4,2">
                                                             <TextBlock Text="自定义倍速 (0.25 – 4.0x)"
-                                                                       Foreground="#B3FFFFFF" FontSize="11" />
+                                                                       Foreground="#B3FFFFFF" FontSize="{DynamicResource Fs110}" />
                                                             <Grid Margin="0,6,0,0">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="*" />
@@ -2035,7 +2035,7 @@
                                                                 <TextBox x:Name="SpeedCustomText"
                                                                          Background="#33000000" Foreground="#F2FFFFFF"
                                                                          BorderBrush="#33FFFFFF" CaretBrush="White"
-                                                                         FontSize="12" Padding="6,4"
+                                                                         FontSize="{DynamicResource Fs120}" Padding="6,4"
                                                                          VerticalContentAlignment="Center"
                                                                          KeyDown="OnSpeedCustomKeyDown" />
                                                                 <Button Grid.Column="1"
@@ -2046,8 +2046,8 @@
                                                                 </Button>
                                                             </Grid>
                                                             <TextBlock x:Name="SpeedCustomHint" Text=""
-                                                                       Foreground="#FFFF7B7B" FontSize="11"
-                                                                       Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                                       Foreground="#FFFF7B7B" FontSize="{DynamicResource Fs110}"
+                                                                       Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh170}" />
                                                         </StackPanel>
                                                     </StackPanel>
                                                 </Border>
@@ -2099,7 +2099,7 @@
                                                     Background="#E6121318" BorderBrush="#26FFFFFF"
                                                     BorderThickness="1" CornerRadius="8" Padding="8,3">
                                                 <TextBlock x:Name="VolumePctText" Text="80%"
-                                                           Foreground="White" FontSize="12"
+                                                           Foreground="White" FontSize="{DynamicResource Fs120}"
                                                            HorizontalAlignment="Center" />
                                             </Border>
                                         </Canvas>
@@ -2116,13 +2116,13 @@
                                          「不透明度 100%」这类标签+数值挤到一行放不下。 -->
                                     <Border Style="{StaticResource PlayerGlassPopupStyle}" Width="240" Padding="12,10">
                                         <StackPanel>
-                                            <TextBlock Text="弹幕显示区域" Foreground="#E6FFFFFF" FontSize="12" />
+                                            <TextBlock Text="弹幕显示区域" Foreground="#E6FFFFFF" FontSize="{DynamicResource Fs120}" />
                                             <Slider x:Name="DanmakuAreaSlider" Style="{StaticResource PlayerSlider}"
                                                     Minimum="25" Maximum="100" Value="25"
                                                     Margin="0,10,0,4" IsSnapToTickEnabled="True"
                                                     TickFrequency="5" ValueChanged="OnDanmakuAreaChanged" />
                                             <TextBlock x:Name="DanmakuAreaValue" Text="25%"
-                                                       Foreground="#99FFFFFF" FontSize="11" HorizontalAlignment="Right" />
+                                                       Foreground="#99FFFFFF" FontSize="{DynamicResource Fs110}" HorizontalAlignment="Right" />
 
                                             <!-- ============ 弹幕外观三项 ============
                                                  排版照用户给的截图来: 每行都是「标签 | 滑杆 | 数值」,
@@ -2199,7 +2199,7 @@
                                                         PreviewMouseLeftButtonDown="OnDanmakuPillClick"
                                                         ToolTip="半透明圆角底衬, 压在亮画面上也能看清; 关掉恢复纯文字">
                                                     <TextBlock x:Name="DanmakuPillButtonText" Text="开"
-                                                               Foreground="#F2FFFFFF" FontSize="12" />
+                                                               Foreground="#F2FFFFFF" FontSize="{DynamicResource Fs120}" />
                                                 </Border>
                                             </Grid>
                                         </StackPanel>
@@ -2279,7 +2279,7 @@
                                  ★ 键盘快捷键不受影响: OnPreviewKeyDown 只对
                                    `IsReadOnly=false` 的 TextBox 放行, 只读框不会吞掉
                                    空格/方向键(见 PlayerWindow.Keyboard.cs 的闸门)。 -->
-                            <TextBox x:Name="VideoTitleText" FontSize="17" FontWeight="SemiBold"
+                            <TextBox x:Name="VideoTitleText" FontSize="{DynamicResource Fs170}" FontWeight="SemiBold"
                                      TextWrapping="Wrap" Text="视频标题"
                                      IsReadOnly="True" IsReadOnlyCaretVisible="False"
                                      IsTabStop="False" Cursor="IBeam"
@@ -2342,7 +2342,7 @@
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                        <TextBlock x:Name="UpNameText" FontSize="14" FontWeight="SemiBold" Text="UP 主"
+                                        <TextBlock x:Name="UpNameText" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" Text="UP 主"
                                                    Cursor="Hand" ToolTip="进入 UP 主主页"
                                                    MouseLeftButtonUp="OnUpAvatarClick" Background="Transparent" />
                                         <TextBlock x:Name="UpDescText" Style="{StaticResource MetaTextStyle}" Text="" Margin="0,2,0,0"
@@ -2358,7 +2358,7 @@
                                             <Path Width="12" Height="12" Stretch="Uniform"
                                                   Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                                   Data="M 12,21 L 10.55,19.65 C 5.4,15.04 2,12.05 2,8.5 C 2,5.42 4.42,3 7.5,3 C 9.24,3 10.91,3.81 12,5.08 C 13.09,3.81 14.76,3 16.5,3 C 19.58,3 22,5.42 22,8.5 C 22,12.05 18.6,15.04 13.45,19.65 Z" />
-                                            <TextBlock x:Name="FollowLabel" Text="+ 关注" FontSize="12" Margin="5,0,0,0" />
+                                            <TextBlock x:Name="FollowLabel" Text="+ 关注" FontSize="{DynamicResource Fs120}" Margin="5,0,0,0" />
                                         </StackPanel>
                                     </Button>
                                 </Grid>
@@ -2448,7 +2448,7 @@
                                                 <Border.RenderTransform>
                                                     <ScaleTransform x:Name="TripleComboBadgeScale" ScaleX="0.8" ScaleY="0.8" />
                                                 </Border.RenderTransform>
-                                                <TextBlock Text="一键三连" FontSize="10" Foreground="White" />
+                                                <TextBlock Text="一键三连" FontSize="{DynamicResource Fs100}" Foreground="White" />
                                             </Border>
                                         </Grid>
                                     </Button>
@@ -2618,7 +2618,7 @@
                                                  Style="{StaticResource PlayerContentTabStyle}"
                                                  Checked="TabComments_Checked">
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock x:Name="TabCommentsText" Text="评论" FontSize="15"
+                                            <TextBlock x:Name="TabCommentsText" Text="评论" FontSize="{DynamicResource Fs150}"
                                                        VerticalAlignment="Center"
                                                        Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" />
                                             <!-- 评论总数小标签(2026-11-22): 数据来自 view 接口的 stat.reply。
@@ -2628,8 +2628,8 @@
                                                     Background="{DynamicResource ControlFillDefaultBrush}"
                                                     CornerRadius="7" Padding="5,1" Margin="6,0,0,0"
                                                     VerticalAlignment="Center" IsHitTestVisible="False">
-                                                <TextBlock x:Name="CommentCountBadgeText" Text="0" FontSize="11"
-                                                           FontWeight="Normal" LineHeight="14"
+                                                <TextBlock x:Name="CommentCountBadgeText" Text="0" FontSize="{DynamicResource Fs110}"
+                                                           FontWeight="Normal" LineHeight="{DynamicResource Lh140}"
                                                            VerticalAlignment="Center"
                                                            Foreground="{DynamicResource TextSecondaryBrush}" />
                                             </Border>
@@ -2653,7 +2653,7 @@
                                             ToolTip="查看/收起视频合集">
                                         <!-- ★ x:Name: 番剧走同一块面板, 入口文案要改成「选集」
                                              (见 UpdateSeasonButtonState —— 番剧没有"合集"这个概念)。 -->
-                                        <TextBlock x:Name="BtnSeasonText" Text="合集" FontSize="15"
+                                        <TextBlock x:Name="BtnSeasonText" Text="合集" FontSize="{DynamicResource Fs150}"
                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                     </Button>
                                     <!-- 分P 入口(2026-10-11 新增, 用户报「纪录片等影视无法选集」时加的)。
@@ -2669,7 +2669,7 @@
                                             HorizontalAlignment="Left" VerticalAlignment="Center"
                                             Click="OnPagesToggleClick"
                                             ToolTip="查看/切换分P">
-                                        <TextBlock x:Name="BtnPagesText" Text="分P" FontSize="15"
+                                        <TextBlock x:Name="BtnPagesText" Text="分P" FontSize="{DynamicResource Fs150}"
                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                     </Button>
                                     <!-- 「播放顺序」入口(2026-12-06): 只在「播放全部」会话期间出现, 与「合集/分P」互斥。
@@ -2680,7 +2680,7 @@
                                             HorizontalAlignment="Left" VerticalAlignment="Center"
                                             Click="OnPlayOrderToggleClick"
                                             ToolTip="查看/收起播放顺序">
-                                        <TextBlock x:Name="BtnPlayOrderText" Text="播放顺序" FontSize="15"
+                                        <TextBlock x:Name="BtnPlayOrderText" Text="播放顺序" FontSize="{DynamicResource Fs150}"
                                                    Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                     </Button>
                                     <!-- ★ 2026-11-05 「返回评论列表」从这里搬走了:
@@ -2797,17 +2797,17 @@
                                                             </Grid.ColumnDefinitions>
                                                             <!-- P 序号: 固定 30px 右对齐, 标题再长也不会把序号顶得忽左忽右 -->
                                                             <TextBlock Grid.Column="0" Text="{Binding Page}" MinWidth="30"
-                                                                       TextAlignment="Right" FontSize="12"
+                                                                       TextAlignment="Right" FontSize="{DynamicResource Fs120}"
                                                                        Margin="0,0,10,0" VerticalAlignment="Center"
                                                                        Foreground="{DynamicResource TextTertiaryBrush}" />
                                                             <!-- DisplayTitle: part 为空时退回 "P{序号}", 不会出现空白行 -->
                                                             <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}"
-                                                                       FontSize="12.5" TextWrapping="Wrap"
-                                                                       MaxHeight="34" TextTrimming="CharacterEllipsis"
+                                                                       FontSize="{DynamicResource Fs125}" TextWrapping="Wrap"
+                                                                       MaxHeight="{DynamicResource Mh19x2}" TextTrimming="CharacterEllipsis"
                                                                        VerticalAlignment="Center"
-                                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}" LineHeight="{DynamicResource Lh190}" />
                                                             <TextBlock Grid.Column="2" Text="{Binding Duration}"
-                                                                       FontSize="11" Margin="10,0,0,0"
+                                                                       FontSize="{DynamicResource Fs110}" Margin="10,0,0,0"
                                                                        VerticalAlignment="Center"
                                                                        Foreground="{DynamicResource TextTertiaryBrush}" />
                                                         </Grid>
@@ -2836,7 +2836,7 @@
                                             <DataTemplate>
                                                 <Button Content="{Binding}" Tag="{Binding}"
                                                         Style="{StaticResource TagChipStyle}"
-                                                        Padding="10,4" FontSize="11" Margin="0,0,6,6"
+                                                        Padding="10,4" FontSize="{DynamicResource Fs110}" Margin="0,0,6,6"
                                                         ToolTip="在 BiliDesk 中搜索该标签"
                                                         Click="OnTagClick" />
                                             </DataTemplate>
@@ -2857,7 +2857,7 @@
                                     <controls:LinkText x:Name="DescText"
                                              Background="Transparent" BorderThickness="0" Padding="0"
                                              Foreground="{DynamicResource TextSecondaryBrush}"
-                                             FontSize="12" Cursor="IBeam"
+                                             FontSize="{DynamicResource Fs120}" Cursor="IBeam"
                                              Text="加载中…"
                                              MaxHeight="{StaticResource DescCollapsedHeight}" />
                                     <!-- 展开/收起(2026-10-12 用户要求"加粗、居中、加展开/收起符号";
@@ -2885,7 +2885,7 @@
                                                   Style="{StaticResource FoldChevronStyle}"
                                                   Margin="0,0,5,0" />
                                             <TextBlock x:Name="BtnDescFoldLabel" Text="展开简介"
-                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                       FontSize="{DynamicResource Fs125}" FontWeight="SemiBold"
                                                        VerticalAlignment="Center"
                                                        Foreground="{DynamicResource TextPrimaryBrush}" />
                                         </StackPanel>
@@ -2908,11 +2908,11 @@
                                                     <controls:LoadingRing x:Name="RelatedLoadingRing"
                                                                           Width="12" Height="12"
                                                                           Visibility="Collapsed" />
-                                                    <TextBlock x:Name="RelatedHint" FontSize="11"
+                                                    <TextBlock x:Name="RelatedHint" FontSize="{DynamicResource Fs110}"
                                                                Style="{StaticResource MetaTextStyle}"
                                                                Margin="6,0,0,0" Text="" />
                                                 </StackPanel>
-                                                <TextBlock Text="相关视频" FontSize="13" FontWeight="SemiBold"
+                                                <TextBlock Text="相关视频" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                                            Style="{StaticResource MetaTextStyle}"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" />
                                             </DockPanel>
@@ -2994,16 +2994,16 @@
                                                                         Background="{StaticResource CoverBottomScrimBrush}" />
                                                                 <TextBlock HorizontalAlignment="Right"
                                                                            VerticalAlignment="Bottom" Margin="0,0,5,4"
-                                                                           Text="{Binding Duration}" FontSize="10"
+                                                                           Text="{Binding Duration}" FontSize="{DynamicResource Fs100}"
                                                                            Style="{StaticResource CoverStatTextStyle}"
                                                                            Visibility="{Binding Duration, Converter={StaticResource StrToVis}}" />
                                                             </Grid>
                                                             <StackPanel Grid.Column="1" Margin="10,0,0,0"
                                                                         VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding Title}" FontSize="12.5"
-                                                                           TextWrapping="Wrap" MaxHeight="34"
+                                                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource Fs125}"
+                                                                           TextWrapping="Wrap" MaxHeight="{DynamicResource Mh19x2}"
                                                                            TextTrimming="CharacterEllipsis"
-                                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}" LineHeight="{DynamicResource Lh190}" />
                                                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                                                     <!-- 「已关注」标签(2026-11-14): 与该 UP 的首页/搜索卡片同一枚,
                                                                          放在元信息行**行首**(UP 角标左边), 与卡片上的位置约定一致。
@@ -3015,28 +3015,27 @@
                                                                     <Border Style="{StaticResource FollowedBadgeStyle}"
                                                                             Visibility="{Binding IsAuthorFollowed,
                                                                                          Converter={StaticResource BoolToVis}}">
-                                                                        <TextBlock Text="已关注" FontSize="9.5" FontWeight="SemiBold"
+                                                                        <TextBlock Text="已关注" FontSize="{DynamicResource Fs95}" FontWeight="SemiBold"
                                                                                    Foreground="{DynamicResource TextOnAccentBrush}" />
                                                                     </Border>
                                                                     <!-- UP 主名前的 UP 角标: 与 B 站卡片一致的一眼辨识 -->
-                                                                    <TextBlock Text="UP" FontSize="9.5"
+                                                                    <TextBlock Text="UP" FontSize="{DynamicResource Fs95}"
                                                                                Margin="0,0,4,0"
                                                                                VerticalAlignment="Center"
                                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                                    <TextBlock Text="{Binding Author}" FontSize="11"
+                                                                    <TextBlock Text="{Binding Author}" FontSize="{DynamicResource Fs110}"
                                                                                MaxWidth="120"
                                                                                TextTrimming="CharacterEllipsis"
                                                                                Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                                    <TextBlock Text=" · " FontSize="11" Margin="3,0"
+                                                                    <TextBlock Text=" · " FontSize="{DynamicResource Fs110}" Margin="3,0"
                                                                                Visibility="{Binding ViewCountText, Converter={StaticResource StrToVis}}"
                                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                                    <TextBlock Text="{Binding ViewCountText}" FontSize="11"
+                                                                    <TextBlock Text="{Binding ViewCountText}" FontSize="{DynamicResource Fs110}"
                                                                                Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                                    <TextBlock Text=" · " FontSize="11" Margin="3,0"
-                                                                               Visibility="{Binding DanmakuCountText, Converter={StaticResource StrToVis}}"
-                                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                                    <TextBlock Text="{Binding DanmakuCountText}" FontSize="11"
-                                                                               Foreground="{DynamicResource TextTertiaryBrush}" />
+                                                                    <!-- ★ 弹幕数(2026-12-05 用户要求去掉): 相关视频这一栏只留 UP 主与播放量,
+                                                                         弹幕数在这里是冗余信息(右栏本来就窄, 多一项就多一份被截断的风险)。
+                                                                         ★ 只改**这一处**: 视频信息那一行的「N 弹幕」(DanmakuCountText, 见上方
+                                                                           简介区)与首页/搜索卡片的弹幕角标(DanmakuBadgeText)都不动。 -->
                                                                 </StackPanel>
                                                             </StackPanel>
                                                         </Grid>
@@ -3106,7 +3105,7 @@
                                                    HorizontalAlignment="Center" Visibility="Collapsed" />
                                         <Button x:Name="CommentMoreRetry" Content="加载更多评论失败，点击重试"
                                                 Style="{StaticResource LinkButtonStyle}"
-                                                FontSize="12" Padding="0,2"
+                                                FontSize="{DynamicResource Fs120}" Padding="0,2"
                                                 Visibility="Collapsed"
                                                 Click="OnCommentMoreRetryClick" />
                                     </StackPanel>
@@ -3151,31 +3150,31 @@
                                                                                                FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                                                                                                FontSize="9.5" Margin="0,0,2,0" VerticalAlignment="Center"
                                                                                                Foreground="{DynamicResource TextOnAccentBrush}" />
-                                                                                    <TextBlock Text="置顶" FontSize="9.5" FontWeight="SemiBold"
+                                                                                    <TextBlock Text="置顶" FontSize="{DynamicResource Fs95}" FontWeight="SemiBold"
                                                                                                Foreground="{DynamicResource TextOnAccentBrush}" />
                                                                                 </StackPanel>
                                                                             </Border>
                                                                             <!-- 昵称用次要色、正文用主色(2026-11-04): 不写 Foreground 会落回全局主色,
                                                                                  与 14px 正文同色, 详情页里"名字"和"内容"容易糊成一块。 -->
-                                                                            <TextBlock Text="{Binding UserName}" FontSize="13" FontWeight="SemiBold"
+                                                                            <TextBlock Text="{Binding UserName}" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                                                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                                                                             <Border Style="{StaticResource LevelBadgeStyle}"
                                                                                     Visibility="{Binding HasLevel, Converter={StaticResource BoolToVis}}">
-                                                                                <TextBlock Text="{Binding LevelText}" FontSize="9.5" Foreground="White" />
+                                                                                <TextBlock Text="{Binding LevelText}" FontSize="{DynamicResource Fs95}" Foreground="White" />
                                                                             </Border>
                                                                             <Border Style="{StaticResource UpBadgeStyle}"
                                                                                     Visibility="{Binding IsUp, Converter={StaticResource BoolToVis}}">
-                                                                                <TextBlock Text="UP" FontSize="9.5" FontWeight="SemiBold" Foreground="White" />
+                                                                                <TextBlock Text="UP" FontSize="{DynamicResource Fs95}" FontWeight="SemiBold" Foreground="White" />
                                                                             </Border>
                                                                         </StackPanel>
                                                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                                                            <TextBlock Text="{Binding RcTime}" Style="{StaticResource MetaTextStyle}" FontSize="11" />
+                                                                            <TextBlock Text="{Binding RcTime}" Style="{StaticResource MetaTextStyle}" FontSize="{DynamicResource Fs110}" />
                                                                             <!-- ★ IP 属地已移到下方评论操作行(回复键右边),
                                                                          由 CommentActionBarTemplate 统一渲染, 这里不再重复。 -->
                                                                         </StackPanel>
                                                                     </StackPanel>
                                                                 </StackPanel>
-                                                                <controls:CommentText Comment="{Binding}" FontSize="14" Margin="0,10,0,0"
+                                                                <controls:CommentText Comment="{Binding}" FontSize="{DynamicResource Fs140}" Margin="0,10,0,0"
                                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                       MentionForeground="{DynamicResource AccentTextBrush}" />
                                                                 <!-- 评论图片(2026-10-31): 与列表页同一份缩略图模板 -->
@@ -3185,7 +3184,7 @@
                                                                 <!-- UP 主觉得很赞: 淡强调色底的圆角方框(共享样式) -->
                                                                 <Border Style="{StaticResource UpLikedBadgeStyle}" Margin="0,3,0,0"
                                                                         Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
-                                                                    <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                                                                    <TextBlock Text="{Binding UpLikedText}" FontSize="{DynamicResource Fs100}"
                                                                                Foreground="{DynamicResource TextOnAccentBrush}" />
                                                                 </Border>
                                                                 <ContentControl Content="{Binding}"
@@ -3199,7 +3198,7 @@
                                                 <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,12" />
                                                 <!-- 相关回复共 N 条(与 B 站 App 详情页文案一致) -->
                                                 <TextBlock Text="{Binding ReplyCount, StringFormat=相关回复共 {0} 条}"
-                                                           FontSize="12" FontWeight="SemiBold" Margin="0,0,0,10"
+                                                           FontSize="{DynamicResource Fs120}" FontWeight="SemiBold" Margin="0,0,0,10"
                                                            Visibility="{Binding HasReplies, Converter={StaticResource BoolToVis}}" />
                                                 <!-- 楼中楼回复: 每条带头像 + 等级/UP 标 + 赞踩回复 -->
                                                 <ItemsControl x:Name="DetailRepliesList" ItemsSource="{Binding Replies}">
@@ -3229,18 +3228,18 @@
                                                                 </Border>
                                                                 <StackPanel Grid.Column="1" Margin="8,0,0,0">
                                                                     <StackPanel Orientation="Horizontal">
-                                                                        <TextBlock Text="{Binding UserName}" FontSize="13" FontWeight="SemiBold"
+                                                                        <TextBlock Text="{Binding UserName}" FontSize="{DynamicResource Fs130}" FontWeight="SemiBold"
                                                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                                                                         <Border Style="{StaticResource LevelBadgeStyle}"
                                                                                 Visibility="{Binding HasLevel, Converter={StaticResource BoolToVis}}">
-                                                                            <TextBlock Text="{Binding LevelText}" FontSize="9" Foreground="White" />
+                                                                            <TextBlock Text="{Binding LevelText}" FontSize="{DynamicResource Fs90}" Foreground="White" />
                                                                         </Border>
                                                                         <Border Style="{StaticResource UpBadgeStyle}"
                                                                                 Visibility="{Binding IsUp, Converter={StaticResource BoolToVis}}">
-                                                                            <TextBlock Text="UP" FontSize="9" FontWeight="SemiBold" Foreground="White" />
+                                                                            <TextBlock Text="UP" FontSize="{DynamicResource Fs90}" FontWeight="SemiBold" Foreground="White" />
                                                                         </Border>
                                                                         <TextBlock Text="{Binding RcTime}" Style="{StaticResource MetaTextStyle}"
-                                                                                   FontSize="11" Margin="8,1,0,0" />
+                                                                                   FontSize="{DynamicResource Fs110}" Margin="8,1,0,0" />
                                                                         <!-- ★★ 2026-10-13 用户报"详情页 IP 属地重复显示"(截图: 昵称行一个、
                                                                              操作行又来一个): 这里原来多放了一份 Location, 而操作行那份由统一的
                                                                              CommentActionBarTemplate 渲染。昵称行这份删掉 —— 一条评论的 IP
@@ -3248,7 +3247,7 @@
                                                                          ★ 详情页字号同时与列表页对齐(用户报"详情页字体不跟随评论区"):
                                                                            昵称 12→13、正文 12→14, 与 CommentCardTemplate 逐项一致。 -->
                                                                     </StackPanel>
-                                                                    <controls:CommentText Comment="{Binding}" FontSize="14" Margin="0,8,0,0"
+                                                                    <controls:CommentText Comment="{Binding}" FontSize="{DynamicResource Fs140}" Margin="0,8,0,0"
                                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
                                                                                           MentionForeground="{DynamicResource AccentTextBrush}" />
                                                                     <!-- 评论图片(2026-10-31): 与列表页同一份缩略图模板 -->
@@ -3258,7 +3257,7 @@
                                                                     <!-- UP 主觉得很赞: 淡强调色底的圆角方框(共享样式) -->
                                                                     <Border Style="{StaticResource UpLikedBadgeStyle}" Margin="0,2,0,0"
                                                                             Visibility="{Binding IsUpLiked, Converter={StaticResource BoolToVis}}">
-                                                                        <TextBlock Text="{Binding UpLikedText}" FontSize="10"
+                                                                        <TextBlock Text="{Binding UpLikedText}" FontSize="{DynamicResource Fs100}"
                                                                                    Foreground="{DynamicResource TextOnAccentBrush}" />
                                                                     </Border>
                                                                     <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
@@ -3267,7 +3266,7 @@
                                                                         <!-- 查看对话: 只在"回复楼中楼里某个人"的回复上出现, 点击定位到被回复的那条 -->
                                                                         <Button Content="查看对话"
                                                                                 Style="{StaticResource LinkButtonStyle}"
-                                                                                FontSize="11" Margin="10,0,0,0" Padding="0"
+                                                                                FontSize="{DynamicResource Fs110}" Margin="10,0,0,0" Padding="0"
                                                                                 VerticalAlignment="Center"
                                                                                 Click="OnViewConversationClick"
                                                                                 ToolTip="定位到被回复的那条评论"
@@ -3281,7 +3280,7 @@
                                                 </ItemsControl>
                                                 <Button Content="{Binding ReplyMoreText}"
                                                         Style="{StaticResource LinkButtonStyle}"
-                                                        FontSize="12" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="0,2"
+                                                        FontSize="{DynamicResource Fs120}" HorizontalAlignment="Left" Margin="0,4,0,0" Padding="0,2"
                                                         Click="OnLoadMoreRepliesClick"
                                                         Visibility="{Binding HasMoreReplies, Converter={StaticResource BoolToVis}}" />
                                             </StackPanel>
@@ -3331,7 +3330,7 @@
 
                             <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal">
-                                    <TextBlock x:Name="LiveAnchorNameText" Text="UP 主" FontSize="14"
+                                    <TextBlock x:Name="LiveAnchorNameText" Text="UP 主" FontSize="{DynamicResource Fs140}"
                                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                MaxWidth="220" Cursor="Hand" Background="Transparent"
                                                ToolTip="进入 UP 主主页"
@@ -3339,14 +3338,14 @@
                                     <Border x:Name="LiveAnchorAreaChip" Margin="8,0,0,0" Padding="6,1"
                                             CornerRadius="4" Visibility="Collapsed"
                                             Background="{DynamicResource ControlFillDefaultBrush}">
-                                        <TextBlock x:Name="LiveAnchorAreaText" FontSize="10.5"
+                                        <TextBlock x:Name="LiveAnchorAreaText" FontSize="{DynamicResource Fs105}"
                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                                     </Border>
                                 </StackPanel>
                                 <!-- 已开播 X · 9.9万人看过(每 30s 刷新一次时长) -->
                                 <TextBlock x:Name="LiveAnchorMetaText" Text="正在获取直播间信息…"
                                            Style="{StaticResource MetaTextStyle}"
-                                           Margin="0,3,0,0" TextWrapping="Wrap" />
+                                           Margin="0,3,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -3354,14 +3353,14 @@
                     <Border Grid.Row="1" BorderBrush="{DynamicResource DividerBrush}"
                             BorderThickness="0,0,0,1" Padding="16,10">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock Text="直播弹幕" FontSize="14" FontWeight="SemiBold" />
+                            <TextBlock Text="直播弹幕" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" />
                             <TextBlock x:Name="LiveChatHintText" Style="{StaticResource MetaTextStyle}"
                                        Text="实时" Margin="8,0,0,0" VerticalAlignment="Center" />
                             <!-- ★ 弹幕连接断开/失败时才出现(2026-12-06): 以前这两种状态在界面上
                                  完全没有反馈, 用户只会看到"弹幕突然不动了", 只能重进直播间。 -->
                             <Button x:Name="LiveChatReconnectButton" Content="重连"
                                     Style="{StaticResource LinkButtonStyle}"
-                                    FontSize="12" Padding="0,2" Margin="10,0,0,0"
+                                    FontSize="{DynamicResource Fs120}" Padding="0,2" Margin="10,0,0,0"
                                     VerticalAlignment="Center" Visibility="Collapsed"
                                     Click="OnLiveDanmakuReconnectClick" />
                         </StackPanel>
@@ -3405,13 +3404,13 @@
                                                 Background="{Binding BadgeBrush}" CornerRadius="6"
                                                 Padding="6,2" Margin="0,0,6,0" VerticalAlignment="Top"
                                                 ToolTip="{Binding BadgeToolTip}">
-                                            <TextBlock Text="{Binding BadgeText}" FontSize="10.5"
+                                            <TextBlock Text="{Binding BadgeText}" FontSize="{DynamicResource Fs105}"
                                                        FontWeight="SemiBold"
                                                        Foreground="{Binding BadgeTextBrush}" />
                                         </Border>
 
-                                        <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="12.5"
-                                                   LineHeight="19" VerticalAlignment="Center"
+                                        <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="{DynamicResource Fs125}"
+                                                   LineHeight="{DynamicResource Lh190}" VerticalAlignment="Center"
                                                    Foreground="{Binding TextBrush}">
                                             <Run Text="{Binding UserName}" FontWeight="SemiBold"
                                                  Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -3425,7 +3424,7 @@
                     </ListBox>
 
                     <TextBlock x:Name="LiveChatEmptyHint" Grid.Row="2" Text="还没有人发弹幕…"
-                               Foreground="{DynamicResource TextTertiaryBrush}" FontSize="12"
+                               Foreground="{DynamicResource TextTertiaryBrush}" FontSize="{DynamicResource Fs120}"
                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                IsHitTestVisible="False" />
 
@@ -3445,14 +3444,14 @@
                             <Grid Grid.Column="0">
                                 <TextBox x:Name="LiveDanmakuDraft"
                                          Style="{StaticResource FluentTextBoxStyle}"
-                                         Height="34" Padding="10,0" FontSize="12.5"
+                                         Height="34" Padding="10,0" FontSize="{DynamicResource Fs125}"
                                          VerticalContentAlignment="Center"
                                          MaxLength="20" TextWrapping="NoWrap"
                                          TextChanged="OnLiveDanmakuDraftChanged"
                                          PreviewKeyDown="OnLiveDanmakuDraftPreviewKeyDown" />
                                 <TextBlock x:Name="LiveDanmakuPlaceholder" Text="发个弹幕吧…"
                                            Margin="11,0,0,0" VerticalAlignment="Center"
-                                           FontSize="12.5" IsHitTestVisible="False"
+                                           FontSize="{DynamicResource Fs125}" IsHitTestVisible="False"
                                            Foreground="{DynamicResource TextTertiaryBrush}" />
                             </Grid>
 
@@ -3504,8 +3503,8 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock x:Name="SeasonTitleText" FontSize="15" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" Text="合集" LineHeight="21" />
+                                <TextBlock x:Name="SeasonTitleText" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" Text="合集" LineHeight="{DynamicResource Lh210}" />
                                 <TextBlock x:Name="SeasonMetaText" Style="{StaticResource MetaTextStyle}"
                                            Margin="0,4,0,0" Text="" />
                             </StackPanel>
@@ -3542,9 +3541,11 @@
                             <!-- 隐式样式会吃掉继承的前景色(全局隐式 TextBlock 样式带 Foreground setter),
                                  所以模板里每一个 TextBlock 都显式给刷子。 -->
                             <Style x:Key="SeasonTitleStyle" TargetType="TextBlock">
-                                <Setter Property="FontSize" Value="13" />
+                                <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
                                 <Setter Property="TextWrapping" Value="Wrap" />
-                                <Setter Property="MaxHeight" Value="36" />
+                                <!-- ★ 行距/限高走令牌(2026-12-05): Fs130 → Lh200 / 两行 Mh20x2。 -->
+                                <Setter Property="LineHeight" Value="{DynamicResource Lh200}" />
+                                <Setter Property="MaxHeight" Value="{DynamicResource Mh20x2}" />
                                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                             </Style>
@@ -3554,7 +3555,7 @@
                                  (GroupHeaderPillStyle), 不复制模板, 两处观感永远一致。 -->
                             <Style x:Key="SeasonSectionHeaderStyle" TargetType="ContentControl"
                                    BasedOn="{StaticResource GroupHeaderPillStyle}">
-                                <Setter Property="FontSize" Value="13.5" />
+                                <Setter Property="FontSize" Value="{DynamicResource Fs135}" />
                                 <Setter Property="Padding" Value="10,3,10,4" />
                                 <Setter Property="Margin" Value="7,2,7,9" />
                             </Style>
@@ -3642,7 +3643,7 @@
                                         <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                                 Margin="4,4,0,0" CornerRadius="4" Padding="5,2"
                                                 Background="{DynamicResource DurationBadgeBackgroundBrush}">
-                                            <TextBlock Text="{Binding Index}" FontSize="11" Foreground="White" />
+                                            <TextBlock Text="{Binding Index}" FontSize="{DynamicResource Fs110}" Foreground="White" />
                                         </Border>
                                         <!-- 时长压在封面右下角(2026-11-28: 纯白文字, 无黑底) -->
                                         <TextBlock Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
@@ -3658,12 +3659,12 @@
                                                        ToolTip="{Binding Title, Mode=OneWay}" />
                                             <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
                                                 <!-- 播放量; 拿不到就整段隐藏(不显示"▶ 0") -->
-                                                <TextBlock Text="{Binding ViewCountText}" FontSize="11"
+                                                <TextBlock Text="{Binding ViewCountText}" FontSize="{DynamicResource Fs110}"
                                                            Foreground="{DynamicResource TextTertiaryBrush}" />
-                                                <TextBlock Text=" · " FontSize="11" Margin="1,0"
+                                                <TextBlock Text=" · " FontSize="{DynamicResource Fs110}" Margin="1,0"
                                                            Foreground="{DynamicResource TextTertiaryBrush}"
                                                            Visibility="{Binding ViewCountText, Converter={StaticResource StrToVis}}" />
-                                                <TextBlock Text="{Binding PubDateShort}" FontSize="11"
+                                                <TextBlock Text="{Binding PubDateShort}" FontSize="{DynamicResource Fs110}"
                                                            Foreground="{DynamicResource TextTertiaryBrush}" />
                                             </StackPanel>
                                         </StackPanel>
@@ -3680,7 +3681,7 @@
                             <controls:LoadingRing x:Name="SeasonLoadingRing" Width="14" Height="14"
                                                   Visibility="Collapsed" />
                             <TextBlock x:Name="SeasonHint" Style="{StaticResource MetaTextStyle}"
-                                       Text="" Margin="6,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                       Text="" Margin="6,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -3707,8 +3708,8 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock x:Name="PlayOrderTitleText" FontSize="15" FontWeight="SemiBold"
-                                           TextWrapping="Wrap" Text="播放顺序" LineHeight="21" />
+                                <TextBlock x:Name="PlayOrderTitleText" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
+                                           TextWrapping="Wrap" Text="播放顺序" LineHeight="{DynamicResource Lh210}" />
                                 <TextBlock x:Name="PlayOrderMetaText" Style="{StaticResource MetaTextStyle}"
                                            Margin="0,4,0,0" Text="" />
                             </StackPanel>
@@ -3734,9 +3735,11 @@
                              SelectionChanged="OnPlayOrderItemSelected">
                         <ListBox.Resources>
                             <Style x:Key="PlayOrderTitleStyle" TargetType="TextBlock">
-                                <Setter Property="FontSize" Value="13" />
+                                <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
                                 <Setter Property="TextWrapping" Value="Wrap" />
-                                <Setter Property="MaxHeight" Value="36" />
+                                <!-- ★ 行距/限高走令牌(2026-12-05): Fs130 → Lh200 / 两行 Mh20x2。 -->
+                                <Setter Property="LineHeight" Value="{DynamicResource Lh200}" />
+                                <Setter Property="MaxHeight" Value="{DynamicResource Mh20x2}" />
                                 <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                             </Style>
@@ -3795,7 +3798,7 @@
                                     <Border Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Top"
                                             Margin="4,4,0,0" CornerRadius="4" Padding="5,2"
                                             Background="{DynamicResource DurationBadgeBackgroundBrush}">
-                                        <TextBlock Text="{Binding Index}" FontSize="11" Foreground="White" />
+                                        <TextBlock Text="{Binding Index}" FontSize="{DynamicResource Fs110}" Foreground="White" />
                                     </Border>
                                     <TextBlock Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                                                Margin="0,0,5,3" Text="{Binding Duration}"
@@ -3813,7 +3816,7 @@
                     <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
                             Padding="20,10,20,14">
                         <TextBlock x:Name="PlayOrderHint" Style="{StaticResource MetaTextStyle}"
-                                   Text="点任意视频，从它继续按顺序播放" TextWrapping="Wrap" LineHeight="19" />
+                                   Text="点任意视频，从它继续按顺序播放" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                     </Border>
                 </Grid>
                 <!-- ============ 右下角悬浮工具列(写评论 FAB + 返回评论列表 + 回到顶部, 2026-11-05) ============
@@ -3964,7 +3967,7 @@
                                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                             </Button>
                             <!-- 头行左侧给一行小标题, 让"这是什么面板"自解释; 空着会显得突兀 -->
-                            <TextBlock Text="发表评论" FontSize="12" FontWeight="SemiBold"
+                            <TextBlock Text="发表评论" FontSize="{DynamicResource Fs120}" FontWeight="SemiBold"
                                        VerticalAlignment="Center"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                         </DockPanel>
@@ -3974,10 +3977,10 @@
                                 CornerRadius="4" Padding="8,3" Margin="0,0,0,6">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource LinkButtonStyle}"
-                                        Content="取消" FontSize="11" Padding="4,0"
+                                        Content="取消" FontSize="{DynamicResource Fs110}" Padding="4,0"
                                         Click="OnCommentReplyCancel"
                                         ToolTip="取消回复, 改为发表评论" />
-                                <TextBlock x:Name="CommentDetailReplyTarget" FontSize="11"
+                                <TextBlock x:Name="CommentDetailReplyTarget" FontSize="{DynamicResource Fs110}"
                                            TextTrimming="CharacterEllipsis"
                                            VerticalAlignment="Center"
                                            Foreground="{DynamicResource AccentTextBrush}" />
@@ -4008,7 +4011,7 @@
                         </Grid>
                         <controls:CommentEmotePanel x:Name="CommentEmoteWall" Margin="0,6,0,0" />
                         <TextBlock x:Name="CommentPostHint" Style="{StaticResource MetaTextStyle}"
-                                   Margin="0,6,0,0" TextWrapping="Wrap" />
+                                   Margin="0,6,0,0" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                     </StackPanel>
                 </Border>
 
@@ -4018,7 +4021,7 @@
                         Background="{DynamicResource InfoBarBackgroundBrush}"
                         BorderBrush="{DynamicResource AccentBorderFillBrush}" BorderThickness="1"
                         Visibility="Collapsed" Opacity="0" IsHitTestVisible="False">
-                    <TextBlock x:Name="LocalToastText" FontSize="12"
+                    <TextBlock x:Name="LocalToastText" FontSize="{DynamicResource Fs120}"
                                Foreground="{DynamicResource TextPrimaryBrush}" />
                 </Border>
 

@@ -1293,4 +1293,19 @@ public partial class PlayerWindow : FluentWindow
         if (_overlayKeyboardWindow != null) _overlayKeyboardWindow.FontFamily = UiFont.Current;
         ApplyDanmakuLook();
     }
+
+    /// <summary>
+    /// 全局字号/行距变化(2026-12-05)。
+    ///
+    /// ★ 窗口本体的文字**不需要**这里处理: XAML 用的是 DynamicResource, 字典一改值
+    ///   WPF 自己就重新解析了。这里只补**代码算出来**的那处:
+    ///   倍速 HUD 的档位文字(ApplySpeedOsdRow 每次整份覆盖 FontSize, 资源引用压不住)。
+    /// ★ 弹幕**刻意不动**: 弹幕字号由 DanmakuFontScalePercent 单独控制,
+    ///   它是观看距离的事, 与界面可读性无关。
+    /// </summary>
+    private void OnTextScaleChanged()
+    {
+        if (_closing) return;
+        SyncSpeedOsdChips(animate: false);
+    }
 }

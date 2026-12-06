@@ -16,7 +16,7 @@
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
             <controls:LoadingRing Width="16" Height="16" />
             <TextBlock x:Name="Caption" Text="加载中…" Foreground="{DynamicResource TextPrimaryBrush}"
-                       FontSize="13" Margin="8,0,0,0"
+                       FontSize="{DynamicResource Fs130}" Margin="8,0,0,0"
                        VerticalAlignment="Center" />
         </StackPanel>
     </Border>
