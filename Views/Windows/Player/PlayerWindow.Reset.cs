@@ -556,6 +556,8 @@ public partial class PlayerWindow : FluentWindow
         //   _autoPlayPending 只在倒计时中存在(换片时由 CancelAutoPlayCountdown 收掉);
         //   两个链则要活整场会话。
         nameof(_autoPlayPending), nameof(_autoPlaySeasonChain), nameof(_autoPlayVideoChain),
+        // 「播放全部」(2026-12-06): 外部指定队列的会话标记与待装配队列, 同样要活整场会话。
+        nameof(_autoPlayForcedQueue), nameof(_pendingExternalQueue),
         // 番剧选集表(2026-11-19): 同一季连播几集都用它, 换片绝不能清 ——
         //   清了第二集就变成"普通视频", 选集面板与连播链一起消失。
         nameof(_bangumi),

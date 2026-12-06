@@ -134,6 +134,8 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
         if (bvid == _currentBvid && _engine.IsPlaying) return;
+        // 普通换片: 丢弃可能残留的「播放全部」待装配队列(2026-12-06)。
+        _pendingExternalQueue = null;
         try { _engine.Stop(); } catch { }
         _currentBvid = bvid;
         _isLocalPlayback = false;
