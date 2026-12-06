@@ -38,7 +38,7 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 | `ViewModels/` | MVVM 层，`SettingsViewModel.*` 按设置分组拆 |
 | `Views/` | `Pages/`（主界面页）、`Windows/`（对话框等独立窗口）、`Windows/Main/`（`MainWindow.*`，8 个分部）、`Windows/Player/`（`PlayerWindow.*`，27 个分部 + XAML）、`Controls/` |
 | `Helpers/` | **不依赖可视树**的纯逻辑（单测落点）。`Helpers/Ui/` 是需要 WPF 的行为/动画/自绘面板，`Helpers/Interop/` 是 Win32 P/Invoke |
-| `Models/` | 数据模型、枚举、静态目录（`QualityPreference`、`SettingsSearchCatalog`）。**一个主题一个文件**，不再有 `MiscModels.cs` 这种杂项桶 |
+| `Models/` | 数据模型、枚举、静态目录（`QualityPreference`、`SettingsSearchCatalog`）。**一个主题一个文件**：不再有 `MiscModels` / `*AndMessageModels` 这种杂项桶 |
 | `Themes/` `Assets/` | XAML 资源与图标 |
 | `docs/` | 架构、开发、维护、libmpv 来源、第三方许可 |
 | `installer.iss` `发布.ps1` | Inno Setup 脚本与发布脚本（**必须在仓库根**，工作流与文档都按这个路径引用） |
