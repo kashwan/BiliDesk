@@ -5,7 +5,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
-using BiliDesk.Utils;
 using BiliDesk.ViewModels;
 using BiliDesk.Views.Windows;
 
