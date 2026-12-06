@@ -141,7 +141,7 @@ playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓�
 
 ## 8. 硬解与渲染的现状
 
-- 选项矩阵在 `MpvOptions.BuildGlobal` / `BuildStreamOptions`，硬解枚举在 `Models/MiscModels.cs`。
+- 选项矩阵在 `MpvOptions.BuildGlobal` / `BuildStreamOptions`，硬解枚举在 `Models/HwdecMode.cs`。
 - `HwdecMode` 的 UI 用显式 `(Label, Mode)` 映射，**不要退回"下标=枚举值"**（删枚举项会错位）。
 - 24fps 平滑播放（`SmoothMotion`，默认开）：VOD 用 `video-sync=display-resample` + 插帧，
   直播退回 `video-sync=audio`。改动后需重开播放器窗口生效。
