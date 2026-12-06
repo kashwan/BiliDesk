@@ -6,6 +6,33 @@
 
 ## 未发布 · 2026-12-06
 
+### 修复：直播断流被当成「已播完」（移植上游 issue #146）
+
+B 站直播是一条长时间 FLV 长连接。断流 / CDN 节点轮换 / 转播切源都会让播放引擎发一次
+EOF，而这一场其实还在继续。旧代码在 `PlaybackEndPolicy` 里把 `isLive` 直接判成 `Finished`，
+于是画面还在播、弹幕还在滚，界面却盖上了「已播完 + 重播」。
+
+- `PlaybackEndPolicy` 新增 `ReconnectLive`：直播 EOF 先重连，预算 3 次用完才失败，
+  **直播永远不会返回 `Finished`**。没有可用地址时直接失败，不退化成「播完」。
+- 新增 `PlayerWindow.LiveReconnect`：重取 playurl → Stop → 重新起播，**不动弹幕 WS**
+  （断流时弹幕连接往往还活着，重连 WS 反而丢消息）。房间确实下播时显示「直播已结束」。
+- mpv 上直播断流常常以 `end-file error` 而不是 `eof-reached` 收场（CDN 直接掐连接 / TLS 断开），
+  那条路走的是 `EncounteredError`，所以两条入口都分流到直播重连。
+- `ResetForNewMedia` / `LoadLiveAsync` / 切换清晰度都会复位重连预算并 `++_liveConnectionGen`，
+  让还挂在 `await` 里的旧重连任务作废；稳定播放 30s 后预算回满（防"连上就断"的死循环）。
+
+### 修复：直播断流重连总是撞回同一条 CDN 线路
+
+`getRoomPlayInfo` 的每个 codec 下都有一组 `url_info`（主线路 + 备用 CDN），而 `PickLiveUrl`
+只取 `url_info[0]` —— 一条线路劣化时重连后**还是取同一条**，于是"反复断流"变成死循环。
+
+- `ApiClient.GetLivePlayUrlAsync` 增加第 6 个返回值 `urls`：同一档位下的全部候选线路。
+- 新增 `Helpers/LiveUrlRotation`（纯逻辑 + 单测）：断流重连优先挑 **host 不同**的那条，
+  全都同 host 时退化成单纯轮换。
+- `BufferPolicy` 增加直播专用缓存档：自动 3s / 手动保底 2s，夹取 1000~10000。
+  与点播分开是因为直播不进卡顿检测（`StallBoostMs` 恒为 0），原来它的缓冲永远不会自适应。
+  同一条 host 在 5 分钟内断流 2 次后，之后的新 input 前向缓存加深 1s。
+
 ### 仓库整理：分支改名 `mpv-core`，清掉无产物引用的分支与 tag
 
 - 分支 `restructure-mpv-core` → **`mpv-core`**（GitHub 侧 API 重命名，默认分支自动跟随）。

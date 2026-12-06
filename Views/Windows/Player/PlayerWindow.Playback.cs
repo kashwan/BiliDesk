@@ -1559,16 +1559,28 @@ public partial class PlayerWindow : FluentWindow
         // 已经在「已播完」态: 重复的 EOF 事件(同一条 input 可能补发)不再处理,
         // 否则会在重播页上又触发一次重建/续播。
         if (_ended) return;
+
         // 结束时 mpv 的 paused-for-cache 可能还停在 true; 本地遮罩不能因此被卡住。
         _mpvBuffering = false;
+
+        // ★★★ 2026-12-06(issue #146「看直播时明明没播完却弹出已播完」):
+        //   直播的 EOF 不是"播完了" —— B 站直播是长时间 FLV 长连接, 断流 /
+        //   CDN 节点轮换 / 转播切源都会让引擎发一次 EOF, 而这一场其实还在继续。
+        //   这条分支只做自动重连, 永远不进下面的「已播完」路径。
+        if (_isLive)
+        {
+            HandleLiveEndReached();
+            return;
+        }
 
         // ---- 提前结束(假 EOF)的处置 ----
         // 远端流可能在离结尾还很远时 EOF(网络截断 / 服务端只给到某一段 / seek 甩到流尾),
         // 这类事件绝不能当成"播完了"。具体走哪条路交给 PlaybackEndPolicy:
-        //   · 位置真的在片尾 / 时长未知 / 直播 → Finished;
+        //   · 位置真的在片尾 / 时长未知 → Finished;
         //   · 有未落地的 seek → 重建到目标(只给一次预算);
         //   · 普通提前 EOF → 从最后已知位置续播(最多 3 次, 防止无限重建);
         //   · 都接不上 → 兜底从头起播一次; 仍失败 → 失败重试态。
+        //   (直播在上面就已经单独分流走了, 不会走到这里。)
         // 以前这里直接按"有没有独立音轨"决定救不救, 单文件源(durl/合流)会被漏掉,
         // 而且预算用完后一律显示「已播完」—— 那正是 issue #88/#93 的主要症状。
         //
@@ -1599,7 +1611,9 @@ public partial class PlayerWindow : FluentWindow
             resumeCount: _eofResumeCount,
             resumeMax: EofResumeMax,
             restartFromStartTried: _eofFallbackToStartTried,
-            hasPlayableSource: !string.IsNullOrEmpty(_lastPlayUrl));
+            hasPlayableSource: !string.IsNullOrEmpty(_lastPlayUrl),
+            liveReconnectCount: _liveReconnectAttempts,
+            liveReconnectMax: LiveReconnectMaxAttempts);
 
         PlayerLog.Write(
             $"[EndReached] action={action} pos={_lastKnownMs}ms length={effectiveTotalMs}ms " +
@@ -1608,6 +1622,13 @@ public partial class PlayerWindow : FluentWindow
 
         switch (action)
         {
+            case PlaybackEndAction.ReconnectLive:
+            {
+                // 防御性分支: 正常路径已在 HandleEndReached 顶部按 _isLive 分流。
+                _ = ReconnectLiveAsync();
+                return;
+            }
+
             case PlaybackEndAction.RebuildSeek:
             {
                 var target = _pendingSeekMs >= 0 ? _pendingSeekMs : _lastSeekTargetMs;

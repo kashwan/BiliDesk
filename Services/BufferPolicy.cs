@@ -32,15 +32,15 @@ public enum BufferMediaKind
 ///
 /// 两条规则(与设置页「缓冲策略」对应):
 ///   · **手动**: 恒用用户设置的 NetworkCachingMs —— 与 2026-10-30 之前的旧行为一致,
-///     用户特意调过缓冲的切到手动即可完全回到旧行为。直播仍保底 1000
-///     (持续流被过早判定"卡住/结束"的代价远大于多等 0.7 秒缓冲)。
-///   · **自动**(默认): 按播放源类型给固定档(直播/听视频各一档, 点播 1000ms),
-///     再叠加"同一线路反复卡顿就加深"的动态补偿。
+///     用户特意调过缓冲的切到手动即可完全回到旧行为。直播另走一套: 保底 2000、
+///     夹取 1000~10000(持续流被过早判定"断流/结束"的代价远大于多等 1 秒缓冲)。
+///   · **自动**(默认): 按播放源类型给固定档(点播 1000ms / 听视频 2000ms / 直播 3000ms),
+///     再叠加"同一线路反复卡顿(点播)或反复断流(直播)就加深"的动态补偿。
 ///     ★ 2026-11-21: 自动档**不再按 CDN 实测吞吐挑档** —— 测速策略已整条删除
 ///       (见 CdnService 顶注), 那个吞吐值不再产生, 依赖它只会让分支永远走 0 兜底。
 ///
-/// 取值范围与设置页的夹取范围一致(300~3000, 见 SettingsStore.NetworkCachingMin/Max),
-/// 自动档只是在这个范围内"挑点", 不会越界。
+/// 点播/听视频的取值范围与设置页的夹取范围一致(300~3000, 见 SettingsStore.NetworkCachingMin/Max),
+/// 自动档只是在这个范围内"挑点", 不会越界; 直播用自己那对范围(见 <see cref="ResolveLiveCaching"/>)。
 ///
 /// ★ 为什么默认开自动: 实测(探针 bd-probe-startcfix)缓冲值对**起播**几乎无影响
 ///   (缓存按网速灌), 真正影响的是**播放中的抗抖动余量**。自动档按媒体类型给固定档,
@@ -55,12 +55,6 @@ public static class BufferPolicy
     /// 短片预读太深没有意义(还没缓冲满就播完了), 自动档给它封个顶。</summary>
     private const long ShortVideoMaxMs = 60_000;
     private const int ShortVideoCapMs = 1000;
-
-    /// <summary>直播的自动档值。与 PlayLive 旧硬编码一致(2020ms 那套的抗抖动余量)</summary>
-    private const int LiveAutoMs = 2000;
-
-    /// <summary>手动模式下直播的保底: 低于它的手动值对持续流太激进</summary>
-    private const int LiveManualFloorMs = 1000;
 
     /// <summary>
     /// 「听视频」音轨单流的自动档预读(2026-11-14, issue #81)。
@@ -91,14 +85,19 @@ public static class BufferPolicy
         return BuildPlan(kind, ms, shortVideo);
     }
 
-    /// <summary>只算前向缓冲毫秒(保持 2026-11-21 的旧决策: 自动点播 1s, 直播/听视频 2s, 叠加卡顿加深)。</summary>
+    /// <summary>
+    /// 只算前向缓冲毫秒(自动档: 点播 1s, 听视频 2s, 直播 3s 起; 点播/听视频叠加卡顿加深,
+    /// 直播叠加断流重连加深 —— 见 <see cref="ResolveLiveCaching"/>)。
+    /// </summary>
     private static int ResolveMs(BufferMediaKind kind, string? mediaUrl, bool shortVideo,
         int userMs, bool auto)
     {
         if (!auto)
         {
+            // ★ 直播走自己那套(2026-12-06): 手动档的保底与夹取范围都与点播不同,
+            //   见 ResolveLiveCaching。
             if (kind == BufferMediaKind.Live)
-                return Math.Max(userMs, LiveManualFloorMs);
+                return ResolveLiveCaching(mediaUrl, userMs, auto: false);
             if (kind == BufferMediaKind.ListenAudio)
                 return Math.Clamp(Math.Max(userMs, ListenAudioManualFloorMs),
                     SettingsStore.NetworkCachingMinMs, SettingsStore.NetworkCachingMaxMs);
@@ -106,8 +105,7 @@ public static class BufferPolicy
         }
 
         if (kind == BufferMediaKind.Live)
-            return Math.Clamp(LiveAutoMs + StallBoostMs(mediaUrl),
-                SettingsStore.NetworkCachingMinMs, SettingsStore.NetworkCachingMaxMs);
+            return ResolveLiveCaching(mediaUrl, userMs, auto: true);
 
         if (kind == BufferMediaKind.ListenAudio)
             return Math.Clamp(ListenAudioAutoMs + StallBoostMs(mediaUrl),
@@ -176,16 +174,27 @@ public static class BufferPolicy
         var now = Environment.TickCount64;
         lock (StallGate)
         {
-            if (!StallTimes.TryGetValue(host, out var list))
-            {
-                list = new List<long>();
-                StallTimes[host] = list;
-            }
-            list.Add(now);
-            list.RemoveAll(t => now - t > StallWindow.TotalMilliseconds);
-            if (list.Count > StallRecordCap)
-                list.RemoveRange(0, list.Count - StallRecordCap);
+            RecordLocked(StallTimes, host, now, (long)StallWindow.TotalMilliseconds, StallRecordCap);
         }
+    }
+
+    /// <summary>
+    /// 往一张按 host 记账的表里追加一条并清理过期记录(调用方必须已持 <see cref="StallGate"/>)。
+    /// ★ 抽出来是因为点播"卡顿"与直播"断流"两张表的记账口径完全一样, 只是窗口/上限不同;
+    ///   各写一遍必然漂移(上游 2026-12-05 就是这么抽的)。
+    /// </summary>
+    private static void RecordLocked(Dictionary<string, List<long>> table, string host,
+        long now, long windowMs, int cap)
+    {
+        if (!table.TryGetValue(host, out var list))
+        {
+            list = new List<long>();
+            table[host] = list;
+        }
+        list.Add(now);
+        list.RemoveAll(t => now - t > windowMs);
+        if (list.Count > cap)
+            list.RemoveRange(0, list.Count - cap);
     }
 
     /// <summary>这条媒体要不要加深预读(加深多少毫秒)。命中条件见 StallCountToBoost</summary>
@@ -200,6 +209,95 @@ public static class BufferPolicy
             var recent = list.Count(t => now - t <= StallWindow.TotalMilliseconds);
             return recent >= StallCountToBoost ? StallBoostValueMs : 0;
         }
+    }
+
+    // ------------------------------------------------------------ 直播缓冲(2026-12-06)
+    //
+    // ★ 为什么直播要单独一档: 直播的前向缓存原来与点播同一条式子(自动档 2000ms),
+    //   而直播**不进卡顿检测**(见 ReportStall 的说明) ⇒ StallBoostMs 恒为 0,
+    //   也就是直播的缓冲永远不会自适应。长连接 + CDN 节点轮换的直播流上, 2 秒偏激进。
+    //
+    // ★ 记账口径也不同: 点播看"卡顿", 直播看"断流重连"(直播没有"卡一下"这个可观测信号,
+    //   真断的时候引擎直接给 EOF)。所以这里单独记一份, 不复用 StallTimes。
+
+    /// <summary>直播前向缓存的自动档(比点播那一档更深)。</summary>
+    private const int LiveCachingAutoMs = 3_000;
+
+    /// <summary>手动档直播前向缓存的保底: 低于它对持续流太激进。</summary>
+    private const int LiveCachingManualFloorMs = 2_000;
+
+    /// <summary>
+    /// 直播缓存的夹取范围。
+    /// ★ 故意**不**复用设置页那对 300~3000(<c>NetworkCachingMinMs/MaxMs</c>):
+    ///   那是给用户调的点播档位, 直播是另一颗旋钮 —— 套用 3000 的上限会让
+    ///   "断流后加深 1000ms" 直接被夹掉, 等于自适应白做。
+    /// </summary>
+    private const int LiveCachingMinMs = 1_000;
+
+    /// <summary>直播缓存的上限(见 <see cref="LiveCachingMinMs"/>)。</summary>
+    private const int LiveCachingMaxMs = 10_000;
+
+    /// <summary>直播断流记录的时间窗: 5 分钟内的断流才参与计数(比点播的 60s 宽, 断流本身更稀有)。</summary>
+    private static readonly TimeSpan LiveReconnectWindow = TimeSpan.FromMinutes(5);
+
+    /// <summary>窗口内断流几次才触发加深(1 次可能是切源/节点轮换, 2 次才像线路劣化)。</summary>
+    private const int LiveReconnectCountToBoost = 2;
+
+    /// <summary>触发后的直播缓存加深量(毫秒)。</summary>
+    private const int LiveReconnectBoostValueMs = 1_000;
+
+    /// <summary>每个 host 最多记几条。</summary>
+    private const int LiveReconnectRecordCap = 8;
+
+    private static readonly Dictionary<string, List<long>> LiveReconnectTimes = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// 上报一次直播断流重连。由播放器的 <c>ReconnectLiveAsync</c> 在重连起播前调用。
+    /// 只影响**之后**新建的直播 input, 不会去动正在播的那条。
+    /// </summary>
+    public static void ReportLiveReconnect(string? mediaUrl)
+    {
+        var host = HostOf(mediaUrl);
+        if (host.Length == 0) return;
+        var now = Environment.TickCount64;
+        lock (StallGate)
+        {
+            RecordLocked(LiveReconnectTimes, host, now, (long)LiveReconnectWindow.TotalMilliseconds,
+                LiveReconnectRecordCap);
+        }
+    }
+
+    /// <summary>
+    /// 这条直播线路要不要加深前向缓存(加深多少毫秒)。
+    /// 命中条件见 <see cref="LiveReconnectCountToBoost"/>。
+    /// </summary>
+    public static int LiveReconnectBoostMs(string? mediaUrl)
+    {
+        var host = HostOf(mediaUrl);
+        if (host.Length == 0) return 0;
+        var now = Environment.TickCount64;
+        lock (StallGate)
+        {
+            if (!LiveReconnectTimes.TryGetValue(host, out var list)) return 0;
+            var recent = list.Count(t => now - t <= (long)LiveReconnectWindow.TotalMilliseconds);
+            return recent >= LiveReconnectCountToBoost ? LiveReconnectBoostValueMs : 0;
+        }
+    }
+
+    /// <summary>
+    /// 直播前向缓存该用多少毫秒(与点播的 <see cref="ResolveMs"/> 分开决策)。
+    /// </summary>
+    /// <param name="mediaUrl">直播流地址(只用来按 host 归因断流)</param>
+    /// <param name="userMs">用户设置的手动值</param>
+    /// <param name="auto">是否自动档</param>
+    public static int ResolveLiveCaching(string? mediaUrl, int userMs, bool auto)
+    {
+        var boost = LiveReconnectBoostMs(mediaUrl);
+        var baseMs = auto
+            ? LiveCachingAutoMs + boost
+            : Math.Max(userMs, LiveCachingManualFloorMs) + boost;
+
+        return Math.Clamp(baseMs, LiveCachingMinMs, LiveCachingMaxMs);
     }
 
     /// <summary>从媒体地址提取 host(非 http / 解析失败都返回空串, 调用方按"无 host"处理)</summary>

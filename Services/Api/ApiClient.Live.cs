@@ -401,7 +401,7 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 取某个直播间的播放地址(单条可直接喂给 LibVLC 的 URL)与**可选清晰度列表**。
+    /// 取某个直播间的播放地址(单条可直接喂给播放器的 URL)与**可选清晰度列表**。
     ///
     /// 接口: /xlive/web-room/v2/index/getRoomPlayInfo —— 返回的是一棵树:
     ///   data.playurl_info.playurl.g_qn_desc[]  (清晰度档位: qn + desc)
@@ -409,19 +409,24 @@ public partial class ApiClient
     ///     └ format[]  (按封装分: flv / ts / fmp4)
     ///         └ codec[]  (AVC / HEVC; current_qn = 实际给到的档位)
     ///             └ url_info[]  → host + base_url 拼出完整地址
-    /// 优先选 http_stream + flv: 延迟最低, LibVLC 也最稳; 拿不到再退回列表里第一个。
+    /// 优先选 http_stream + flv: 延迟最低, 播放器也最稳; 拿不到再退回列表里第一个。
     ///
     /// ★ 直播清晰度与点播**不是同一套 qn**(直播: 80/150/250/400/10000/20000…,
     ///   点播: 16/32/64/80/112/116/120…), 所以档位名一律以接口的 g_qn_desc 为准,
     ///   不能套 <see cref="QnToLabel"/>。
     /// </summary>
     /// <param name="qn">0 = 让服务端给默认档位; &gt;0 = 请求该档, 实际可能被降级</param>
+    /// <returns>
+    /// <c>urls</c> = 同一档位下的**全部候选线路**(主线路 + 备用 CDN, 按接口顺序):
+    /// 断流重连时轮换 host 用(见 <see cref="BiliDesk.Helpers.LiveUrlRotation"/>)。
+    /// <c>url</c> 仍是第一条(保持既有调用方语义)。
+    /// </returns>
     public async Task<(bool ok, string? err, string? url, int actualQn,
-        List<(int qn, string label)> qualities)> GetLivePlayUrlAsync(long roomId, int qn = 0)
+        List<(int qn, string label)> qualities, List<string> urls)> GetLivePlayUrlAsync(long roomId, int qn = 0)
     {
         try
         {
-            if (roomId <= 0) return (false, "缺少直播间号", null, 0, new List<(int, string)>());
+            if (roomId <= 0) return (false, "缺少直播间号", null, 0, new List<(int, string)>(), new List<string>());
             await EnsureBuvidAsync();
 
             var (code, msg, data) = await GetJsonAsync(
@@ -441,21 +446,21 @@ public partial class ApiClient
                 },
                 referer: $"https://live.bilibili.com/{roomId}");
             if (code != 0 || data == null)
-                return (false, msg ?? $"请求失败 (code {code})", null, 0, new List<(int, string)>());
+                return (false, msg ?? $"请求失败 (code {code})", null, 0, new List<(int, string)>(), new List<string>());
 
             // live_status: 0 未开播 / 1 直播中 / 2 轮播。没开播的话后面拿不到流, 直接说清楚。
             if (data.Value.TryGetProperty("live_status", out var ls) &&
                 ls.ValueKind == JsonValueKind.Number && ls.GetInt32() == 0)
-                return (false, "主播还没有开播", null, 0, new List<(int, string)>());
+                return (false, "主播还没有开播", null, 0, new List<(int, string)>(), new List<string>());
 
-            var (url, actualQn, qualities) = PickLiveUrl(data.Value);
+            var (url, actualQn, qualities, urls) = PickLiveUrl(data.Value);
             if (url == null)
-                return (false, "没有取到可用的直播流地址", null, 0, qualities);
-            return (true, null, url, actualQn, qualities);
+                return (false, "没有取到可用的直播流地址", null, 0, qualities, urls);
+            return (true, null, url, actualQn, qualities, urls);
         }
         catch (Exception ex)
         {
-            return (false, ex.Message, null, 0, new List<(int, string)>());
+            return (false, ex.Message, null, 0, new List<(int, string)>(), new List<string>());
         }
     }
 
@@ -692,16 +697,21 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 从 getRoomPlayInfo 的响应里挑一个播放地址, 同时带出**实际档位**与**可选档位列表**。
+    /// 从 getRoomPlayInfo 的响应里挑一个播放地址, 同时带出**实际档位**、**可选档位列表**
+    /// 与**同一档位下的全部候选线路**(2026-12-06)。
+    ///
+    /// ★ 以前只取 <c>url_info[0]</c>: 一条线路劣化时只能整条重连, 而重连后**还是取同一条**,
+    ///   于是"反复断流"变成死循环。现在把该 codec 下的所有 url_info 都拼出来,
+    ///   交给播放器在重连时轮换 host(见 <see cref="BiliDesk.Helpers.LiveUrlRotation"/>)。
     /// </summary>
-    private static (string? url, int actualQn, List<(int qn, string label)> qualities)
+    private static (string? url, int actualQn, List<(int qn, string label)> qualities, List<string> urls)
         PickLiveUrl(JsonElement data)
     {
         var qualities = new List<(int qn, string label)>();
         if (!data.TryGetProperty("playurl_info", out var pi) || pi.ValueKind != JsonValueKind.Object)
-            return (null, 0, qualities);
+            return (null, 0, qualities, new List<string>());
         if (!pi.TryGetProperty("playurl", out var pu) || pu.ValueKind != JsonValueKind.Object)
-            return (null, 0, qualities);
+            return (null, 0, qualities, new List<string>());
 
         // 清晰度描述: 直播的 qn/desc(例如 10000=原画 / 400=蓝光 / 250=超清 / 150=高清 / 80=流畅)
         if (pu.TryGetProperty("g_qn_desc", out var descs) && descs.ValueKind == JsonValueKind.Array)
@@ -744,6 +754,7 @@ public partial class ApiClient
 
         string? first = null;
         var firstQn = 0;
+        List<string> firstCandidates = new();
 
         if (pu.TryGetProperty("stream", out var streams) && streams.ValueKind == JsonValueKind.Array)
         {
@@ -765,37 +776,49 @@ public partial class ApiClient
                             infos.ValueKind != JsonValueKind.Array || infos.GetArrayLength() == 0)
                             continue;
 
-                        var host = GetStr(infos[0], "host");
                         // base_url 自带一串 query(过期时间/签名), 但**必须去掉**:
-                        // 真正要保留的是 url_info[0].extra, 它才是配套的参数。直接拼 base_url 的
+                        // 真正要保留的是 url_info[].extra, 它才是配套的参数。直接拼 base_url 的
                         // 原始 query 在多数 CDN 上也能用, 但遇到需要 extra 的节点会 403 —— 统一只取路径。
                         var path = GetStr(cd, "base_url");
                         var q = path.IndexOf('?');
                         if (q >= 0) path = path[..q];
-                        if (host.Length == 0 || path.Length == 0) continue;
+                        if (path.Length == 0) continue;
 
-                        var extra = GetStr(infos[0], "extra");
-                        // extra 实测有不带 '?' 的(直接就是 "expires=..."), 直接拼会变成 ".flvexpires=...",
-                        // 整条 CDN 全部 403/404 —— 表现就是"视频播放出错, 请检查网络或尝试其他清晰度"。
-                        if (extra.Length > 0 && !extra.StartsWith('?')) extra = "?" + extra;
-                        var full = host + path + extra;
+                        // ★ 拼出这个 codec 下的**全部**候选(主线路 + 备用 CDN), 保持接口顺序。
+                        var candidates = new List<string>(infos.GetArrayLength());
+                        foreach (var info in infos.EnumerateArray())
+                        {
+                            if (info.ValueKind != JsonValueKind.Object) continue;
+                            var host = GetStr(info, "host");
+                            if (host.Length == 0) continue;
+
+                            var extra = GetStr(info, "extra");
+                            // extra 实测有不带 '?' 的(直接就是 "expires=..."), 直接拼会变成 ".flvexpires=...",
+                            // 整条 CDN 全部 403/404 —— 表现就是"视频播放出错, 请检查网络或尝试其他清晰度"。
+                            if (extra.Length > 0 && !extra.StartsWith('?')) extra = "?" + extra;
+                            candidates.Add(host + path + extra);
+                        }
+                        if (candidates.Count == 0) continue;
+
                         var currentQn = GetIntSafe(cd, "current_qn");
 
-                        // http_stream(原流) + flv 是最优解: 延迟低、LibVLC 支持最成熟
+                        // http_stream(原流) + flv 是最优解: 延迟低、播放器支持最成熟
                         if (protocol == "http_stream" && format == "flv")
-                            return (full, currentQn, FinishLiveQualities(qualities, accepted, currentQn));
+                            return (candidates[0], currentQn,
+                                FinishLiveQualities(qualities, accepted, currentQn), candidates);
 
                         if (first == null)
                         {
-                            first = full;
+                            first = candidates[0];
                             firstQn = currentQn;
+                            firstCandidates = candidates;
                         }
                     }
                 }
             }
         }
 
-        return (first, firstQn, FinishLiveQualities(qualities, accepted, firstQn));
+        return (first, firstQn, FinishLiveQualities(qualities, accepted, firstQn), firstCandidates);
     }
 
     /// <summary>

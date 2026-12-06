@@ -1204,7 +1204,7 @@ public partial class PlayerWindow : FluentWindow
         try
         {
             ShowLoading("正在切换清晰度…");
-            var (ok, err, url, actualQn, qualities) =
+            var (ok, err, url, actualQn, qualities, urls) =
                 await Svc.Api.GetLivePlayUrlAsync(_liveRoomId, qn);
             if (_closing || !_isLive) return;
 
@@ -1222,11 +1222,16 @@ public partial class PlayerWindow : FluentWindow
 
             _lastPlayUrl = url;
             _lastAudioUrl = null;
+            // ★ 用户主动换了清晰度: 作废还挂在 await 里的断流重连任务, 并把重连预算还回去 ——
+            //   这是用户主动重开的连接, 不该继承上一轮的失败次数(见 ResetLiveReconnectState)。
+            ResetLiveReconnectState();
+            // ★ 换清晰度 = 换了一套 url_info: 候选线路要跟着换(ResetLiveReconnectState 已清空)。
+            _liveUrlCandidates = urls;
 
             // 新 input 的媒体时间从 0 开始: 在飞的弹幕时间轴对不上, 清掉(右侧聊天列表保留)。
             ResetLiveDanmakuLayer();
 
-            // ★ LibVLC 3 里已有 input 在播时 play() 会被忽略, 必须先 Stop(与点播切清晰度同款)。
+            // ★ 已有 input 在播时 play() 会被忽略, 必须先 Stop(与点播切清晰度同款)。
             try { _engine.Stop(); } catch { }
             if (!PlayLiveStream(url, _liveRoomId))
             {

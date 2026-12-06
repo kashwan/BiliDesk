@@ -87,6 +87,40 @@ public partial class PlayerWindow : FluentWindow
     ///   (80/150/250/400/10000/20000…)。直播重连/重播时沿用这里选过的档, 换片源归零。
     /// </summary>
     private int _liveQn;
+
+    /// <summary>
+    /// 当前直播档位下的**全部候选线路**(主线路 + 备用 CDN, 按接口顺序)。
+    /// ★ 2026-12-06: 以前只留 <c>url_info[0]</c> 一条, 线路劣化时重连还是取同一条 ⇒ 反复断流。
+    ///   现在断流重连会轮换 host(见 <see cref="PickNextLiveUrl"/>)。
+    /// </summary>
+    private List<string> _liveUrlCandidates = new();
+
+    /// <summary>线路轮换游标: 上一次用的是候选里的第几条。</summary>
+    private int _liveUrlIndex;
+
+    /// <summary>
+    /// 本次直播连接已经自动重连过几次(稳定播放 30s 后在下次断流时清零,
+    /// 见 <see cref="HandleLiveEndReached"/>)。
+    /// ★ 与 <see cref="_liveConnectionGen"/> 的区别: 这个是**预算**, 会归零; 那个是**代次**, 只增不减。
+    /// </summary>
+    private int _liveReconnectAttempts;
+
+    /// <summary>自动重连进行中: 防止重复的 EOF 事件叠起第二条重连链。</summary>
+    private bool _liveReconnectInFlight;
+
+    /// <summary>
+    /// 本次直播连接"第一次真的播起来"的时刻(0 = 还没起播)。
+    /// ★ 只在第一次 Playing 落锚(见 <see cref="NoteLivePlaying"/>), 每次新 input 都清成 0。
+    /// </summary>
+    private long _livePlayingSince;
+
+    /// <summary>
+    /// 直播连接会话代次: 用户重开直播间 / 点「重试」重新加载流时 ++,
+    /// 让还挂在 await 里的旧重连任务立即作废(否则两条流会互相抢播放器)。
+    /// ★ 窗口级**单调**计数(同 <c>_loadGen</c> / <c>_mediaEpoch</c>): 换片不清。
+    /// </summary>
+    private int _liveConnectionGen;
+
     private long _currentCid;
     private long _ownerMid;
     private string _ownerName = "";

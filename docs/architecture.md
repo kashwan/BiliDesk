@@ -17,7 +17,7 @@ Services/* ───────────────────── 业�
    │                            崩溃转储 / 诊断报告 / UI 冻结看门狗）、
    │                            SettingsStore.*、PlayerService、BufferPolicy、缓存
    │
-Views/Windows/Player/PlayerWindow.* ─ 播放器窗口（33 个分部：Playback / Recovery / Loading /
+Views/Windows/Player/PlayerWindow.* ─ 播放器窗口（34 个分部：Playback / Recovery / Loading /
    │                            Danmaku / Subtitle / Chapters / MiniWindow / …）
    │
 Playback/MpvEngineHost ───────── 宿主边界：延迟创建、HWND 绑定、事件转发、幂等 Dispose
@@ -108,6 +108,12 @@ playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓�
 却不重新定位解复用器，于是 HEVC 从 GOP 中间开始解码、连报缺参考帧。重建治标不治本
 （下次大跨度回跳还会再来），而 mpv 的 seek 会同时 seek 主 demuxer 和外挂音轨，正好冲掉陈旧包。
 
+**直播的 EOF 不是自愈，是断流**：`PlaybackEndPolicy` 对 `isLive` 永远不返回 `Finished`，
+只返回 `ReconnectLive`（预算 3 次）或 `Fail`。重连走 `PlayerWindow.LiveReconnect.cs`：
+重取 playurl → 优先换一条 host 不同的线路 → Stop 旧 input → 重新起播，**不动弹幕 WS**。
+mpv 上断流常常以 `end-file error` 而不是 `eof-reached` 收场，所以 `EncounteredError` 那条路
+在"已经真的播起来过"时也分流到同一条重连链。
+
 ## 6. 缓冲
 
 `BufferPolicy.Resolve` 产出 `PlaybackBufferPlan`，按片源类型分档：
@@ -118,6 +124,10 @@ playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓�
 | 直播 | 32 MiB | 0 |
 | 听视频 | 16 MiB | 16 MiB |
 | 短片（≤1min） | 16 MiB | 16 MiB |
+
+前向**秒数**（`cache-secs`）分三档：点播 1s、听视频 2s、直播 3s（手动档直播保底 2s，
+夹取 1000~10000ms）。点播/听视频叠加"同线路反复卡顿 +1s"，直播叠加"同线路 5 分钟内
+断流 2 次 +1s"——两者分开记账，因为直播不进卡顿检测（见 `BufferPolicy.ResolveLiveCaching`）。
 
 **只设 `demuxer-readahead-secs` 是无效的**：`cache=yes` 时默认极高的 `cache-secs` 会覆盖它，
 实际由固定 32 MiB 决定。所以 `BuildStreamOptions` 同时写 `cache-secs` / `demuxer-max-bytes` /

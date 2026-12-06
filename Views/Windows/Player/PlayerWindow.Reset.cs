@@ -255,6 +255,9 @@ public partial class PlayerWindow : FluentWindow
         _urlRefreshInFlight = false;
         _playUrlRefreshedAt = 0;
         _errorRecoveryTried = false;
+        // 直播断流自动重连(issue #146): 预算/在途闸/候选线路/会话代次都属于"这一片",
+        // 换片必须复位 —— 否则上一间直播的重连任务会拿旧房间号去重连。
+        ResetLiveReconnectState();
         // 进度显示的两个基线一并清: 不清的话"尾部只进不退"钳制会把新片钉在上一片的旧进度上
         _anchorMs = -1;
         _displayedMs = -1;
@@ -397,6 +400,11 @@ public partial class PlayerWindow : FluentWindow
         nameof(_playUrlDeadline), nameof(_playUrlFetchedAt),
         nameof(_urlRefreshAttemptAt), nameof(_urlRefreshInFlight),
         nameof(_playUrlRefreshedAt), nameof(_errorRecoveryTried),
+        // 直播断流自动重连(2026-12-06, issue #146): 预算/在途闸/候选线路/轮换游标都属于
+        // "这一路直播" —— 换片/换直播间必须复位(见 ResetLiveReconnectState)。
+        // ★ _liveConnectionGen 是**单调**代次, 登记在 PersistentFields 里(与 _loadGen 同理)。
+        nameof(_liveReconnectAttempts), nameof(_liveReconnectInFlight),
+        nameof(_livePlayingSince), nameof(_liveUrlIndex),
         // 弹幕
         nameof(_indexInLib), nameof(_audioStateLogged), nameof(_lastLaneCalcWidth),
         nameof(_lastLaneCalcHeight),
@@ -598,6 +606,8 @@ public partial class PlayerWindow : FluentWindow
         //   _modalResizeInProgress 跟踪 WM_ENTERSIZEMOVE/EXITSIZEMOVE 的模态循环 ——
         //   换片时若正好在拖窗口, 清掉它会让 SuspendBackdropForResize 改走"尺寸静止恢复"分支。
         nameof(_backdropSuspendQueued), nameof(_backdropResizeArmed), nameof(_modalResizeInProgress),
+        // 直播连接代次(单调递增, 用来作废还挂在 await 里的旧重连任务 —— 与 _mediaEpoch/_loadGen 同理, 不能清)。
+        nameof(_liveConnectionGen),
         // ---- 2026-11-21 章节 ----
         // 控制栏的窄窗形态: 挂在**视频区宽度**上, 与片源无关, 换片不该把它弹回宽窗形态
         //   (否则换一条视频的瞬间胶囊会先撑开再收起, 闪一下)。

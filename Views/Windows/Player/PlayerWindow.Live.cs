@@ -61,6 +61,12 @@ public partial class PlayerWindow : FluentWindow
         ShowLoading("正在连接直播间…");
         FailOverlay.Visibility = Visibility.Collapsed;
 
+        // ★ issue #146: 这是一次新的直播连接会话 —— 作废还挂在 await 里的旧重连任务,
+        //   并把断流重连预算清零(用户重试/换房间不该继承上一轮的次数)。
+        //   ★ 这里不能只依赖 ResetForNewMedia: 失败遮罩上的「重试」直接调本方法,
+        //     那条路不经过换片重置。
+        ResetLiveReconnectState();
+
         try
         {
             if (!string.IsNullOrEmpty(VideoTitleText.Text))
@@ -108,7 +114,7 @@ public partial class PlayerWindow : FluentWindow
             // 主播信息面板同样并行, 晚一点回填不影响播放
             _ = LoadLiveRoomInfoAsync(roomId);
 
-            var (ok, err, url, actualQn, qualities) = await Svc.Api.GetLivePlayUrlAsync(roomId, _liveQn);
+            var (ok, err, url, actualQn, qualities, urls) = await Svc.Api.GetLivePlayUrlAsync(roomId, _liveQn);
             if (_closing) return;
             if (!ok || string.IsNullOrEmpty(url))
             {
@@ -118,6 +124,9 @@ public partial class PlayerWindow : FluentWindow
             }
             _lastPlayUrl = url;
             _lastAudioUrl = null;   // 直播是单流, 没有独立的音轨
+            // ★ 2026-12-06(issue #146): 记下这条档位下的全部候选线路, 断流重连时轮换 host。
+            _liveUrlCandidates = urls;
+            _liveUrlIndex = 0;
 
             // 直播清晰度菜单: 以接口给的 g_qn_desc 为准(直播 qn 与点播不是同一套)
             _qualities.Clear();
@@ -142,7 +151,8 @@ public partial class PlayerWindow : FluentWindow
     ///
     /// ★ 直播流地址必须带 Referer / UA —— 直播 CDN 比点播校验得更严:
     ///   不带 Referer 时常见表现就是"能拿到地址但播不出来"(403/直接 EOF)。
-    /// ★ 缓冲值走 BufferPolicy 统一决策(手动档取 max(用户值,1000), 自动档 2000)。
+    /// ★ 缓冲值走 BufferPolicy 统一决策(自动档 3s, 手动档保底 2s; 同线路反复断流会加深,
+    ///   见 <see cref="BufferPolicy.ResolveLiveCaching"/>)。
     /// </summary>
     private bool PlayLiveStream(string url, long roomId)
     {
@@ -160,6 +170,8 @@ public partial class PlayerWindow : FluentWindow
         };
         // 直播是持续流, 没有可 seek 的时间轴; 标成"可靠源"让看门狗别去重建它
         _isReliableSeekSource = true;
+        // 新 input 的"稳定播放起点"重新落锚: 上一轮的 30s 不该算到这一轮头上。
+        _livePlayingSince = 0;
         return PlayMedia(media);
     }
 

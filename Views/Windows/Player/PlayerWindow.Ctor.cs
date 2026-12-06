@@ -297,6 +297,9 @@ public partial class PlayerWindow : FluentWindow
             //   立起来的话, 起播后头几百毫秒收到的弹幕只进右侧列表、不上屏 ——
             //   用户看到的就是"进直播间要等一会才出现弹幕"。
             if (_isLive) StartLiveDanmakuClock();
+            // 直播断流自动重连(issue #146): 记下"这一轮真的播起来了"的时刻 ——
+            // 断流时用它判断是否已稳定播放够久(够久就把重连预算还回去, 见 HandleLiveEndReached)。
+            if (_isLive) NoteLivePlaying();
             StartControlsHideCountdown();   // 播放中才开始倒计时自动隐藏
             // 聆听态: 起播后把文案里的秒数对齐到真实位置(切流前后 _engine.Time 会有几十毫秒偏差),
             // 并确保声波律动已经在跑(切清晰度/换片都会重建 Media, 但定时器是窗口级的, 不会断)。
@@ -346,6 +349,17 @@ public partial class PlayerWindow : FluentWindow
             // ★ 诊断: 播放出错也记进事件流水 —— 冻结现场里"刚才出过什么错"很关键
             //   (原生崩溃前的最后一个错误常常就是元凶)。
             DiagnosticsState.Note($"播放出错 bvid={_currentBvid}");
+            // ★★★ 2026-12-06(issue #146): 直播断流在 mpv 上常常以 `end-file error` 而不是
+            //   `eof-reached` 收场(CDN 直接掐连接 / TLS 断开), 那条路走的是 EncounteredError。
+            //   这里同样交给直播重连, 绝不落进"视频播放出错"的失败遮罩 —— 直播没有"播完"也没有
+            //   "换个清晰度"这种用户可操作的补救, 能做的只有自动重连。
+            //   ★ 起播前就报错也走这条路: 那多半是这条 CDN 线路不通, 换一条正是重连要做的事;
+            //     次数由 HandleLiveEndReached 里的预算(3 次)兜住, 不会无限重试。
+            if (_isLive)
+            {
+                HandleLiveEndReached();
+                return;
+            }
             // ★ 2026-11-14(issue #81): 地址过期导致的重连 403 —— 手里有新地址就先自救一次,
             //   救不了(或与过期无关)再弹失败遮罩, 不打断几个小时的连续播放。
             if (TryAutoRecoverFromError()) return;
