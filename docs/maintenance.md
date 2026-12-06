@@ -4,8 +4,29 @@
 
 - 上游基线：[`ABING1111/BiliDesk`](https://github.com/ABING1111/BiliDesk) 的 `main`；仅选择性 cherry-pick 与 mpv 分支无关的修复，不整支合并。
 - 技术来源：[`ABING1111/BiliDesk#117`](https://github.com/ABING1111/BiliDesk/pull/117)（`YuiYuK1:feat/mpv-core`）。该 PR 仍是 Draft，本发行线在其基础上重构并继续独立维护。
-- 本发行线是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `mpv-core` 分支；`main` 保留为历史/CI 过渡分支，不再用于源码发布。
+- 本发行线是 [`kashwan/BiliDesk`](https://github.com/kashwan/BiliDesk) 的 `mpv-core` 分支（默认分支）；`main` 保留为历史/CI 过渡分支，不再用于源码发布。
 - 上游旧版本 tag/Release 仅作历史记录；当前安装包只从本发行线产生。
+
+## 分支与 tag 的清理规则
+
+只保留**能追溯到产物的**引用，其余一律清掉 —— 引用越多，"哪个 tag 对应哪个安装包"就越难查。
+
+**分支**：只保留 `mpv-core`（发行线）与 `main`（上游镜像）。功能分支合并后即删，
+不要攒着当备份；真正的备份是 commit 本身，删分支不会丢。
+
+**tag**：只保留有对应 GitHub Release 的 tag。删 tag 等于删掉"这版发过"这个事实，
+所以顺序必须是"先确认没有 Release，再删 tag"。历史版本号本身由 Release 记录，
+不需要用 tag 重复一遍。
+
+清理前先算一遍，确认零信息损失：
+
+```bash
+# 每个 tag 的提交是否还能从 mpv-core 或上游 main 到达（到不了就是真删数据）
+for t in $(git tag -l); do
+  sha=$(git rev-list -n1 "$t")
+  git merge-base --is-ancestor "$sha" HEAD || echo "只在 tag $t 里: $sha"
+done
+```
 
 ## Cherry-pick 上游提交后的检查
 
