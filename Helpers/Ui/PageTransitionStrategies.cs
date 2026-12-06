@@ -13,33 +13,6 @@ public sealed record PageTransitionProfile(int DurationMs, double EnterOffsetPx)
 }
 
 /// <summary>
-/// 切页策略的扩展点。实现只负责一次动画; 连点取消、过期回调、兜底收尾由 <see cref="PageTransition"/> 统一管理。
-/// </summary>
-public interface IPageTransitionStrategy
-{
-    /// <summary>策略名(诊断用)。</summary>
-    string Name { get; }
-
-    /// <summary>正常播放的总时长(ms), 用于设置收尾兜底。</summary>
-    int DurationMs { get; }
-
-    /// <summary>进入目标页前把目标页藏好。必须在 Visible + UpdateLayout 之前调用。</summary>
-    void PrepareIncoming(UIElement page);
-
-    /// <summary>清掉策略挂上的动画/位移, 把页面恢复成完整可见。</summary>
-    void ResetVisual(UIElement page);
-
-    /// <summary>
-    /// 播一次过渡。outgoing 已完整可见且在上面, incoming 在下面并已完成布局、处于隐藏状态。
-    /// swap: 收起旧页并把新页记为当前页; done: 整段过渡收尾。
-    /// </summary>
-    void Run(UIElement outgoing, UIElement incoming, Func<bool> isCurrent, Action swap, Action done);
-
-    /// <summary>只有新页时的入场动画(内嵌页复用同一套 Claude 效果)。</summary>
-    void Enter(UIElement incoming, Func<bool> isCurrent, Action done);
-}
-
-/// <summary>
 /// Claude 网页式切页: 旧页不动, 换页后新页内容快速淡入并轻微上浮。
 /// 导航页与内嵌页共用此实现, 没有第二套动画参数或旧 fade-through 路径。
 ///
