@@ -18,6 +18,9 @@
 param([string]$RepoRoot = "")
 
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 的 Invoke-WebRequest 会为每块数据重绘进度条，下载 30MB 的归档
+# 能慢十倍以上。这个开关对它没有功能影响，只是关掉绘制。
+$ProgressPreference = "SilentlyContinue"
 
 if (-not $RepoRoot) {
     $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
