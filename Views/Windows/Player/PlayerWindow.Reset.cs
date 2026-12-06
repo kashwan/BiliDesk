@@ -38,6 +38,11 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ResetForNewMedia()
     {
+        // 历史换片已在调用前写好新 bvid 并 BeginInfoScrollRestore，快照要保留；
+        // 其它换片入口(推荐卡/连播/合集/直播/本地)则必须作废旧快照并撤掉占位。
+        if (_infoScrollRestore is { } restore && restore.Bvid != _currentBvid)
+            CancelInfoScrollRestore();
+
         // 「N 人正在看」属于"这一条视频": 换片/进直播/开本地文件一律先停表并隐藏,
         // 否则旧数字会挂在新片上, 或在直播/本地文件上残留一个无意义的人数。
         StopOnlineViewers();
@@ -572,6 +577,9 @@ public partial class PlayerWindow : FluentWindow
         // 本地文件章节的读取代次(2026-11-28): 同 _loadGen —— 窗口级单调计数, 换片不清;
         //   每次打开本地文件自己 ++, 后台读盘回来时用它判断"用户是不是已经换片了"。
         nameof(_localChapterGen),
+        // 信息栏滚动保持的代次(2026-12-06): 同 _loadGen —— 窗口级单调计数, 换片不清;
+        //   每次开始新的恢复自己 ++, 让还挂在 Dispatcher 队列里的旧恢复回调作废。
+        nameof(_infoScrollRestoreGeneration),
         // Media input 代次(2026-11-19): 窗口级**单调**计数, 换片不清 —— 它的语义正是
         // "换片要作废旧事件", 清回同一个值反而会让旧事件重新撞上。
         nameof(_mediaEpoch),

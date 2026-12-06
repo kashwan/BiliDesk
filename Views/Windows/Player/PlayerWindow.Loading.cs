@@ -188,6 +188,7 @@ public partial class PlayerWindow : FluentWindow
             {
                 // 现在 err 会带真实原因(接口码/异常), 不用再写死一句猜测的话
                 ShowFail(detailErr ?? "获取视频信息失败, 可能视频已删除或不可用");
+                if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore(allowMoreRelated: false);
                 return;
             }
             // ★ cid 优先级: 调用方指定的分P > pages[0]。
@@ -218,6 +219,7 @@ public partial class PlayerWindow : FluentWindow
             if (_currentCid <= 0)
             {
                 ShowFail("无法获取视频 cid, 播放中止");
+                if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore(allowMoreRelated: false);
                 return;
             }
 
@@ -408,7 +410,11 @@ public partial class PlayerWindow : FluentWindow
         }
         catch (Exception ex)
         {
-            if (!_closing && gen == _loadGen) ShowFail("加载失败: " + ex.Message);
+            if (!_closing && gen == _loadGen)
+            {
+                ShowFail("加载失败: " + ex.Message);
+                if (IsRestoringInfoScrollForCurrentVideo) QueueInfoScrollRestore(allowMoreRelated: false);
+            }
         }
         finally
         {
