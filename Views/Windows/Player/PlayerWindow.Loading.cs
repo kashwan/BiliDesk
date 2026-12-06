@@ -66,6 +66,13 @@ public partial class PlayerWindow : FluentWindow
     private bool _reportedIsPlaying;
 
     /// <summary>
+    /// 待定位的评论(消息页「点击回复 → 在播放器里定位到这条评论」用, 2026-12-04)。
+    /// 0 = 没有待定位目标。换片时由 <see cref="ResetForNewMedia"/> 之后显式设置。
+    /// </summary>
+    private long _pendingFocusRpid;
+    private long _pendingFocusRootRpid;
+
+    /// <summary>
     /// 已应用默认标签的稿件(2026-12-06)。切分P或重试仍在同一稿件, 保留用户手选的标签。
     /// 空串 = 还没有应用过任何默认标签(直播/本地文件也会清回空串)。
     /// </summary>
@@ -93,6 +100,37 @@ public partial class PlayerWindow : FluentWindow
     ///   而这份选集表是**跨片保持**的(同一季连播几集都用它)。
     /// </summary>
     public void PlayVideo(string bvid, BangumiPlaylist? bangumi = null)
+        => PlayVideoCore(bvid, bangumi, 0, 0);
+
+    /// <summary>
+    /// 播放视频并定位到某条评论(消息页卡片点「回复」时调用)。
+    /// 复用窗口时也生效: 若本来就是这条视频在播, 不重新加载, 直接跳到评论区定位。
+    /// </summary>
+    public void PlayVideoAndFocusComment(string bvid, long commentRpid, long rootRpid)
+    {
+        if (_closing || string.IsNullOrEmpty(bvid)) return;
+        // 同一条视频正在播: 不必重载, 直接定位(否则会把正在看的位置冲掉)
+        if (bvid == _currentBvid && _engine.IsPlaying)
+        {
+            _pendingFocusRpid = commentRpid;
+            _pendingFocusRootRpid = rootRpid;
+            // 确保评论页在、且评论已加载(不然根评论定位没有列表可用)
+            if (TabComments != null && TabComments.IsChecked != true)
+                TabComments.IsChecked = true;
+            else if (!_commentsLoaded)
+                _ = LoadCommentsAsync();
+            _ = FocusPendingCommentAfterVideoReadyAsync();
+            return;
+        }
+        PlayVideoCore(bvid, null, commentRpid, rootRpid);
+    }
+
+    /// <summary>
+    /// <see cref="PlayVideo"/> / <see cref="PlayVideoAndFocusComment"/> 的共同实现。
+    /// ★ 聚焦目标必须在 <see cref="ResetForNewMedia"/> **之后**写: 那个方法会把每片状态清空。
+    /// </summary>
+    private void PlayVideoCore(string bvid, BangumiPlaylist? bangumi,
+        long focusRpid, long focusRootRpid)
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
         if (bvid == _currentBvid && _engine.IsPlaying) return;
@@ -106,6 +144,8 @@ public partial class PlayerWindow : FluentWindow
         DiagnosticsState.Note($"开始播放 {bvid}");
         SetBangumiPlaylist(bangumi);
         ResetForNewMedia();
+        _pendingFocusRpid = focusRpid;
+        _pendingFocusRootRpid = focusRootRpid;
         _ = LoadVideoAsync();
     }
 
@@ -248,7 +288,21 @@ public partial class PlayerWindow : FluentWindow
             //   用户看到的就是"停在评论区、一片空白, 必须先点简介再点回来"(2026-10-30)。
             //   这里补一次(与取流并行, 不占起播时间)。
             PlayerLog.Write($"\n[Load] 详情就绪 aid={_aid} cid={_currentCid} tabComments={TabComments?.IsChecked}\n");
-            if (TabComments?.IsChecked == true) _ = LoadCommentsAsync();
+            if (_pendingFocusRpid > 0)
+            {
+                // 消息页「打开出处」带的定位目标: 确保切到评论页并做定位(评论列表/楼中楼)。
+                // ★ 已经在评论 tab 时 Checked 不会再触发, 必须显式再拉一次 —— 否则新视频
+                //   的评论根本没加载, 定位必然落空(用户看到的就是"没有高亮、要自己翻")。
+                if (TabComments != null && TabComments.IsChecked != true)
+                    TabComments.IsChecked = true;   // 触发 TabComments_Checked → LoadCommentsAsync
+                else
+                    _ = LoadCommentsAsync();
+                _ = FocusPendingCommentAfterVideoReadyAsync();
+            }
+            else if (TabComments?.IsChecked == true)
+            {
+                _ = LoadCommentsAsync();
+            }
 
             // ★ 片段查询**立刻发起, 与下面"取播放地址 / 合流下载"并行** ——
             // 起播**不等它**(服务端首包实测 2.6s, 等了也拿不到); 回来得早才做开场空降,
