@@ -558,6 +558,10 @@ public partial class PlayerWindow : FluentWindow
         nameof(_autoPlayPending), nameof(_autoPlaySeasonChain), nameof(_autoPlayVideoChain),
         // 「播放全部」(2026-12-06): 外部指定队列的会话标记与待装配队列, 同样要活整场会话。
         nameof(_autoPlayForcedQueue), nameof(_pendingExternalQueue),
+        // 「播放顺序」面板(2026-12-06): 清单与展开态同样属于整场播放全部会话, 换片必须保持
+        // (清它的唯一入口是 EndPlayOrderSessionUi, 不在 ResetAutoPlaySession 里清 ——
+        //  后者在装配待队列时也会被调用, 那时不能抹掉刚建好的清单)。
+        nameof(_playOrderItems), nameof(_playAllOpen),
         // 番剧选集表(2026-11-19): 同一季连播几集都用它, 换片绝不能清 ——
         //   清了第二集就变成"普通视频", 选集面板与连播链一起消失。
         nameof(_bangumi),

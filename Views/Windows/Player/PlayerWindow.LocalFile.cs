@@ -44,6 +44,9 @@ public partial class PlayerWindow : FluentWindow
         _isLocalPlayback = true;
         _isLive = false;
         SetBangumiPlaylist(null);  // 本地文件没有选集/连播
+        // 本地文件同样不属于「播放全部」会话: 作废会话并收起播放顺序面板(2026-12-06)。
+        ResetAutoPlaySession();
+        EndPlayOrderSessionUi();
         ResetForNewMedia();
         // 本地文件没有 bvid, 自然也没有相关视频
         ClearRelatedPanel();

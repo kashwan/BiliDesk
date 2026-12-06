@@ -46,6 +46,9 @@ public partial class PlayerWindow : FluentWindow
         _isLive = true;
         _liveRoomId = roomId;
         SetBangumiPlaylist(null);  // 直播间没有"番剧选集"这回事
+        // 直播不属于任何「播放全部」会话: 一并作废并收起播放顺序面板(2026-12-06)。
+        ResetAutoPlaySession();
+        EndPlayOrderSessionUi();
         ResetForNewMedia();
         if (!string.IsNullOrEmpty(roomTitle)) VideoTitleText.Text = roomTitle;
         // 上/下一个视频(2026-11-25): 直播间和点播视频一样算"一条"。

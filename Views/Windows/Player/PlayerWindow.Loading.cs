@@ -134,8 +134,9 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || string.IsNullOrEmpty(bvid)) return;
         if (bvid == _currentBvid && _engine.IsPlaying) return;
-        // 普通换片: 丢弃可能残留的「播放全部」待装配队列(2026-12-06)。
-        _pendingExternalQueue = null;
+        // 普通换片: 丢弃可能残留的「播放全部」待装配队列, 并结束上一次播放全部会话(2026-12-06)。
+        ResetAutoPlaySession();
+        EndPlayOrderSessionUi();
         try { _engine.Stop(); } catch { }
         _currentBvid = bvid;
         _isLocalPlayback = false;
@@ -277,6 +278,9 @@ public partial class PlayerWindow : FluentWindow
             ApplySeason(ResolveSeasonForCurrentVideo(detail.Season));
             // 分P 同理, 零额外请求。放在 ApplySeason 之后: 两者抢的是同一块信息栏, 后写的赢。
             ApplyPages(detail.Pages);
+            // 「播放顺序」(2026-12-06): 刷新播放全部面板的高亮/文案与入口显隐。
+            // 放在 ApplySeason/ApplyPages 之后: 它们会按"是否播放全部会话"决定合集/分P 入口的显隐。
+            ApplyPlayOrderUi();
 
             if (_currentCid <= 0)
             {
