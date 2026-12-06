@@ -632,6 +632,35 @@ public partial class PlayerWindow : FluentWindow
         RebuildMediaAndSeek(target, loadingText: "正在恢复画面…");
     }
 
+    // ------------------------------------------------------------ 外挂音轨时间戳重置自愈
+
+    /// <summary>
+    /// mpv 报 <c>Reset playback due to audio timestamp reset</c> 且紧跟着解码报错:
+    /// 外挂音轨吐出了一个跨过 seek 点的陈旧包(|Δpts| ≥ 5s), mpv 于是
+    /// <c>reset_playback_state()</c> —— 它重置了**视频解码器**却没有重新定位解复用器,
+    /// 于是 HEVC 从 GOP 中间开始解码、缺参考帧。
+    ///
+    /// ★ 处理方式是**原地重 seek**: mpv 的 seek 会同时 seek 主 demuxer 和外挂音轨
+    ///   (playloop.c 的 "Seek external, extra files too"), 陈旧包随之被丢掉。
+    ///   比重建 input 便宜一个数量级(不新建 TLS、不重新 audio-add), 也不改变播放状态。
+    /// ★ 预算在 <see cref="DecodeErrorPolicy"/> 里: 30s 内第 3 次就升级成
+    ///   <see cref="HandleVideoStalled"/> 的重建, 不允许无限重 seek。
+    /// </summary>
+    private void HandleAudioPtsResetDamaged()
+    {
+        if (_closing || _isLive || _ended || _engine == null) return;
+        // 已经在跳/正在重建: 那次 seek 本来就会冲掉陈旧包, 不必再叠一次。
+        if (_isSeeking || _pendingSeekMs >= 0) return;
+
+        var target = _lastKnownMs > 0 ? _lastKnownMs : _engine.Time;
+        // 位置拿不准(0)时宁可不动: 跳到 0 会把用户送回片头, 比不修还糟。
+        // 这种情况下宽限窗过去后解码报错会照常升级成重建。
+        if (target <= 0) return;
+        PlayerLog.Write($"[AudioPts] 外挂音轨时间戳错乱已伤到视频 → 原地重 seek at={target}ms\n");
+        try { _engine.Time = target; } catch { return; }
+        MarkSeekIssued(target);
+    }
+
     // ------------------------------------------------------------ seek 静音
 
     /// <summary>跳转发出: 静音(记住原音量)。连续拖动时已静音则只更新心跳, 不覆盖原值。</summary>

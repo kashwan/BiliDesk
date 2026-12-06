@@ -67,6 +67,9 @@ public sealed class MpvEngineHost : IDisposable
     /// <summary>mpv 侧检测到视频流损坏(解码连续报错/音画失步)时触发(见 MpvEngine.OnLogMessage)。</summary>
     public event EventHandler? VideoStalled;
 
+    /// <summary>mpv 判定外挂音轨时间戳错乱并已连累视频解码(应先原地重 seek, 见 MpvEngine.OnLogMessage)。</summary>
+    public event EventHandler? AudioPtsResetDamaged;
+
     public PlayerState State => _engine?.State ?? PlayerState.Idle;
 
     public bool IsPlaying => _engine?.IsPlaying ?? false;
@@ -185,6 +188,7 @@ public sealed class MpvEngineHost : IDisposable
         _engine.EndReached += (_, _) => EndReached?.Invoke(this, EventArgs.Empty);
         _engine.EncounteredError += (_, e) => EncounteredError?.Invoke(this, e);
         _engine.VideoStalled += (_, _) => VideoStalled?.Invoke(this, EventArgs.Empty);
+        _engine.AudioPtsResetDamaged += (_, _) => AudioPtsResetDamaged?.Invoke(this, EventArgs.Empty);
         _engine.PlaybackRestarted += (_, _) => PlaybackRestarted?.Invoke(this, EventArgs.Empty);
         _engine.Seeked += (_, _) => Seeked?.Invoke(this, EventArgs.Empty);
         _engine.BufferingChanged += (_, e) => BufferingChanged?.Invoke(this, e);

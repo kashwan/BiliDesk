@@ -5,7 +5,7 @@ using Xunit;
 namespace BiliDesk.Tests;
 
 /// <summary>
-/// mpv 实机日志(2026-12-06)里挖出来的两个“静默失效”修复。
+/// mpv 实机日志(2026-12-06)里挖出来的自愈修复。
 /// 共同点: 出问题时**没有任何报错**, 只是某个自愈/清理一直没发生。
 /// </summary>
 public class MpvStallAndLogTests
@@ -43,26 +43,26 @@ public class MpvStallAndLogTests
     {
         var p = new DecodeErrorPolicy();
         const string err = "Could not find ref with POC 1";
-        Assert.False(p.Tick(err, 0));
-        Assert.False(p.Tick(err, 10));
-        Assert.True(p.Tick(err, 20));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 0));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 10));
+        Assert.Equal(StallVerdict.StreamBroken, p.Tick(err, 20));
         // 冷却期(30s)内即使继续刷也不触发
-        Assert.False(p.Tick(err, 30));
-        Assert.False(p.Tick(err, 1_000));
-        Assert.False(p.Tick(err, 30_000));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 30));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 1_000));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 30_000));
         // 冷却过后要重新累计三条
-        Assert.False(p.Tick(err, 30_020));
-        Assert.False(p.Tick(err, 30_030));
-        Assert.True(p.Tick(err, 30_040));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 30_020));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 30_030));
+        Assert.Equal(StallVerdict.StreamBroken, p.Tick(err, 30_040));
     }
 
     [Fact]
     public void 音画失步警告立刻触发_不用凑三条()
     {
         var p = new DecodeErrorPolicy();
-        Assert.True(p.Tick("Audio/Video desynchronisation detected!", 0));
+        Assert.Equal(StallVerdict.StreamBroken, p.Tick("Audio/Video desynchronisation detected!", 0));
         // 冷却期内不再触发
-        Assert.False(p.Tick("Audio/Video desynchronisation detected!", 1_000));
+        Assert.Equal(StallVerdict.None, p.Tick("Audio/Video desynchronisation detected!", 1_000));
     }
 
     [Fact]
@@ -70,20 +70,20 @@ public class MpvStallAndLogTests
     {
         var p = new DecodeErrorPolicy();
         const string err = "Error constructing the frame RPS.";
-        Assert.False(p.Tick(err, 0));
-        Assert.False(p.Tick(err, DecodeErrorPolicy.WindowMs + 1));
-        Assert.False(p.Tick(err, (DecodeErrorPolicy.WindowMs + 1) * 2));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 0));
+        Assert.Equal(StallVerdict.None, p.Tick(err, DecodeErrorPolicy.WindowMs + 1));
+        Assert.Equal(StallVerdict.None, p.Tick(err, (DecodeErrorPolicy.WindowMs + 1) * 2));
     }
 
     [Fact]
     public void 非解码日志不消耗计数()
     {
         var p = new DecodeErrorPolicy();
-        Assert.False(p.Tick("curlFailure when receiving data from the peer", 0));
-        Assert.False(p.Tick("Could not find ref with POC 1", 10));
-        Assert.False(p.Tick("some other warning", 20));
-        Assert.False(p.Tick("Could not find ref with POC 1", 30));
-        Assert.True(p.Tick("Could not find ref with POC 1", 40));
+        Assert.Equal(StallVerdict.None, p.Tick("curlFailure when receiving data from the peer", 0));
+        Assert.Equal(StallVerdict.None, p.Tick("Could not find ref with POC 1", 10));
+        Assert.Equal(StallVerdict.None, p.Tick("some other warning", 20));
+        Assert.Equal(StallVerdict.None, p.Tick("Could not find ref with POC 1", 30));
+        Assert.Equal(StallVerdict.StreamBroken, p.Tick("Could not find ref with POC 1", 40));
     }
 
     [Fact]
@@ -91,12 +91,96 @@ public class MpvStallAndLogTests
     {
         var p = new DecodeErrorPolicy();
         const string err = "Could not find ref with POC 1";
-        Assert.False(p.Tick(err, 0));
-        Assert.False(p.Tick(err, 10));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 0));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 10));
         p.Reset();
-        Assert.False(p.Tick(err, 20));
-        Assert.False(p.Tick(err, 30));
-        Assert.True(p.Tick(err, 40));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 20));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 30));
+        Assert.Equal(StallVerdict.StreamBroken, p.Tick(err, 40));
+    }
+
+    // ------------------------------------------------- 外挂音轨时间戳重置(实机 02:05:37 / 15:04:12)
+
+    [Fact]
+    public void 只有音轨时间戳重置_不动手等证据()
+    {
+        // 重置本身可能无害(片源自带时间戳跳变), 白跳一下就是一次可见卡顿。
+        var p = new DecodeErrorPolicy();
+        const string reset = "cplayerReset playback due to audio timestamp reset.";
+        Assert.True(DecodeErrorPolicy.IsAudioPtsReset(reset));
+        Assert.True(DecodeErrorPolicy.IsStallSignal(reset));
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 0));
+    }
+
+    [Fact]
+    public void 单条的Invalid_audio_PTS只是重新锚定_不触发任何自愈()
+    {
+        // mpv 的 f_decoder_wrapper.c: |Δpts| > 0.1s 就打这条, 每次 seek 都可能出现;
+        // 只有 ≥5s 才会置 pts_reset 进而 reset_playback_state。
+        var p = new DecodeErrorPolicy();
+        Assert.False(DecodeErrorPolicy.IsStallSignal("adInvalid audio PTS: 5.013333 -> 5.480000"));
+        Assert.Equal(StallVerdict.None, p.Tick("adInvalid audio PTS: 5.013333 -> 5.480000", 0));
+    }
+
+    [Fact]
+    public void 重置后紧跟的解码报错先重seek_整批只动手一次()
+    {
+        var p = new DecodeErrorPolicy();
+        const string reset = "cplayerReset playback due to audio timestamp reset.";
+        const string err = "ffmpeg/videohevc: Could not find ref with POC 102";
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 1_000));
+        // 实机: 重置与 40 条解码报错在同一毫秒内 —— 第一条就重 seek
+        Assert.Equal(StallVerdict.AudioPtsResetDamaged, p.Tick(err, 1_000));
+        // 后面 39 条必须静默, 否则一次爆发能发出几十条 seek
+        for (var i = 1; i < 40; i++)
+            Assert.Equal(StallVerdict.None, p.Tick(err, 1_000 + i));
+    }
+
+    [Fact]
+    public void 宽限期外的解码报错照常按三条升级成重建()
+    {
+        var p = new DecodeErrorPolicy();
+        const string err = "ffmpeg/videohevc: Could not find ref with POC 102";
+        var t = DecodeErrorPolicy.ResetGraceMs + 10_000;
+        Assert.Equal(StallVerdict.None, p.Tick(err, t));
+        Assert.Equal(StallVerdict.None, p.Tick(err, t + 1));
+        Assert.Equal(StallVerdict.StreamBroken, p.Tick(err, t + 2));
+    }
+
+    [Fact]
+    public void 重seek有预算_压不住就升级成重建()
+    {
+        var p = new DecodeErrorPolicy();
+        const string reset = "cplayerReset playback due to audio timestamp reset.";
+        const string err = "ffmpeg/videohevc: Could not find ref with POC 102";
+
+        // 第 1 次重置 + 解码报错 → 重 seek
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 0));
+        Assert.Equal(StallVerdict.AudioPtsResetDamaged, p.Tick(err, 0));
+        // 第 2 次 → 再重 seek 一次
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 5_000));
+        Assert.Equal(StallVerdict.AudioPtsResetDamaged, p.Tick(err, 5_000));
+        // 第 3 次: 同一窗口内已经不是“一次性陈旧包”了, 直接重建
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 10_000));
+        Assert.Equal(StallVerdict.StreamBroken, p.Tick(err, 10_000));
+
+        // 窗口过去后重新给预算
+        var after = DecodeErrorPolicy.ReseekWindowMs + 20_000;
+        Assert.Equal(StallVerdict.None, p.Tick(reset, after));
+        Assert.Equal(StallVerdict.AudioPtsResetDamaged, p.Tick(err, after));
+    }
+
+    [Fact]
+    public void 重置不会吃掉重建的冷却()
+    {
+        // 重置本身不是“流坏了”, 若它写了 _lastTriggerAt, 后面真正的重建会被挡在 30s 冷却外。
+        var p = new DecodeErrorPolicy();
+        const string reset = "cplayerReset playback due to audio timestamp reset.";
+        const string desync = "Audio/Video desynchronisation detected! Possible reasons include";
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 0));
+        // 宽限窗外第一次真正的失步警告必须立刻生效 —— 证明重置没有占用冷却。
+        Assert.Equal(StallVerdict.StreamBroken,
+            p.Tick(desync, DecodeErrorPolicy.ResetGraceMs + 1));
     }
 
     // ---------------------------------------------------------------- 日志折叠

@@ -119,6 +119,13 @@ public sealed class MpvEngine : IDisposable
     /// </summary>
     public event EventHandler? VideoStalled;
 
+    /// <summary>
+    /// mpv 判定外挂音轨时间戳错乱并重置了播放状态, 且已经连累到视频解码
+    /// (<c>Reset playback due to audio timestamp reset</c> 之后紧跟解码报错)。
+    /// 上层应先原地重 seek 冲掉陈旧音轨包, 压不住再升级成 <see cref="VideoStalled"/>。
+    /// </summary>
+    public event EventHandler? AudioPtsResetDamaged;
+
     /// <summary>诊断快照(写日志/用户反馈用): 一次给出引擎侧关键状态。</summary>
     public string GetDiagnostics()
     {
@@ -231,14 +238,26 @@ public sealed class MpvEngine : IDisposable
     /// 用 mpv 自己的 warn 兜底: 解码器连续报错 / mpv 自己报音画失步
     /// 都说明视频流已经被 CDN 的断流/重连弄坏了
     /// (实机: 音频继续、画面冻住, 但 time-pos 跟着音频走, 位置冻结检测看不到)。
-    /// 文案名单与阈值在 <see cref="DecodeErrorPolicy"/> —— 那里记了“为什么旧名单漏掉了 HEVC”。
+    ///
+    /// ★ 外挂音轨的时间戳重置单独一路: 它是**病因**, 后面刷出来的解码报错是**后果**。
+    ///   那种情况重建 input 代价大且治不了本(下次大跨度 seek 还会再来),
+    ///   先让上层原地重 seek 把陈旧音轨包冲掉(见 <see cref="AudioPtsResetDamaged"/>)。
+    ///   判定规则与预算在 <see cref="DecodeErrorPolicy"/>。
     /// </summary>
     private void OnLogMessage(object? sender, MpvLogEventArgs e)
     {
         if (_disposed) return;
-        if (!_decodeStall.Tick(e.Text, Environment.TickCount64)) return;
-        _log?.Invoke("[mpv] 解码错误/音画失步 → 判定视频流损坏, 触发自愈\n");
-        VideoStalled?.Invoke(this, EventArgs.Empty);
+        switch (_decodeStall.Tick(e.Text, Environment.TickCount64))
+        {
+            case StallVerdict.AudioPtsResetDamaged:
+                _log?.Invoke("[mpv] 外挂音轨时间戳错乱已伤到视频 → 原地重 seek\n");
+                AudioPtsResetDamaged?.Invoke(this, EventArgs.Empty);
+                break;
+            case StallVerdict.StreamBroken:
+                _log?.Invoke("[mpv] 解码错误/音画失步 → 判定视频流损坏, 触发自愈\n");
+                VideoStalled?.Invoke(this, EventArgs.Empty);
+                break;
+        }
     }
 
     /// <summary>当前已渲染的帧序号(现读属性, 仅用于诊断快照)。</summary>

@@ -200,6 +200,9 @@ public partial class PlayerWindow : FluentWindow
         _engine.EndReached += OnEndReached;
         // 2026-11-22(mpv): 拖动后视频流重连、时间还在走但画面冻结的兜底(见 HandleVideoStalled)
         _engine.VideoStalled += (_, _) => Dispatcher.BeginInvoke(new Action(HandleVideoStalled));
+        // ★ 2026-12: 外挂音轨时间戳错乱是"视频解码器被连坐"的病因, 先原地重 seek 冲掉陈旧包;
+        //   压不住时 DecodeErrorPolicy 会直接升级成 VideoStalled 的重建(见 HandleAudioPtsResetDamaged)。
+        _engine.AudioPtsResetDamaged += (_, _) => Dispatcher.BeginInvoke(new Action(HandleAudioPtsResetDamaged));
         // ★ 2026-12: mpv 的 playback-restart 是真正的“开始出帧/seek 恢复”, FILE_LOADED 只是文件读完。
         //   首帧计时与缓冲遮罩都以它为准; 仍按 _mediaEpoch 丢弃旧 input 的迟到事件。
         _engine.PlaybackRestarted += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
