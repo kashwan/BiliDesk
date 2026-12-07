@@ -69,6 +69,8 @@ public partial class PlayerWindow : FluentWindow
         //   ★ 这里不能只依赖 ResetForNewMedia: 失败遮罩上的「重试」直接调本方法,
         //     那条路不经过换片重置。
         ResetLiveReconnectState();
+        // 本次连接的代次: 取流期间用户换房间/切点播/再点一次重试都会让它变化, 旧响应据此作废。
+        var liveGen = _liveConnectionGen;
 
         try
         {
@@ -118,7 +120,9 @@ public partial class PlayerWindow : FluentWindow
             _ = LoadLiveRoomInfoAsync(roomId);
 
             var (ok, err, url, actualQn, qualities, urls) = await Svc.Api.GetLivePlayUrlAsync(roomId, _liveQn);
-            if (_closing) return;
+            // ★ 取流可能等几秒: 期间用户换了房间/切了点播/又点了一次重试(都会递增连接代次
+            //   并重置弹幕)。旧响应绝不能拿旧 roomId 起播, 也不能覆盖新房间的档位/地址。
+            if (_closing || !_isLive || roomId != _liveRoomId || liveGen != _liveConnectionGen) return;
             if (!ok || string.IsNullOrEmpty(url))
             {
                 StopLiveDanmaku();

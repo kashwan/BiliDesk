@@ -204,40 +204,23 @@ public partial class PlayerWindow : FluentWindow
         _engine.LengthChanged += OnLengthChanged;
         _engine.EndReached += OnEndReached;
         // 2026-11-22(mpv): 拖动后视频流重连、时间还在走但画面冻结的兜底(见 HandleVideoStalled)
-        _engine.VideoStalled += (_, _) => Dispatcher.BeginInvoke(new Action(HandleVideoStalled));
+        _engine.VideoStalled += (_, _) => OnEngineEvent(HandleVideoStalled);
         // ★ 2026-12: 外挂音轨时间戳错乱是"视频解码器被连坐"的病因, 先原地重 seek 冲掉陈旧包;
         //   压不住时 DecodeErrorPolicy 会直接升级成 VideoStalled 的重建(见 HandleAudioPtsResetDamaged)。
-        _engine.AudioPtsResetDamaged += (_, _) => Dispatcher.BeginInvoke(new Action(HandleAudioPtsResetDamaged));
+        _engine.AudioPtsResetDamaged += (_, _) => OnEngineEvent(HandleAudioPtsResetDamaged);
         // ★ 2026-12: mpv 的 playback-restart 是真正的“开始出帧/seek 恢复”, FILE_LOADED 只是文件读完。
         //   首帧计时与缓冲遮罩都以它为准; 仍按 _mediaEpoch 丢弃旧 input 的迟到事件。
-        _engine.PlaybackRestarted += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
-        {
-            if (_closing || epoch != _mediaEpoch) return;
-            OnEnginePlaybackRestarted();
-        }), _mediaEpoch);
-        _engine.Seeked += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
-        {
-            if (_closing || epoch != _mediaEpoch) return;
-            _seekCommandSeen = true;
-        }), _mediaEpoch);
-        _engine.BufferingChanged += (_, e) =>
-        {
-            var epoch = _mediaEpoch;
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (_closing || epoch != _mediaEpoch) return;
-                OnEngineBufferingChanged(e);
-            }));
-        };
+        _engine.PlaybackRestarted += (_, _) => OnEngineEvent(OnEnginePlaybackRestarted);
+        _engine.Seeked += (_, _) => OnEngineEvent(() => _seekCommandSeen = true);
+        _engine.BufferingChanged += (_, e) => OnEngineEvent(() => OnEngineBufferingChanged(e));
         // Playing 事件触发时隐藏加载遮罩; 若刚切完清晰度则恢复进度
         // 注意: LibVLC 事件都在其内部线程触发, 必须用 BeginInvoke 异步派发到 UI 线程。
         // 若用同步 Invoke, UI 线程可能正阻塞在 _engine 属性调用等 LibVLC 内部锁, 双方互相等待 => 死锁
         // 另外每个派发体都要先判 _closing: 窗口已开始关闭时回调可能仍在队列里, 必须丢弃。
         // ★ 2026-11-19(issue #88): 把事件触发时的 Media 代次一并派发到 UI 线程再比对。
         //   旧 input 的 Playing 若排在新片之后执行, 会把新片的续播/遮罩状态整个搞乱。
-        _engine.Playing += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
+        _engine.Playing += (_, _) => OnEngineEvent(() =>
         {
-            if (_closing || epoch != _mediaEpoch) return;
             // 首帧耗时移到 PlaybackRestarted(playback-restart 才是真正开始出帧)。
             // aout(音频输出)就绪后把应用侧记住的音量补写回去:
             // 无 aout 时 libvlc_audio_set_volume 是静默丢弃的(反编译 3.8.0 确认 setter 不看返回值),
@@ -329,7 +312,7 @@ public partial class PlayerWindow : FluentWindow
                 MarkSeekIssued(resumeTarget);
             }
             // _resumeAfterSwitchMs 已在上面取出并清零。
-        }), _mediaEpoch);
+        });
         // 暂停/停止时同步按钮图标(否则起播后图标停留在初始状态, 看起来像"反了")
         _engine.Paused += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -347,9 +330,8 @@ public partial class PlayerWindow : FluentWindow
             if (!_endPageVisible) ShowControls();   // 暂停时控制栏常显(没有"遮挡内容"的问题, 且用户多半要操作)
         }));
         // 旧 input 的错误同样可能在换片后才派发到 UI, 不能让它给新片弹失败遮罩。
-        _engine.EncounteredError += (_, _) => Dispatcher.BeginInvoke(new Action<int>(epoch =>
+        _engine.EncounteredError += (_, _) => OnEngineEvent(() =>
         {
-            if (_closing || epoch != _mediaEpoch) return;
             // 诊断: 把出错时正在播的 URL 也写进 debug 文件
             PlayerLog.Write(
                 $"\n[EncounteredError] bvid={_currentBvid} cid={_currentCid} lastUrl={_lastPlayUrl}\n");
@@ -373,7 +355,7 @@ public partial class PlayerWindow : FluentWindow
             HideLoading();
             FailOverlay.Visibility = Visibility.Visible;
             FailText.Text = "视频播放出错, 请检查网络或尝试其他清晰度";
-        }), _mediaEpoch);
+        });
         // 2026-11-22(mpv): 删掉 VLC 的 vout 白闪守护(刷 Static 子窗口类背景)。
         //   mpv 的视频窗口本身就是黑的, 没有"重建后露白底"这个问题; 相关助手方法留待 P4 一起删。
         _currentBvid = bvid;
@@ -431,5 +413,19 @@ public partial class PlayerWindow : FluentWindow
         // 换片重置覆盖度自检: 新增了状态字段却忘了归类, 会在 errors.txt 里被点出来(仅 DEBUG)
         VerifyResetCoverage();
     }
+
+    /// <summary>
+    /// 引擎事件 → UI 线程, 并丢弃属于上一条 input 的迟到事件。
+    ///
+    /// ★ 必须在**事件触发那一刻**(mpv 事件线程上)记下代次再派发: 等到了 UI 线程再读,
+    ///   读到的已经是新片的代次, 旧事件就会被当成新事件执行(换片撞上旧 input 的 EOF/报错时
+    ///   的经典现象, issue #88)。
+    /// </summary>
+    private void OnEngineEvent(Action body)
+        => Dispatcher.BeginInvoke(new Action<int>(epoch =>
+        {
+            if (_closing || epoch != _mediaEpoch) return;
+            body();
+        }), _mediaEpoch);
 
 }

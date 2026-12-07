@@ -294,6 +294,14 @@ public sealed class MpvEngine : IDisposable
     private void OnFileLoaded(object? sender, EventArgs e)
     {
         if (_disposed) return;
+        // ★ mpv 的 pause 是**全局属性**, loadfile 不会复位它: 暂停中重建 input
+        //   (切清晰度 / 自愈 / 重播)会让新文件停在暂停态, 而 UI 按 Playing 收遮罩、
+        //   把按钮切成"播放中" —— 用户点播放键也没反应(pause 本来就是 true,
+        //   不会发变更事件)。新 input 一律以播放态起, 与上层"起播即播放"的模型一致。
+        if (_player.IsPaused) _player.SetPause(false);
+        // ★ 旧 input 的日志可能在换片瞬间还在事件队列里; 它们不能算到新片的判定窗口上
+        //   (否则一次旧日志爆发就会让新片立刻触发自愈)。真正开始解码从这里起算。
+        _decodeStall.Reset();
         _state = PlayerState.Playing;
         _fileLoadedForCurrent = true;
         _log?.Invoke($"[mpv] file-loaded codec={_player.GetString("video-codec")} " +

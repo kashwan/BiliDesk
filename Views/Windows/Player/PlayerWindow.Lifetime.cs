@@ -34,7 +34,10 @@ public partial class PlayerWindow : FluentWindow
         // ★ 重入闸: 拆解进行中再次收到 Close(连点关闭/系统关机/托盘退出)时,
         //   绝不能启动第二个 TeardownAndCloseAsync —— 两个任务会并发 Stop/Dispose
         //   同一个 mpv_handle, 正是原生访问违例的来源。
-        if (Interlocked.Exchange(ref _teardownStarted, 1) != 0)
+        // ★ 拆解完成后的那次 Close() 必须**放行**(否则窗口永远停在隐藏态, OnClosed 里的
+        //   定时器停止/事件退订/焦点归还全部不执行 = 每看一个视频泄漏一个窗口) —— 所以
+        //   _teardownDone 为真时短路跳过这道闸, 直接落到下面的 base.OnClosing。
+        if (!_teardownDone && Interlocked.Exchange(ref _teardownStarted, 1) != 0)
         {
             e.Cancel = true;
             return;

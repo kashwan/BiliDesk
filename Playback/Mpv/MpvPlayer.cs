@@ -89,6 +89,13 @@ public sealed class MpvPlayer : IDisposable
     private int _loadSerial;
 
     /// <summary>
+    /// 在途的 audio-add 数(线程池里的 mpv_command)。Dispose 必须等它归零才能销毁句柄 ——
+    /// mpv_command 在慢 CDN 上会阻塞很久, 与 terminate_destroy 并发就是原生访问违例。
+    /// </summary>
+    private int _audioAddInFlight;
+    private readonly ManualResetEventSlim _audioIdle = new(true);
+
+    /// <summary>
     /// mpv 日志去重: HEVC 流被 CDN 断流搞坏时, ffmpeg 会在同一毫秒里连报上百条
     /// (实机是三条循环各 40 次), 把真正有用的上下文全稀释掉。
     /// 规则见 <see cref="MpvLogDeduper"/>。
@@ -119,7 +126,13 @@ public sealed class MpvPlayer : IDisposable
         }
 
         var init = MpvNative.mpv_initialize(_handle);
-        if (init < 0) throw new InvalidOperationException("mpv_initialize 失败: " + ErrorText(init));
+        if (init < 0)
+        {
+            // 初始化失败时 mpv_create 拿到的句柄还没人持有: 不销毁就会每失败一次泄漏
+            // 一个 client(换硬解模式反复重开会累积原生内存与 core 线程)。
+            try { MpvNative.mpv_terminate_destroy(_handle); } catch { }
+            throw new InvalidOperationException("mpv_initialize 失败: " + ErrorText(init));
+        }
 
         // 默认只接 warn/error(TLS reset/重连这些正好在 warn), BILIDESK_MPV_DEBUG=1 时接全量
         MpvNative.mpv_request_log_messages(_handle, options.VerboseLog ? "v" : "warn");
@@ -406,17 +419,28 @@ public sealed class MpvPlayer : IDisposable
     /// </summary>
     private void AttachExternalAudio(string? audio, int serial)
     {
-        if (_disposed) return;
-        if (string.IsNullOrEmpty(audio)) return;
-        if (serial != Volatile.Read(ref _loadSerial))
+        // ★ 在途计数: mpv_command 会阻塞到播放内核就绪(慢 CDN 上可无限长)。
+        //   Dispose 只 Join 事件线程, 不算上这个线程就会拿同一个句柄与 terminate_destroy 并发。
+        Interlocked.Increment(ref _audioAddInFlight);
+        _audioIdle.Reset();
+        try
         {
-            _log?.Invoke("[mpv] audio-add skipped: stale load\n");
-            return;
+            if (_disposed) return;
+            if (string.IsNullOrEmpty(audio)) return;
+            if (serial != Volatile.Read(ref _loadSerial))
+            {
+                _log?.Invoke("[mpv] audio-add skipped: stale load\n");
+                return;
+            }
+            var rc = Command(MpvOptions.BuildAudioAddCommand(audio));
+            _log?.Invoke(rc < 0
+                ? $"[mpv] audio-add failed: {ErrorText(rc)}"
+                : "[mpv] audio-add ok");
         }
-        var rc = Command(MpvOptions.BuildAudioAddCommand(audio));
-        _log?.Invoke(rc < 0
-            ? $"[mpv] audio-add failed: {ErrorText(rc)}"
-            : "[mpv] audio-add ok");
+        finally
+        {
+            if (Interlocked.Decrement(ref _audioAddInFlight) == 0) _audioIdle.Set();
+        }
     }
 
     private void RaiseProperty(MpvNative.MpvEvent ev)
@@ -450,29 +474,35 @@ public sealed class MpvPlayer : IDisposable
         _disposed = true;
         var eventThread = _eventThread;
         try { MpvNative.mpv_command_string(_handle, "quit"); } catch { }
-        if (eventThread != null && !eventThread.Join(1_500))
+
+        var eventExited = eventThread == null || eventThread.Join(1_500);
+        if (!eventExited)
         {
             // 可能只是正在处理最后一个事件; 再给一次 quit 和更长的等待。
             try { MpvNative.mpv_command_string(_handle, "quit"); } catch { }
-            if (!eventThread.Join(2_000))
-            {
-                // 事件线程仍未退出: 不能与它并发 terminate_destroy(会原生访问违例)。
-                // ★ 2026-12: 不再直接放弃句柄 —— 转后台等它退出后再安全销毁;
-                //   进程关闭时后台线程来不及执行也只是随进程回收, 不会在运行期持续泄漏。
-                var handle = _handle;
-                _log?.Invoke("[mpv] 事件线程未在超时内退出, 转后台等待后再 terminate_destroy\n");
-                ThreadPool.QueueUserWorkItem(_ =>
-                {
-                    try
-                    {
-                        eventThread!.Join();
-                        MpvNative.mpv_terminate_destroy(handle);
-                    }
-                    catch { }
-                });
-                return;
-            }
+            eventExited = eventThread!.Join(2_000);
         }
-        try { MpvNative.mpv_terminate_destroy(_handle); } catch { }
+
+        // ★ 事件线程之外, 线程池里可能还有在途的 audio-add(它的 mpv_command 可能正卡在
+        //   慢 CDN 上)。两者都退出后才能在同一句柄上 terminate_destroy。
+        if (eventExited && _audioIdle.Wait(2_000))
+        {
+            try { MpvNative.mpv_terminate_destroy(_handle); } catch { }
+            return;
+        }
+
+        // 等不到就转后台继续等: 运行期不会持续泄漏句柄, 进程关闭时随进程回收。
+        var handle = _handle;
+        _log?.Invoke("[mpv] 事件线程/在途命令未在超时内退出, 转后台等待后再 terminate_destroy\n");
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                eventThread?.Join();
+                _audioIdle.Wait();
+                MpvNative.mpv_terminate_destroy(handle);
+            }
+            catch { }
+        });
     }
 }

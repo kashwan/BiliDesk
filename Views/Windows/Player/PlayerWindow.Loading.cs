@@ -781,15 +781,17 @@ public partial class PlayerWindow : FluentWindow
         //   播完页会继续贴上一张 —— 那是**别人**的脸(与"换片残留"同一类 bug)。
         _upAvatarBitmap = null;
         if (string.IsNullOrEmpty(url)) return;
-        // ★ 代次闸: 换片后上一条的头像可能才刚解码完回来, 它会盖掉新片的(甚至把
-        //   _upAvatarBitmap 写回旧图)。与全站其它异步回填同一条规矩。
-        var epoch = _mediaEpoch;
+        // ★ 归属闸: 换片后上一条的头像可能才刚解码完回来, 它会盖掉新片的(甚至把
+        //   _upAvatarBitmap 写回旧图)。
+        //   ★ 判据必须是 bvid 而不是 _mediaEpoch: 本方法在 PlayMedia(= 换代次)之前调用,
+        //     用 epoch 会把**本片**的头像自己也当成过期结果丢掉(只有缓存命中才偶然正常)。
+        var ownerBvid = _currentBvid;
         // 头像只有 40px 显示, 按小尺寸解码省内存
         var img = await CoverLoader.LoadAsync(url, 80);
         if (img == null) return;
         await Dispatcher.InvokeAsync(() =>
         {
-            if (_closing || epoch != _mediaEpoch) return;
+            if (_closing || ownerBvid != _currentBvid) return;
             var brush = new ImageBrush(img) { Stretch = Stretch.UniformToFill };
             brush.Freeze();
             UpAvatarBox.Background = brush;
