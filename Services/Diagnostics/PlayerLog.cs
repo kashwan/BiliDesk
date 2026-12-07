@@ -68,12 +68,16 @@ public static class PlayerLog
     }
 
     /// <summary>把缓冲日志一次性落盘; 播放器关窗与进程退出时调用。</summary>
+    /// <remarks>
+    /// ★ 只"请求并等待"后台线程: 写盘永远在 player-log-writer 上做。原先等不到时会在
+    ///   **调用方线程**再 DrainPending 一次, 而这个方法的调用点就是关窗时的 UI 线程 ——
+    ///   慢盘/杀软扫描时正好把关闭流程卡住, 与类注释里"磁盘 I/O 全部挪到后台线程"相反。
+    /// </remarks>
     public static void Flush()
     {
         RequestFlush();
-        // 等后台线程把当前批写掉(最多 2 秒, 不把关闭流程挂死); 再兜底直接写一次。
+        // 最多等 2 秒, 不把关闭流程挂死; 等不到也只是少最后几行日志, 不影响功能。
         FlushDone.Wait(2_000);
-        DrainPending(force: true);
     }
 
     /// <summary>

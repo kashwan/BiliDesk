@@ -563,6 +563,8 @@ public partial class App : Application
         DynamicNotifyService.FlushPendingSaves();
         // 播放进度: 退出前把内存里的最后一次位置落盘(播放器关窗时通常已经写过, 这里是兜底)。
         Svc.PlaybackProgress.Flush();
+        // 下载元数据: Record 之后的写盘是后台任务, 刚下完就退出会丢最后一条(封面显示占位)。
+        Svc.DownloadedVideos.Flush();
         BiliDesk.Services.PlayerLog.Flush();
         // 设置是"异步合并写"的(见 SettingsStore.Save), 退出前把还在队列里的最后一次写入落盘,
         // 否则刚改完设置就退出会丢(表现是"改了的选项下次启动又变回去了")

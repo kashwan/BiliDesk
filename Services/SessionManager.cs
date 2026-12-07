@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using BiliDesk.Helpers;
 using BiliDesk.Models;
 
 namespace BiliDesk.Services;
@@ -169,19 +170,8 @@ public class SessionManager
 
                 // 先写临时文件再原子替换: 直接覆写的话, 写入瞬间崩溃/断电会留下半个
                 // session.json —— JSON 解析失败 = 登录态丢失, 用户要重新扫码。
-                // ★ 临时文件名带唯一后缀: 旧版固定写 ".tmp", 两个线程同时 Save 会互相覆盖
-                //   (File.Move 的 overwrite 只是兜住最后一写, 中间可能留下被写了一半的 .tmp)。
-                var tmp = FilePath + ".tmp-" + Guid.NewGuid().ToString("N");
-                try
-                {
-                    File.WriteAllText(tmp, json);
-                    File.Move(tmp, FilePath, overwrite: true);
-                }
-                finally
-                {
-                    // Move 失败时把临时文件扫掉, 免得数据目录里攒一堆 .tmp-xxx
-                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { /* 尽力而为 */ }
-                }
+                // ★ 原子写统一走 Helpers.AtomicFile(临时名带唯一后缀, 并发写不互踩)。
+                AtomicFile.WriteAllText(FilePath, json);
             }
             catch
             {
@@ -393,7 +383,9 @@ public class SessionManager
                     Buvid4 = keepBuvid4,
                     BuvidFp = keepBuvidFp,
                 };
-                File.WriteAllText(FilePath, JsonSerializer.Serialize(keep, JsonOpts));
+                // ★ 与 Save() 同一套原子写: 这里同样经不起半个 JSON —— 解析失败会让下次
+                //   Load() 把这份"只含设备指纹"的会话当成坏文件挪走, buvid 反而丢了。
+                AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(keep, JsonOpts));
             }
             catch
             {

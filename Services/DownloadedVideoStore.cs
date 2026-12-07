@@ -86,8 +86,8 @@ public sealed class DownloadedVideoStore
                     SavedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
                 };
             }
-            // ★ 落盘放后台: 这个方法在下载完成的 UI 续体上调用, 而 PruneLocked 要对每条记录
-            //   做一次 File.Exists —— 下载多了就是几百次系统调用, 卡在 UI 线程上会顿一下。
+            // ★ 落盘放后台: 这个方法在下载完成的 UI 续体上调用, 而排序淘汰/序列化放在
+            //   UI 线程上会让"下载完成"那一拍顿一下。
             _ = Task.Run(FlushSafe);
         }
         catch (Exception ex)
@@ -159,6 +159,9 @@ public sealed class DownloadedVideoStore
         }
     }
 
+    /// <summary>同步把元数据写净(进程退出前由 App.OnExit 调用; 与后台写共用同一把锁)。</summary>
+    public void Flush() => FlushSafe();
+
     /// <summary>后台写盘入口: 自己持锁, 异常只记日志。</summary>
     private void FlushSafe()
     {
@@ -172,37 +175,36 @@ public sealed class DownloadedVideoStore
         }
     }
 
+    /// <summary>元数据条目上限。超出按落盘时间淘汰最旧的。</summary>
+    /// <remarks>
+    /// ★ 2026-12: 原来按"文件还在不在"清理(每条一次 File.Exists)。那条清理与 TryGet 的
+    ///   "按文件名兜底"自相矛盾: 用户把下载目录整体搬走后, 下一次写盘就会把所有记录删光,
+    ///   封面/清晰度全丢, 而这次 File.Exists 扫描本来就是为省一次写盘开销才挪到后台的。
+    ///   改成单纯按数量兜底: 记录本身就是可再生的小数据, 过期条目的代价远小于误删。
+    /// </remarks>
+    private const int MaxEntries = 3000;
+
     private void FlushLocked()
     {
         if (string.IsNullOrEmpty(AppPaths.DataDir)) return;
         try
         {
             Directory.CreateDirectory(AppPaths.DataDir);
-            PruneLocked();
+            if (Map.Count > MaxEntries)
+            {
+                // 一次算完再删, 不在循环里反复排序
+                foreach (var key in Map.OrderBy(kv => kv.Value.SavedAt)
+                                      .Take(Map.Count - MaxEntries)
+                                      .Select(kv => kv.Key)
+                                      .ToList())
+                    Map.Remove(key);
+            }
             AtomicFile.WriteAllText(FilePath, JsonSerializer.Serialize(Map));
         }
         catch (Exception ex)
         {
             App.ReportError(ex);
         }
-    }
-
-    /// <summary>清掉"文件已经不在"的记录, 避免 JSON 无限增长。</summary>
-    private void PruneLocked()
-    {
-        var gone = new List<string>();
-        foreach (var kv in Map)
-        {
-            try
-            {
-                if (!File.Exists(kv.Value.Path)) gone.Add(kv.Key);
-            }
-            catch
-            {
-                gone.Add(kv.Key);
-            }
-        }
-        foreach (var k in gone) Map.Remove(k);
     }
 
     private Dictionary<string, DownloadedVideoEntry> Load()

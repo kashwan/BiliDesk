@@ -101,10 +101,14 @@ public static class CrashDumpService
         // 注册表写不进去(安全软件/策略)时, 用转储目录里的标记文件判断。
         try
         {
-            var fallback = DefaultDumpDirectory;
-            if (!string.IsNullOrWhiteSpace(AppPaths.DataDir) &&
-                File.Exists(Path.Combine(fallback, EnabledMarkerFileName)))
-                return fallback;
+            var marker = Path.Combine(DefaultDumpDirectory, EnabledMarkerFileName);
+            if (string.IsNullOrWhiteSpace(AppPaths.DataDir) || !File.Exists(marker))
+                return null;
+            // 新格式: 标记内容是**实际目录**(自定义目录时指向它); 老版本写的是时间戳 ⇒ 默认目录。
+            var recorded = File.ReadAllText(marker).Trim();
+            return Path.IsPathRooted(recorded) && Directory.Exists(recorded)
+                ? recorded
+                : DefaultDumpDirectory;
         }
         catch { /* 忽略 */ }
         return null;
@@ -141,7 +145,17 @@ public static class CrashDumpService
         PruneOldDumps(dir);
 
         // 先落"已开启"标记(注册表被拦时, 设置页/诊断报告仍能正确显示状态)。
-        try { File.WriteAllText(Path.Combine(dir, EnabledMarkerFileName), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")); }
+        // ★ 自定义目录时还要在**默认目录**留一份指向它的标记: 状态查询/关闭只认默认目录,
+        //   否则注册表被安全软件拦下时, 开关明明是开的、界面却显示"未开启"。
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, EnabledMarkerFileName), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            if (!string.Equals(dir, DefaultDumpDirectory, StringComparison.OrdinalIgnoreCase))
+            {
+                Directory.CreateDirectory(DefaultDumpDirectory);
+                File.WriteAllText(Path.Combine(DefaultDumpDirectory, EnabledMarkerFileName), dir);
+            }
+        }
         catch (Exception ex) { LastEnableError = ex.GetType().Name + ": " + ex.Message; }
 
         // WER 的 LocalDumps 继续保留: 它能覆盖"进程被外部杀掉"这类 createdump 也接不住的情况。
@@ -179,7 +193,16 @@ public static class CrashDumpService
         try
         {
             var marker = Path.Combine(DefaultDumpDirectory, EnabledMarkerFileName);
-            if (File.Exists(marker)) File.Delete(marker);
+            if (File.Exists(marker))
+            {
+                // 自定义目录: 标记内容是目录路径, 那里也有一份标记, 一并删掉
+                var recorded = File.ReadAllText(marker).Trim();
+                if (Path.IsPathRooted(recorded) && !string.Equals(recorded, DefaultDumpDirectory, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { File.Delete(Path.Combine(recorded, EnabledMarkerFileName)); } catch { /* 忽略 */ }
+                }
+                File.Delete(marker);
+            }
         }
         catch
         {
