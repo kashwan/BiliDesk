@@ -179,6 +179,7 @@
                                         <RadioButton GroupName="FavFolderChip" Style="{StaticResource SettingsTabStyle}"
                                                      Content="{Binding DisplayText}"
                                                      IsChecked="{Binding IsCurrent, Mode=OneWay}"
+                                                     IsEnabled="{Binding DataContext.CanOperate, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                      Command="{Binding DataContext.SelectFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                      CommandParameter="{Binding}"
                                                      Margin="0,0,4,0" />
@@ -233,6 +234,7 @@
                                                      Style="{StaticResource SettingsTabStyle}"
                                                      Content="{Binding DisplayText}"
                                                      IsChecked="{Binding IsCurrent, Mode=OneWay}"
+                                                     IsEnabled="{Binding DataContext.CanOperate, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                      Command="{Binding DataContext.SelectFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                      CommandParameter="{Binding}"
                                                      Margin="0,0,4,4"

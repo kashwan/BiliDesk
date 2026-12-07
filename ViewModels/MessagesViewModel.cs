@@ -570,14 +570,18 @@ public class MessagesViewModel : ObservableObject
     public async Task LoadOlderAsync()
     {
         var session = _current;
-        if (session == null || ThreadLoading || Messages.Count == 0) return;
+        if (session == null || ThreadLoading || _loadingOlder || Messages.Count == 0) return;
 
         var firstSeq = Messages[0].Seqno;
         if (firstSeq <= 0) return;
 
+        _loadingOlder = true;
         try
         {
             var (ok, _, items, hasMore) = await Svc.Api.GetMsgHistoryAsync(session.TalkerId, 30, firstSeq);
+            // ★ 翻页期间可能换了会话(换会话会 Messages.Clear)。旧会话的历史绝不能插进新会话,
+            //   也不能改新会话的"已到头"状态。
+            if (!ReferenceEquals(_current, session)) return;
             if (!ok || items == null || items.Count == 0)
             {
                 // 翻不出东西 = 到头了: 把入口收起来, 免得用户反复点
@@ -595,7 +599,11 @@ public class MessagesViewModel : ObservableObject
             MarkGroups();
         }
         catch { /* 翻页失败保持现状 */ }
+        finally { _loadingOlder = false; }
     }
+
+    /// <summary>向上翻页的在途闸: 连点"查看更早"会拿同一个 firstSeq 重复前插。</summary>
+    private bool _loadingOlder;
 
     private bool _noMoreHistory;
 

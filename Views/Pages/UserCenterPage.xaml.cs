@@ -104,7 +104,8 @@ public partial class UserCenterPage : UserControl, IRefreshable
 
         // ★ VM 的 Tab 变了要同步 RadioButton 的选中态 ——
         //   否则"页面初始停在关注"而按钮亮的是"动态", 两边对不上。
-        vm.TabChanged += OnVmTabChanged;
+        //   ★ 订阅已由 DataContextChanged → AttachVm 完成(上面那行 DataContext = vm 已触发),
+        //     这里再订阅一次会让每次切 Tab 走两遍 SetCheckedTab/下划线动画。
 
         // ★ 先把 Tab 摆好再 InitAsync: 否则页面一上屏显示的就是"动态"Tab,
         //   而用户点的其实是"关注" —— 要等第一次请求回来才跳过去, 看着像没响应。

@@ -294,6 +294,18 @@ public class UserCenterViewModel : ObservableObject
         private set => SetProperty(ref _followersLoadingMore, value);
     }
 
+    /// <summary>
+    /// 重载某个 Tab 时清掉**三个** Tab 的"加载更多"闸。
+    /// ★ 谁在被重载是不确定的: 一个在途的 load-more 可能属于另外两个 Tab, 而它的 finally
+    ///   会因代次过期而跳过 —— 不清这里, 那个 Tab 的翻页闸就会一直关着(只能整页刷新才恢复)。
+    /// </summary>
+    private void ResetLoadingMore()
+    {
+        DynamicsLoadingMore = false;
+        FollowingsLoadingMore = false;
+        FollowersLoadingMore = false;
+    }
+
     public bool FollowersHasMore
     {
         get => _followersHasMore;
@@ -581,6 +593,7 @@ public class UserCenterViewModel : ObservableObject
         if (reset)
         {
             _gen++;
+            ResetLoadingMore();
             _dynamicsOffset = null;
             _dynamicsHasMore = true;
             DynamicsError = "";
@@ -652,6 +665,7 @@ public class UserCenterViewModel : ObservableObject
         if (reset)
         {
             _gen++;
+            ResetLoadingMore();
             _followingsPage = 1;
             _followingsTotal = 0;
             _followingsHasMore = true;
@@ -829,6 +843,7 @@ public class UserCenterViewModel : ObservableObject
         if (reset)
         {
             _gen++;
+            ResetLoadingMore();
             _followersPage = 1;
             _followersTotal = 0;
             _followersHasMore = true;

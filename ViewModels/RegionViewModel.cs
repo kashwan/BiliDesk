@@ -29,6 +29,12 @@ public class RegionViewModel : ObservableObject
     private int _tid;
     private bool _loading;
     private bool _loadingMore;
+
+    /// <summary>
+    /// 分区代次: 切分区/刷新时 +1。在途的"补页/首屏"响应据此作废 ——
+    /// 否则旧分区的页会被追加到新分区的列表里, 分页游标也会被多推一次。
+    /// </summary>
+    private int _gen;
     private string _error = "";
     private bool _loaded;
 
@@ -121,6 +127,7 @@ public class RegionViewModel : ObservableObject
         _loaded = false;
         _nextPage = 1;
         _noMore = false;
+        _gen++;
         await LoadAsync();
     }
 
@@ -130,6 +137,7 @@ public class RegionViewModel : ObservableObject
         _loaded = false;
         _nextPage = 1;
         _noMore = false;
+        _gen++;
         await LoadAsync();
     }
 
@@ -143,10 +151,14 @@ public class RegionViewModel : ObservableObject
     {
         if (_tid <= 0 || _loading || _loadingMore || _noMore || Items.Count == 0) return;
 
+        var gen = _gen;
+        var page = _nextPage;
         LoadingMore = true;
         try
         {
-            var (ok, err, items) = await Svc.Api.GetRegionFeedAsync(_tid, _nextPage);
+            var (ok, err, items) = await Svc.Api.GetRegionFeedAsync(_tid, page);
+            // 期间切了分区/刷新: 这一页属于旧列表, 丢弃(游标也不能推)。
+            if (gen != _gen) return;
             if (!ok)
             {
                 // 补页失败不改首屏内容, 只把错误挂出来(页面在底部显示一句, 不盖掉已有卡片)
@@ -162,7 +174,7 @@ public class RegionViewModel : ObservableObject
             }
 
             // 游标只在**成功取到一页**时推进: 失败重试时应该还请求同一页
-            _nextPage++;
+            _nextPage = page + 1;
 
             // 去重: 服务端在滚动推荐池, 深页会跟前面重复(实测第 20 页仍有 2 条新的, 说明
             // 重复是常态而不是异常)。不去重会在列表里出现两张一模一样的卡片。
@@ -187,19 +199,21 @@ public class RegionViewModel : ObservableObject
         }
         finally
         {
-            LoadingMore = false;
+            if (gen == _gen) LoadingMore = false;
         }
     }
 
     private async Task LoadAsync()
     {
         if (_tid <= 0) return;
+        var gen = _gen;
         Loading = true;
         Error = "";
         Items.Clear();
         try
         {
             var (ok, err, items) = await Svc.Api.GetRegionFeedAsync(_tid, 1);
+            if (gen != _gen) return;   // 期间切了分区/刷新: 这份首屏属于旧分区
             if (items == null || items.Count == 0)
             {
                 // ★ 两种"空"要分开说: ok=true 而 0 条 = 服务端这个分区此刻就是空的;
@@ -220,8 +234,11 @@ public class RegionViewModel : ObservableObject
         }
         finally
         {
-            Loading = false;
-            OnPropertyChanged(nameof(HasMore));
+            if (gen == _gen)
+            {
+                Loading = false;
+                OnPropertyChanged(nameof(HasMore));
+            }
         }
     }
 }

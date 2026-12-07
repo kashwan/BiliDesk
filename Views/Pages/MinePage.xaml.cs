@@ -21,9 +21,11 @@ public partial class MinePage : UserControl, IRefreshable
     public MinePage()
     {
         InitializeComponent();
-        Loaded += async (_, _) =>
+        // ★ 页面实例被 MainWindow 缓存, Loaded 只会发一次 —— "每次切进来重拉"必须挂
+        //   IsVisibleChanged(硬币/粉丝这类数字过期了看着难受, 而本页请求量小)。
+        IsVisibleChanged += (_, e) =>
         {
-            if (Vm != null) await Vm.LoadAsync();
+            if (e.NewValue is true && Vm != null) _ = Vm.LoadAsync();
         };
         SizeChanged += (_, _) => UpdateQuickEntryPlacement();
     }

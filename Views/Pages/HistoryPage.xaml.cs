@@ -49,17 +49,15 @@ public partial class HistoryPage : UserControl
     {
         InitializeComponent();
         _sticky = new StickyPin(PageScroll, TabSlot, StickyRow, StickyRowShift);
-        Loaded += OnLoaded;
-        // 页面常驻 PageLayer、只切 Visibility: 切回来时 Loaded 不会再发,
-        // 而折叠期间量到的是过期版式 —— 变可见时补量一次。
+        // 页面常驻 PageLayer、只切 Visibility: Loaded 只会发一次, "每次进来"的信号必须挂
+        // IsVisibleChanged(见 OnPageShown)。
         IsVisibleChanged += (_, e) =>
         {
-            if (e.NewValue is true)
-            {
-                _sticky.SyncDeferred();
-                // 页面常驻 PageLayer, 切回来时不一定再发 ScrollChanged —— 按当前偏移补一次状态
-                BtnTopRefresh.UpdateForOffset(PageScroll);
-            }
+            if (e.NewValue is not true) return;
+            _sticky.SyncDeferred();
+            // 页面常驻 PageLayer, 切回来时不一定再发 ScrollChanged —— 按当前偏移补一次状态
+            BtnTopRefresh.UpdateForOffset(PageScroll);
+            OnPageShown();
         };
         DataContextChanged += (_, e) =>
         {
@@ -106,22 +104,21 @@ public partial class HistoryPage : UserControl
     private void OnBackToMineClick(object sender, RoutedEventArgs e)
         => App.MainVm.GoBackFromChild(PageKey.History);
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnPageShown()
     {
         if (Vm == null) return;
-        _sticky.SyncDeferred();
         EnsureFill(Vm);
 
         if (!_loadedOnce)
         {
             _loadedOnce = true;
-            await Vm.LoadAsync(reset: true);
+            _ = Vm.LoadAsync(reset: true);
             return;
         }
 
         // 再次进来: 上次没拿到内容(未登录 / 失败)就补拉一次。
         // 判断条件写成"已经拿到内容才跳过", 这样登录之后回到这页不会只剩一条旧错误。
-        if (Vm.Entries.Count == 0) await Vm.LoadAsync(reset: true);
+        if (Vm.Entries.Count == 0) _ = Vm.LoadAsync(reset: true);
     }
 
     // ------------------------------------------------------------ 滚动: 吸顶 + 自动翻页

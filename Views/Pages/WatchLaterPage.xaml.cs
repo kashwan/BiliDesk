@@ -42,25 +42,28 @@ public partial class WatchLaterPage : UserControl
         InitializeComponent();
         // 屏蔽筛掉一批后补下一页(否则停在半屏空白上)
         FilterService.Instance.Changed += OnFilterApplied;
-        // 页面常驻 PageLayer: 切回来时不一定再发 ScrollChanged, 按当前偏移补一次按钮状态
+        // 页面常驻 PageLayer: 切回来时不一定再发 ScrollChanged, 按当前偏移补一次按钮状态。
+        // ★ 列表刷新也挂这里: Loaded 只会发一次, "每次进来重拉稍后再看"原先写在那里是死代码。
         IsVisibleChanged += (_, e) =>
         {
-            if (e.NewValue is true) BtnTopRefresh.UpdateForOffset(ListScroll);
-        };
-        Loaded += async (_, _) =>
-        {
-            if (Vm != null)
+            if (e.NewValue is not true || Vm == null) return;
+            BtnTopRefresh.UpdateForOffset(ListScroll);
+            if (!_wired)
             {
+                _wired = true;
                 // 稍后再看也纳入全局屏蔽(以前这里怎么屏蔽都不生效)
                 FilterService.Instance.Attach(Vm.Items, isActive: () => IsVisible);
                 // 分帧填充器要在首次 LoadAsync(往 Items 里灌数据)之前挂上
                 EnsureFill(Vm);
-                await Vm.LoadAsync();
-                // 首屏的本地分页也由这里跟踪, 等 DeferredFill 真正空闲后收起提示。
-                _ = TrackLocalFillAsync();
             }
+            _ = Vm.LoadAsync();
+            // 首屏的本地分页也由这里跟踪, 等 DeferredFill 真正空闲后收起提示。
+            _ = TrackLocalFillAsync();
         };
     }
+
+    /// <summary>是否已挂过屏蔽/填充器(只在第一次可见时做一次)。</summary>
+    private bool _wired;
 
     /// <summary>
     /// 保证卡片墙挂上分帧填充器(只建一次)。必须在首次 <see cref="WatchLaterViewModel.LoadAsync"/>

@@ -47,10 +47,9 @@ public partial class FavoritesPage : UserControl
     {
         InitializeComponent();
         _sticky = new StickyPin(PageScroll, FolderBarSlot, StickyRow, StickyRowShift);
-        Loaded += OnLoaded;
+        // 页面常驻 PageLayer、只切 Visibility: Loaded 只会发一次, 所以"每次进来"的刷新
+        // 必须挂在 IsVisibleChanged 上(见 OnPageShown)。
         SizeChanged += (_, _) => ScheduleOverflowUpdate();
-        // 页面常驻 PageLayer、只切 Visibility: 切回来时 Loaded 不会再发,
-        // 而折叠期间量到的是过期版式 —— 变可见时补量一次。
         IsVisibleChanged += (_, e) =>
         {
             if (e.NewValue is true)
@@ -58,6 +57,7 @@ public partial class FavoritesPage : UserControl
                 _sticky.SyncDeferred();
                 // 页面常驻 PageLayer, 切回来时不一定再发 ScrollChanged —— 按当前偏移补一次状态
                 BtnTopRefresh.UpdateForOffset(PageScroll);
+                OnPageShown();
             }
             else
             {
@@ -98,25 +98,23 @@ public partial class FavoritesPage : UserControl
         => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
             new Action(() => PageScroll?.ScrollToTop()));
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnPageShown()
     {
         if (Vm == null) return;
         HookFolderCollection();
         ScheduleOverflowUpdate();
-        _sticky.SyncDeferred();
         EnsureFill(Vm);
-        // 已经拿到内容就不再重复请求(页面会被主窗口反复挂载/卸载);
-        // 但"上次没登录 / 请求失败"这两种情况要再给一次机会, 否则用户登录后回到这一页
-        // 只能看到旧错误提示, 必须手动点刷新。
+        // 已经拿到内容就不再重复请求; 但"上次没登录 / 请求失败"这两种情况要再给一次机会,
+        // 否则用户登录后回到这一页只能看到旧错误提示, 必须手动点刷新。
         if (_loadedOnce && (Vm.Folders.Count > 0 || Vm.Items.Count > 0))
         {
             // 在播放器收藏窗 / 「我的」页新建过收藏夹 → 这里按版本号补一次重拉;
             // 版本号没变时是空操作, 不会让每次切页都闪一下。
-            await Vm.RefreshFoldersIfStaleAsync();
+            _ = Vm.RefreshFoldersIfStaleAsync();
             return;
         }
         _loadedOnce = true;
-        await Vm.LoadAsync();
+        _ = Vm.LoadAsync();
     }
 
     /// <summary>

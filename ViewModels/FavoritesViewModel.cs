@@ -395,7 +395,8 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         ReloadCommand = new RelayCommand(() => _ = LoadAsync());
         SelectFolderCommand = new RelayCommand(p =>
         {
-            if (p is FavFolder f) _ = SelectFolderAsync(f);
+            // 批量移出/清空进行中不许切夹: 那些循环跨多个 await 读收藏夹 id(见 ClearFolderAsync)。
+            if (p is FavFolder f && !Busy) _ = SelectFolderAsync(f);
         });
         CreateFolderCommand = new AsyncRelayCommand(CreateFolderAsync);
         DeleteFolderCommand = new AsyncRelayCommand(DeleteCurrentFolderAsync);
@@ -1068,8 +1069,10 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// </summary>
     private async Task RemoveSelectedAsync()
     {
-        if (Busy) return;
-        if (_currentFolderId <= 0) return;
+        // ★ 快照: 补 avid / 分批删除要跨多个 await, 期间 _currentFolderId 若变了,
+        //   删除会落到别的收藏夹(见 ClearFolderAsync 的同款说明)。
+        var folderId = _currentFolderId;
+        if (Busy || folderId <= 0) return;
 
         var targets = VisibleItems().Where(x => x.IsSelected).ToList();
         if (targets.Count == 0)
@@ -1102,12 +1105,14 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             {
                 BusyText = $"正在移出 {removed}/{withAid.Count}…";
                 var batch = batches[b];
-                var (ok, err) = await Svc.Api.BatchDelFavResourcesAsync(_currentFolderId, batch.Select(x => x.Aid));
+                var (ok, err) = await Svc.Api.BatchDelFavResourcesAsync(folderId, batch.Select(x => x.Aid));
                 if (!ok)
                 {
                     fail += batch.Length;
                     continue;
                 }
+                // 中途切夹: 删除已按快照夹完成, 但列表已换成新夹的, 别再改它。
+                if (_currentFolderId != folderId) return;
                 foreach (var it in batch)
                 {
                     Items.Remove(it);
@@ -1147,8 +1152,10 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
     /// </summary>
     private async Task ClearFolderAsync()
     {
-        if (Busy) return;
-        if (_currentFolderId <= 0) return;
+        // ★ 快照: 循环要跨很多次 await, 期间 _currentFolderId 若被改(程序切夹),
+        //   后续的"取页"和"删除"就会落到另一个收藏夹上 —— 那是别人的数据。
+        var folderId = _currentFolderId;
+        if (Busy || folderId <= 0) return;
 
         if (!ConfirmDialog.Show(
                 $"确定要清空收藏夹「{CurrentFolderTitle}」吗?\n\n" +
@@ -1165,7 +1172,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
         {
             for (var round = 0; round < MaxRounds; round++)
             {
-                var (ok, err, items, _, _) = await Svc.Api.GetFavResourcesAsync(_currentFolderId, 1, 30);
+                var (ok, err, items, _, _) = await Svc.Api.GetFavResourcesAsync(folderId, 1, 30);
                 if (!ok || items == null)
                 {
                     stopped = err ?? "读取收藏夹内容失败";
@@ -1185,7 +1192,7 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
                 lastSig = sig;
 
                 BusyText = $"正在清空, 已移出 {removed} 个…";
-                var (ok2, err2) = await Svc.Api.BatchDelFavResourcesAsync(_currentFolderId, batch.Select(x => x.Aid));
+                var (ok2, err2) = await Svc.Api.BatchDelFavResourcesAsync(folderId, batch.Select(x => x.Aid));
                 if (!ok2)
                 {
                     stopped = err2 ?? "移出失败";
@@ -1199,6 +1206,10 @@ public class FavoritesViewModel : VideoListSelectionViewModel, IPagedViewModel
             Busy = false;
             BusyText = "";
         }
+
+        // ★ 中途切了收藏夹: 删除都落在快照那个夹上(正确), 但这套"清空后复位界面"的状态
+        //   属于旧夹, 不能拿来清空新夹的列表/分页。
+        if (_currentFolderId != folderId) return;
 
         Items.Clear();
         UpdateCount();

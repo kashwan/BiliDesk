@@ -17,20 +17,15 @@ public partial class CachePage : UserControl
     public CachePage()
     {
         InitializeComponent();
-        Loaded += OnLoaded;
-        // 页面常驻 PageLayer、切回来时不一定再发 ScrollChanged —— 按当前偏移补一次工具列状态
+        // ★ 页面常驻 PageLayer, Loaded 只会发一次 —— "每次进入都重扫"必须挂在 IsVisibleChanged 上。
+        //   用户很可能刚在别处下载完/删掉了文件, 缓存列表必须反映磁盘现状。
+        //   防重入交给 VM 自己的 Loading 哨兵。
         IsVisibleChanged += (_, e) =>
         {
-            if (e.NewValue is true) BtnTopRefresh.UpdateForOffset(PageScroll);
+            if (e.NewValue is not true) return;
+            BtnTopRefresh.UpdateForOffset(PageScroll);
+            if (Vm != null) _ = Vm.LoadAsync();
         };
-    }
-
-    private async void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        if (Vm == null) return;
-        // 每次进入都重扫一遍: 用户很可能刚在别处下载完/删掉了文件, 缓存列表必须反映磁盘现状。
-        // 防重入交给 VM 自己的 Loading 哨兵。
-        await Vm.LoadAsync();
     }
 
     /// <summary>工具列二合一按钮: 顶部 = 重新扫描缓存目录, 下滑 = 回到顶部。</summary>
