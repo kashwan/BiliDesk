@@ -703,8 +703,14 @@ public static class DashRemuxer
                 else
                     stts.Add((1, (uint)s.Duration));
 
-                // ctts 只要出现过非零偏移就要整表写出(否则各样本时间对不上)
-                if (s.CtsOffset != 0) needCtts = true;
+                // ctts 只要出现过非零偏移就要整表写出(否则各样本时间对不上)。
+                // ★ 表必须从**第一个样本**开始: ctts 按样本顺序套用, 开头那些偏移为 0 的
+                //   样本若被跳过, 整条 composition offset 序列会前移(所有帧显示时间都错)。
+                if (s.CtsOffset != 0 && !needCtts)
+                {
+                    needCtts = true;
+                    if (idx > 0) ctts.Add(((uint)idx, 0));   // 前面 idx 个样本的偏移都是 0
+                }
                 if (needCtts)
                 {
                     if (ctts.Count > 0 && ctts[^1].Offset == s.CtsOffset)

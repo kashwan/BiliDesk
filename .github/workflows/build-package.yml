@@ -47,6 +47,11 @@ jobs:
 
       - name: Verify version consistency
         shell: pwsh
+        # ★ 输入一律经环境变量传入, 不直接插值进脚本: workflow_dispatch 的 tag 是用户输入,
+        #   直接拼进 pwsh 会形成命令注入面(如 `"; rm ...`).
+        env:
+          TAG: ${{ inputs.tag }}
+          APP_VERSION: ${{ inputs.app_version }}
         run: |
           $app = (Select-String -Path App.xaml.cs -Pattern 'AppVersion\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           $csproj = ([xml](Get-Content BiliDesk.csproj -Raw)).Project.PropertyGroup |
@@ -55,7 +60,7 @@ jobs:
           if ($app -ne $csproj -or $app -ne $iss) {
             throw "版本号不一致: App=$app, csproj=$csproj, 安装器=$iss"
           }
-          $tag = "${{ inputs.tag }}"
+          $tag = $env:TAG
           if ($tag -match '^v?\d+\.\d+\.\d+$') {
             $expected = $tag -replace '^v', ''
             if ($app -ne $expected) {
@@ -68,7 +73,7 @@ jobs:
 
           # tag 带测试后缀时(如 v1.9.1-mpv-pre-20261207-1), 仍然要求它的版本前缀与程序版本一致,
           # 否则会出现"tag 写着 1.9.2、安装包却是 1.9.1"这种谁也说不清的发行物。
-          $expectedApp = "${{ inputs.app_version }}"
+          $expectedApp = $env:APP_VERSION
           if ($expectedApp -ne '') {
             if ($expectedApp -ne $app) {
               throw "版本号不一致: 期望 $expectedApp, 源码 App=$app"

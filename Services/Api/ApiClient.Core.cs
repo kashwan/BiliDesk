@@ -95,7 +95,7 @@ public partial class ApiClient
     private async Task<(int code, string? msg, JsonElement? data)> GetJsonAsync(
         string url, Dictionary<string, string>? ps, bool sign = false, bool allowRetry = true,
         string? referer = null, bool fingerprint = true, string payloadKey = "data",
-        int riskRetries = RiskRetryMax)
+        int riskRetries = RiskRetryMax, CancellationToken ct = default)
     {
         ps ??= new Dictionary<string, string>();
         if (sign)
@@ -122,8 +122,8 @@ public partial class ApiClient
             // Referer 逐请求设置: 部分接口(如空间)校验 Referer 域名
             req.Headers.TryAddWithoutValidation("Referer", referer ?? "https://www.bilibili.com/");
 
-            using var resp = await _http.SendAsync(req);
-            text = await resp.Content.ReadAsStringAsync();
+            using var resp = await _http.SendAsync(req, ct);
+            text = await resp.Content.ReadAsStringAsync(ct);
             int code;
             string? msg;
             JsonElement? data;
@@ -153,7 +153,7 @@ public partial class ApiClient
                 //   不该留下设备痕迹)。它一旦撞上 -403, 重试就会突然**带上**指纹, 把"匿名访问"
                 //   变成"带设备指纹访问", 正好与该调用点的用意相反。参数原样传下去才不会走样。
                 return await GetJsonAsync(url, ps, sign: true, allowRetry: false,
-                    referer: referer, fingerprint: fingerprint, payloadKey: payloadKey);
+                    referer: referer, fingerprint: fingerprint, payloadKey: payloadKey, ct: ct);
             }
 
             // ★★★ -412「request was banned」= **IP 级限流**, 等一下重试即可(2026-10-17 修)
@@ -175,10 +175,10 @@ public partial class ApiClient
             {
                 System.Diagnostics.Debug.WriteLine(
                     $"[Api] {url} 命中 -412(IP 限流), 退避 {RiskBackoffMs * riskRetries}ms 后重试");
-                await Task.Delay(RiskBackoffMs * riskRetries);
+                await Task.Delay(RiskBackoffMs * riskRetries, ct);
                 return await GetJsonAsync(url, ps, sign: sign, allowRetry: allowRetry,
                     referer: referer, fingerprint: fingerprint, payloadKey: payloadKey,
-                    riskRetries: riskRetries - 1);
+                    riskRetries: riskRetries - 1, ct: ct);
             }
 
             // 退避重试之后**仍然是** -412: 说明限流窗口比我们退避的那一下更长。

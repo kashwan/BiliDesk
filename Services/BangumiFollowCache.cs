@@ -33,6 +33,33 @@ public sealed class BangumiFollowCache
 {
     public static BangumiFollowCache Instance { get; } = new();
 
+    private BangumiFollowCache()
+    {
+        // ★ 账号切换/登出: 旧账号的追番集合不能在 TTL 内继续被当成新账号的。
+        //   在途拉取也要一并作废 —— 否则它的结果会带着**新** mid 落进缓存, 新账号在
+        //   3 分钟里看到的「已追番」全是上一个账号的。
+        Svc.Session.Changed += Reset;
+    }
+
+    /// <summary>清空两份快照并作废在途拉取(登出/换账号时)。</summary>
+    private void Reset()
+    {
+        lock (_gate)
+        {
+            _generation++;
+            ResetSnapshot(_bangumi);
+            ResetSnapshot(_teleplay);
+        }
+    }
+
+    private static void ResetSnapshot(Snapshot s)
+    {
+        s.Mid = 0;
+        s.Ids = null;
+        s.FetchedAt = 0;
+        s.Inflight = null;
+    }
+
     /// <summary>缓存有效期。追番/追剧状态变化不频繁, 3 分钟足够挡住"进进出出详情页"的重复请求。</summary>
     private const int TtlMs = 3 * 60 * 1000;
 

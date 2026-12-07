@@ -175,6 +175,9 @@ public static class DiagnosticReportService
             foreach (var f in CrashDumpService.ListDumpFiles(dir))
             {
                 var name = Path.GetFileName(f);
+                // ★ %LOCALAPPDATA%\CrashDumps 是 WER LocalDumps 的**共享**目录, 里面可能有
+                //   别的程序的转储(含各自的隐私内存)。只收本程序命名模板的文件。
+                if (!name.StartsWith("BiliDesk-crash-", StringComparison.OrdinalIgnoreCase)) continue;
                 if (!added.Add(name)) continue;
                 try
                 {

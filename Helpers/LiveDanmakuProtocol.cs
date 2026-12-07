@@ -162,10 +162,15 @@ public static class LiveDanmakuProtocol
                 ? new ZLibStream(input, CompressionMode.Decompress)
                 : new BrotliStream(input, CompressionMode.Decompress);
             using var output = new MemoryStream();
-            decoder.CopyTo(output);
-
-            // 解压后同样限长: 这是"解压炸弹"唯一的实际防线(压缩比可以做到上千倍)
-            if (output.Length > MaxPacketBytes) return Array.Empty<byte>();
+            // ★ 分块累计: 压缩比可以做到上千倍(8MB 输入能解出 GB 级), "先解完再比大小"
+            //   会在比较之前就把进程 OOM 掉 —— 这道检查是解压炸弹唯一的实际防线。
+            var buffer = new byte[64 * 1024];
+            int read;
+            while ((read = decoder.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                output.Write(buffer, 0, read);
+                if (output.Length > MaxPacketBytes) return Array.Empty<byte>();
+            }
             return output.ToArray();
         }
         catch

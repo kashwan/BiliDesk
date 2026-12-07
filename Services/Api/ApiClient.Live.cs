@@ -520,10 +520,16 @@ public partial class ApiClient
                 ps, sign: true, referer: referer);
             if (code != 0 || data == null)
             {
-                // 签名不可用(密钥获取失败/接口临时拒绝)时退回公开请求再试一次
+                // 签名不可用(密钥获取失败/接口临时拒绝)时退回公开请求再试一次。
+                // ★ GetJsonAsync(sign:true) 会**原地**往 ps 里写 wts/w_rid; 公开兜底必须
+                //   剔除这两个参数, 否则发的还是同一条签名请求, 兜底等于没做
+                //   (与搜索页 SearchRiskFallbackAsync 的 psBare 同款处理)。
+                var psPlain = new Dictionary<string, string>(ps);
+                psPlain.Remove("wts");
+                psPlain.Remove("w_rid");
                 (code, msg, data) = await GetJsonAsync(
                     "https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo",
-                    ps, referer: referer);
+                    psPlain, referer: referer);
             }
             if (code != 0 || data == null)
                 return (false, msg ?? $"获取弹幕服务器失败 (code {code})", null);

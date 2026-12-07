@@ -51,7 +51,7 @@ public partial class ApiClient
             };
             var (code, msg, data) = await GetJsonAsync(
                 "https://api.bilibili.com/x/player/wbi/v2", ps, sign: true,
-                referer: "https://www.bilibili.com/video/" + bvid);
+                referer: "https://www.bilibili.com/video/" + bvid, ct: ct);
 
             // WBI 侧失败(签名/风控)才走旧接口兜底; code=0 但字幕空是"真没有", 不降级。
             if (code != 0 && (code == -403 || code == -400))
@@ -67,6 +67,11 @@ public partial class ApiClient
             var tracks = SubtitleParser.ParseTracks(data.Value, out var needLogin);
             var chapters = ChapterParser.Parse(data.Value);
             return (true, null, tracks, needLogin, chapters);
+        }
+        catch (OperationCanceledException)
+        {
+            // 调用方主动取消(关窗/换片): 不是错误, 保持安静(与"请求失败"区分开)。
+            return (false, null, new List<SubtitleTrack>(), false, new List<VideoChapter>());
         }
         catch (Exception ex)
         {

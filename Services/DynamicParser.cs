@@ -849,7 +849,9 @@ public static class DynamicParser
         var i = jumpUrl.IndexOf("/video/", StringComparison.Ordinal);
         if (i < 0) return "";
         var rest = jumpUrl[(i + "/video/".Length)..];
-        var end = rest.IndexOf('?');
+        // ★ B 站给的 jump_url 形如 "//www.bilibili.com/video/BV1xx…/" (尾部带斜杠),
+        //   也可能带 ?spm_id_from=… 查询串 —— 两者都不是 bvid 的一部分。
+        var end = rest.IndexOfAny('/', '?', '#');
         return end < 0 ? rest : rest[..end];
     }
 

@@ -40,6 +40,13 @@ public sealed class CommentEmoteService
     private bool _loading;
 
     /// <summary>
+    /// 账号代次。退出登录/换账号时 +1, 让在途的表情请求作废 ——
+    /// 否则请求回来会把旧账号的表情重新填进同一个集合, 且 <see cref="EnsureLoadedAsync"/>
+    /// 因"已有表情"再也不重试, 下一个账号看到的就是别人的大会员表情。
+    /// </summary>
+    private volatile int _generation;
+
+    /// <summary>
     /// 表情包分组(按包分组显示, 与私信面板同一套模型)。
     /// ★ 用 ObservableCollection 而不是 List: 控件直接绑它, 拉取完成/退出登录时
     ///   表情墙会自动跟着变, 不需要宿主再手动重绑一遍 ItemsSource。
@@ -67,6 +74,7 @@ public sealed class CommentEmoteService
         if (_loading) return;
 
         _loading = true;
+        var gen = _generation;
         Error = "";
         RaiseChanged();
         try
@@ -79,6 +87,8 @@ public sealed class CommentEmoteService
             //   "该类型的 CollectionView 不支持从调度程序线程以外的线程对其 SourceCollection 进行的更改"。
             await OnUiAsync(() =>
             {
+                // 期间登出/换账号了: 这份响应属于上一个账号, 直接丢弃(见 _generation 的说明)。
+                if (gen != _generation) return;
                 if (!ok || packages == null)
                 {
                     Error = err ?? "表情加载失败";
@@ -94,12 +104,15 @@ public sealed class CommentEmoteService
         }
         catch (Exception ex)
         {
-            Error = ex.Message;
-            _loaded = false;
+            if (gen == _generation)
+            {
+                Error = ex.Message;
+                _loaded = false;
+            }
         }
         finally
         {
-            await OnUiAsync(() => { _loading = false; });
+            await OnUiAsync(() => { if (gen == _generation) _loading = false; });
             RaiseChanged();
         }
     }
@@ -133,6 +146,8 @@ public sealed class CommentEmoteService
     /// </summary>
     public void Clear()
     {
+        // ★ 先作废在途请求: 集合为空也可能有一次拉取在飞, 那份响应回来会重新填满它。
+        _generation++;
         if (Packages.Count == 0 && !_loaded && Error.Length == 0) return;
 
         // ★ 退出登录事件可能来自任意线程(网络回调/后台), 清空绑在界面上的集合必须回 UI 线程

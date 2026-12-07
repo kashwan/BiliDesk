@@ -140,6 +140,9 @@ public class PlayerWindowResetCoverageTests
     /// 扫出播放器分部里"实例、非静态、非 const"的值类型字段。
     /// ★ 正则**不匹配** static / const 声明(类型位置会被它们占掉, 名字取不到), 与
     ///   <c>BindingFlags.Instance</c> 的效果一致。
+    /// ★ 必须覆盖真实会出现的写法: `string?`(可空)、`volatile`、一行多个声明符。
+    ///   旧正则只认 `private T _x;` —— 这几类字段会被**静默跳过**, 守卫也就形同虚设
+    ///   (仓库里现存的 `_lastPlayUrl` / `_closing` 就是这种写法)。
     /// </summary>
     private static List<(string Name, string File)> DeclaredStateFields()
     {
@@ -152,11 +155,15 @@ public class PlayerWindowResetCoverageTests
             var text = StripComments(File.ReadAllText(file));
             foreach (Match m in Regex.Matches(
                          text,
-                         @"^[ \t]*private\s+(?:readonly\s+)?([A-Za-z_][\w\.]*(?:<[^;]*?>)?)\s+(_\w+)\s*(?:=[^;]*)?;",
+                         @"^[ \t]*private\s+(?:(?:readonly|volatile)\s+)*([A-Za-z_][\w\.]*)\s*(\?|\[\])?\s+([^;\r\n]+);",
                          RegexOptions.Multiline))
             {
-                if (types.Contains(m.Groups[1].Value))
-                    found.Add((m.Groups[2].Value, Path.GetFileName(file)));
+                if (!types.Contains(m.Groups[1].Value)) continue;
+                if (m.Groups[2].Value == "[]") continue;   // 数组不是"换片状态标量"
+
+                // 一行可能声明多个字段(private int _a, _b;), 逐个拆出来
+                foreach (Match decl in Regex.Matches(m.Groups[3].Value, @"(?:^|,)\s*(_\w+)\s*(?:=[^,;]*)?"))
+                    found.Add((decl.Groups[1].Value, Path.GetFileName(file)));
             }
         }
         return found;

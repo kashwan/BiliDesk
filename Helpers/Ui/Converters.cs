@@ -82,16 +82,6 @@ public class CountToVisibilityConverter : IValueConverter
         => throw new NotSupportedException();
 }
 
-/// <summary>bool => Visible/Collapsed 取反(IsLoading 控制 spinner)</summary>
-public class InverseBoolToCollapsedConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-        => value is bool b && b ? Visibility.Collapsed : Visibility.Visible;
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        => throw new NotSupportedException();
-}
-
 /// <summary>
 /// 十六进制颜色字符串 => SolidColorBrush(番剧角标: 大会员粉 #FB7299 / 出品蓝 #00C0FF …)。
 ///

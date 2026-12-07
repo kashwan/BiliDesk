@@ -29,6 +29,13 @@ public partial class ApiClient
     /// </summary>
     private const string MsgReferer = "https://message.bilibili.com/";
 
+    /// <summary>
+    /// 上传专用 HttpClient: 需要 60s 超时(共享 _http 是 15s, 上传大图会中途被掐)。
+    /// ★ 必须复用: 每次上传 new 一个会丢掉连接池与 DNS 复用, 频繁发图会在 TIME_WAIT 上堆积。
+    ///   单例因此不能改 DefaultRequestHeaders(并发写不安全) —— UA 放在每个请求的 Header 上。
+    /// </summary>
+    private static readonly HttpClient UploadHttp = new() { Timeout = TimeSpan.FromSeconds(60) };
+
     private static long ParseMid()
         => long.TryParse(SessionManager.Instance.Current.DedeUserID, out var v) ? v : 0;
 
@@ -465,10 +472,10 @@ public partial class ApiClient
             req.Headers.TryAddWithoutValidation("Referer", MsgReferer);
             req.Headers.TryAddWithoutValidation("Origin", "https://message.bilibili.com");
 
-            // ★ 独立超时: 上传比 JSON 接口慢得多, 用主 _http 的 15 秒会中途掐断
-            using var uploadHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-            uploadHttp.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", Ua);
-            using var resp = await uploadHttp.SendAsync(req);
+            // ★ 独立超时: 上传比 JSON 接口慢得多, 用主 _http 的 15 秒会中途掐断。
+            //   复用单例(见 UploadHttp 的说明), UA 跟着每个请求走。
+            req.Headers.TryAddWithoutValidation("User-Agent", Ua);
+            using var resp = await UploadHttp.SendAsync(req);
             var text = await resp.Content.ReadAsStringAsync();
 
             using var doc = JsonDocument.Parse(text);

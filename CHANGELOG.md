@@ -6,6 +6,58 @@
 
 ## 1.9.2 · 2026-12-07
 
+### 全量审查后的一轮修复（跨模块）
+
+一次覆盖全部模块的审查（播放内核 / 服务 / API / MVVM / 窗口 / 页面 / Helpers）之后，按"项目最优而不是
+最小 diff"修掉的问题。位于「播放生命周期」「持久化」「分页并发」三块。
+
+**播放器窗口关不掉的回归（最严重）**：2026-11-29 为避免并发拆解加了重入闸
+`if (Interlocked.Exchange(ref _teardownStarted, 1) != 0)`，但它把 `TeardownAndCloseAsync` 末尾
+那次"真正关闭"的 `Close()` 也挡掉了 —— 窗口永远停在隐藏态，`OnClosed` 里的 `StopAllTimers`、
+静态事件退订、焦点归还全部不执行，**每看一个视频泄漏一个窗口**。因为
+`PlayerService` 会因 `IsClosing` 为 true 新建窗口，用户看到的只是内存持续上涨。修法：
+`_teardownDone` 为真时短路跳过这道闸。
+
+同一轮里播放内核的其它修正：
+
+- `audio-add` 在线程池里阻塞时 `Dispose` 只等事件线程就 `mpv_terminate_destroy` —— 加在途计数，
+  等不到就转后台销毁（与事件线程超时的处理同构）。
+- mpv 的 `pause` 是全局属性、`loadfile` 不复位：暂停中重建 input 会出现"画面静止但 UI 显示播放中、
+  点播放键没反应"。`FILE_LOADED` 一律回到播放态。
+- 引擎事件统一走 `OnEngineEvent`：在**触发那一刻**记下 `_mediaEpoch` 再派发，顺带补上了
+  `VideoStalled` / `AudioPtsResetDamaged` 两个漏落的代次闸（旧 input 的解码日志爆发会给新片触发自愈）。
+- `FILE_LOADED` 时重置一次 `DecodeErrorPolicy`：换片瞬间队列里的旧日志不再算到新片头上。
+- `mpv_initialize` 失败时销毁 `mpv_create` 拿到的句柄（反复换硬解模式重开会泄漏 client）。
+- 直播切房间：取流 `await` 后补 `roomId`/`_liveConnectionGen` 校验，旧房间的响应不会覆盖新房间。
+- UP 头像的归属闸改成 `_currentBvid`：原先用 `_mediaEpoch`，而本方法在 `PlayMedia`（换代次）
+  **之前**调用，等于把自己的头像当过期结果丢掉。
+
+**持久化**：`SettingsStore` 自己手写的那套"快照+合并写+版本作废+排空"整段删除，改用
+`Helpers/AsyncFileWriter`。旧实现退出时的 `Flush()` 先作废在途写、再清空待写内容 ——
+"改完设置立刻退出"会丢掉最后一次设置；这正是 `AsyncFileWriter` 注释里记录过的坑。
+`SessionManager.Clear()` 的非原子写、`DownloadedVideoStore` 的"按文件存在清理"（会把搬过目录的
+元数据全删光，与按文件名兜底自相矛盾；改为按条数淘汰）、`PlayerLog.Flush()` 在 UI 线程兜底写盘
+一并修掉；退出时补 `DownloadedVideos.Flush()`。
+
+**分页/账号并发**：收藏夹的批量移出/清空在多个 `await` 之间重读 `_currentFolderId`（切夹会删到
+另一个夹，现改为快照 + 切夹中止 + 胶囊禁用）；私信"查看更早"不校验会话身份（旧会话历史会插进
+新会话）；分区页切分区时旧页响应会串入新列表（加代次）；用户中心切 Tab 会让某个 Tab 的
+"加载更多"闸永久关着（重载时统一清三个 `*LoadingMore`）；追番/表情缓存没有账号代次（换号后
+TTL 内看到上一个账号的追番与大会员表情）。
+
+**页面进入刷新**：页面常驻 `PageLayer`、`Loaded` 只发一次，`CachePage` / `HistoryPage` /
+`FavoritesPage` / `WatchLaterPage` / `MinePage` 里"每次进来重拉"的注释与代码都失效了。统一改挂
+`IsVisibleChanged`。
+
+**其它清理**：`getDanmuInfo` 的"无签名兜底"不再复用被原地写过 `wts/w_rid` 的参数；关注状态判据
+把 128（拉黑）算成已关注；`jump_url` 尾部的 `/` 没有被剥掉；DASH 重封装在"开头若干样本偏移为 0、
+后面才出现非零"时 `ctts` 表前移（帧时间整体错位）；直播弹幕解压先解完再比大小（解压炸弹在比较前
+就 OOM，改为分块累计）；诊断包只收 `BiliDesk-crash-*`（共享 `CrashDumps` 目录里有别的程序的转储）；
+上传改用单例 `HttpClient`；`release` 工作流不再把用户输入的 tag 直接插值进 pwsh；
+`PlayerWindowResetCoverageTests` 的字段正则补齐 `string?` / `volatile` / 一行多声明符
+（此前这几类字段被静默跳过，守卫形同虚设）。
+
+
 > 下面第一段是**预发布 `v1.9.2-mpv-pre-20261207-1` 之后补的**，同样包含在本次正式版里；
 > 其余内容与预发布一致。
 

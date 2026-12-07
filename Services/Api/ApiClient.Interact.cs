@@ -402,10 +402,13 @@ public partial class ApiClient
                 new Dictionary<string, string> { ["fid"] = mid.ToString() },
                 referer: "https://space.bilibili.com/" + mid);
             if (code != 0 || data == null) return (false, msg ?? $"查询关注状态失败 (code {code})", false);
-            // data.attribute: 0 未关注, 2 已关注, 3 互关, 6 悄悄关注
+            // data.attribute: 0 未关注, 2 已关注, 3 互关, 6 悄悄关注, **128 拉黑**。
+            // ★ 不能写 >0: 拉黑过的人会被算成"已关注"(与 GetFollowedMidsAsync 的批量版
+            //   同一条判据, 那里显式排除 128)。
             return (true, null,
                 data.Value.TryGetProperty("attribute", out var a)
-                && a.ValueKind == JsonValueKind.Number && a.GetInt32() > 0);
+                && a.ValueKind == JsonValueKind.Number
+                && a.GetInt32() is 2 or 3 or 6);
         }
         catch (Exception ex)
         {
