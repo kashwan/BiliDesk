@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -67,7 +67,7 @@ public partial class PlayerWindow : FluentWindow
         await LoadCommentsAsync();
         // 上一轮离开评论 tab / 进入详情时可能把内容释放了(见 ReleaseAllCommentContent):
         // 切回来立刻按当前视口补回来, 否则用户看到的是整页空占位。
-        RestoreVisibleCommentCardsNow(forceLayout: true);
+        RequestRestoreVisibleCommentCards(forceLayout: true);
         QueueCommentContentWindow();
         ScheduleCommentAutoLoad();
     }
@@ -962,6 +962,33 @@ public partial class PlayerWindow : FluentWindow
     ///   正常滚动走不到兜底; 真跳滚时多花一次布局, 换来不空白。
     ///   显式传 forceLayout=true 的调用方(切 tab/返回列表)语义不变。
     /// </summary>
+    /// <summary>把"恢复视口内评论卡"排到 DataBind(合并一次)。</summary>
+    /// <remarks>
+    /// ★★★ 2026-12-09(第二次 FailFast, 用户报"反复开关几十个视频后卡死"):
+    ///   ScrollChanged 会在**布局过程中**被 WPF 触发。原实现直接在 ScrollChanged 里
+    ///   同步恢复 —— 换回 ContentTemplate(销毁/重建整棵卡片树)或 Rebuild 文档(清 Blocks 重排),
+    ///   都会让已经量好的段落行与随后的 Arrange 对不上, 崩在
+    ///   <c>TextParaClient.UpdateViewportSimpleLines</c> 的 Invariant.FailFast(进程直接消失)。
+    ///   ⇒ 统一排到 DataBind: 它在 WPF 的 Render/布局之前执行, 用户看不到"先空白后刷新",
+    ///     但绝不再在布局回调里改文本树/模板。
+    /// </remarks>
+    private void RequestRestoreVisibleCommentCards(bool forceLayout = false)
+    {
+        _restoreForceLayout |= forceLayout;
+        if (_restoreScheduled) return;
+        _restoreScheduled = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, new Action(() =>
+        {
+            _restoreScheduled = false;
+            var force = _restoreForceLayout;
+            _restoreForceLayout = false;
+            RestoreVisibleCommentCardsNow(force);
+        }));
+    }
+
+    private bool _restoreScheduled;
+    private bool _restoreForceLayout;
+
     private void RestoreVisibleCommentCardsNow(bool forceLayout = false)
     {
         if (_closing || _commentWindowUpdating || CommentList == null || !_commentsLoaded) return;
@@ -1648,7 +1675,7 @@ public partial class PlayerWindow : FluentWindow
         CommentList.Visibility = Visibility.Visible;
         // 进详情页时根评论列表的内容被整块释放了(见 ShowCommentDetail), 现在按当前视口补回来。
         // ★ 同步恢复: 让用户返回列表的同一帧就能看到评论, 而不是先看到一屏空占位。
-        RestoreVisibleCommentCardsNow(forceLayout: true);
+        RequestRestoreVisibleCommentCards(forceLayout: true);
         // 从详情页回到列表: 底部的翻页状态重新按当前根评论列表显示
         UpdateCommentMoreUi();
         // 详情页打开期间缓冲的"下一批"没有展示(见 RevealPendingComments 的闸门):
@@ -1694,7 +1721,7 @@ public partial class PlayerWindow : FluentWindow
         if (CommentList.ItemContainerGenerator.ContainerFromItem(target) is not FrameworkElement fe) return;
         fe.BringIntoView();
         // 滚过去之后视口换了一屏: 被释放过的卡片要立刻补回来(否则又会空白一拍)
-        RestoreVisibleCommentCardsNow(forceLayout: true);
+        RequestRestoreVisibleCommentCards(forceLayout: true);
         // 闪两下: 告诉用户"就是这一条"
         // ★ FillBehavior=Stop 是必须的: 默认 Hold 会让动画把 Opacity 停在末值(0.35),
         //   用户看到的就是"这条评论变透明了, 而且再也回不来"—— 因为它从此被动画接管,
@@ -1856,7 +1883,7 @@ public partial class PlayerWindow : FluentWindow
         if (fe != null)
         {
             fe.BringIntoView();
-            RestoreVisibleCommentCardsNow(forceLayout: true);
+            RequestRestoreVisibleCommentCards(forceLayout: true);
             FlashCommentCard(fe);
         }
     }

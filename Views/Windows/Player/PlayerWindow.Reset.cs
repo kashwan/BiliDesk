@@ -618,6 +618,9 @@ public partial class PlayerWindow : FluentWindow
         //
         // 关闭流程标记(见字段声明处的说明): 窗口生命周期, 与片源无关
         nameof(_closing),
+        // 评论恢复请求的合并闸(+ 合并进来的 forceLayout): 描述的是"已排进 Dispatcher 的
+        //   一次回调", 与片源无关 —— 回调自己会复位, 换片时清它反而会把正在排的那次丢掉。
+        nameof(_restoreScheduled), nameof(_restoreForceLayout),
         // 手势"这一下是否由 Down 起步"的标记(左键/右键各一份): 它们描述的是**当前这一次点击**,
         //   窗口关闭/换片时鼠标多半早已抬起, 留着初值 false 即可;
         //   真按住不放时换片本来就是不可能的操作, 清了也没有可观察差异。

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows;
@@ -272,7 +272,17 @@ public class CommentText : RichTextBox
     {
         if (_contentReleased) return;
         _contentReleased = true;
-        Document.Blocks.Clear();
+        // ★★★ 2026-12-09(第二次 FailFast, 症状是"卡几秒后进程直接消失"):
+        //   调用方(评论卡离屏扫描)可能正处在**布局/滚动的回调里**(ScrollChanged 会在
+        //   布局过程中触发), 同步清空文本树会让 PTS 已经量好的行与随后渲染对不上 ——
+        //   崩在 TextParaClient.UpdateViewportSimpleLines 的 Invariant.FailFast。
+        //   与 #155 是同一类问题的另一条路径: 那边是"改 PagePadding", 这边是"清 Blocks"。
+        //   ⇒ 一律排到 DataBind 再清(它早于下一帧的排版/渲染); 期间若又被恢复
+        //     (_contentReleased 变回 false), 这次清空就跳过, 交给重建路径。
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, new Action(() =>
+        {
+            if (_contentReleased) Document.Blocks.Clear();
+        }));
     }
 
     /// <summary>把离屏释放掉的正文重建回来(从 CommentItem 重新排版)。</summary>
@@ -280,7 +290,9 @@ public class CommentText : RichTextBox
     {
         if (!_contentReleased) return;
         _contentReleased = false;
-        Rebuild();
+        // ★ 同上: 不在布局回调里同步重建文本树。已排过一次重建就合并。
+        if (IsLoaded) ScheduleRebuild();
+        else Rebuild();
     }
 
     private static void OnCommentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

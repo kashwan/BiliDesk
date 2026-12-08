@@ -93,6 +93,26 @@ TTL 内看到上一个账号的追番与大会员表情）。
   - UI 冻结看门狗每 60 秒写一行"心跳"（线程/句柄/工作集/私有/托管 + 当前 UI 操作），
     冻结报告里也加了句柄数 —— 下次卡死时能直接看出是原生资源没释放，还是锁/GC/渲染。
 
+### 修复：反复开关视频后进程消失（WPF 文本引擎第二次 FailFast）
+
+用户报"反复打开关闭几十个视频后卡死"。诊断报告里的崩溃转储与事件日志给出了真相：
+不是卡死，是 **`Invariant.FailFast`** —— `TextParaClient.UpdateViewportSimpleLines` 在
+`FlowDocumentView.ArrangeOverride` 里判定段落行与视口对不上（消息"不可恢复的系统错误"），
+进程直接消失，所以看不到托管异常。与 #155 是同一族问题（那是改 `PagePadding`）。
+
+这次的入口是**评论卡的恢复/释放**：`ScrollChanged` 由 WPF 在**布局过程中**触发，而恢复带
+原来在 `ScrollChanged` 里**同步**换回 `ContentTemplate`（销毁/重建整棵卡片树）、同步
+`Blocks.Clear()` / 重建文档 —— 等于在排版途中改文本树，PTS 已量好的行立刻失效。
+
+- 恢复请求统一走 `RequestRestoreVisibleCommentCards()`，排到 `DispatcherPriority.DataBind`
+  （早于下一帧 Render/布局，用户看不到"先空白后刷新"，但绝不在布局回调里改树）。
+- `CommentText.ReleaseContent()` 的 `Blocks.Clear()` 与 `RestoreContent()` 的重建同样排到
+  DataBind；期间若又恢复，清空自动跳过。
+- 两个合并闸登记进 `PersistentFields`（`PlayerWindowResetCoverageTests` 守护）。
+
+顺带确认：上一版对"关窗压全量 GC / UI 线程等日志"的修复生效了 —— 这次会话 49 次 mpv 销毁，
+每次 78~109ms，进程线程数稳定在 55~59（上一版是 89 且持续上涨）。
+
 ### 卸载：程序没退出就卸载会留下半残目录
 
 安装器原先没有任何"程序是否在运行"的检查。程序默认"关窗即收进托盘"（`CloseToTray` 默认 true），
