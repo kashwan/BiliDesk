@@ -385,15 +385,18 @@ public partial class PlayerWindow : FluentWindow
         // ★★ 评论内容窗口必须**两个方向都处理**(2026-11-09):
         //   旧实现 `VerticalChange < 0` 直接 return, 向上滚动时既不恢复也不释放 ——
         //   用户按住滚动条拖回已经看过的内容, 看到的先是空模板, 要等别的时机才刷出来。
-        //   视口内同步恢复(拖到哪一帧, 那一屏就得有内容)。
+        //   视口内的卡片必须在**下一帧渲染之前**补回来(现在由 RequestRestoreVisibleCommentCards
+        //   排到 DataBind 完成: 优先级高于 Render, 观感仍是"这一屏就有内容", 但不在布局回调里改树)。
         // ★★★ 2026-11-17 修滑动卡顿: 不再"单帧位移大就 forceLayout" ——
         //   平滑滚轮(WheelScroll)一格 ≈120px, 拖滚动条更是每帧大跳, 旧判定几乎逐帧
-        //   命中, 把整个外层滚动区的脏布局每帧同步结清, 拖拽发涩。现在先直接量坐标,
-        //   RestoreVisibleCommentCardsNow 内部只在"该恢复却一张没恢复出来"时才兜底
-        //   UpdateLayout 重扫(见该方法说明)。方向记下来给预取带偏置用。
+        //   命中, 把整个外层滚动区的脏布局每帧同步结清, 拖拽发涩。
+        // ★★★ 2026-12-09(漏网的一处): 这里原本仍然**同步**调 RestoreVisibleCommentCardsNow ——
+        //   ScrollChanged 由 WPF 在 Arrange 期间触发, 恢复会换回 ContentTemplate 并重建
+        //   FlowDocument, 正是 TextParaClient.UpdateViewportSimpleLines 的 FailFast 成因。
+        //   必须走 RequestRestoreVisibleCommentCards(排到 DataBind, 且带合并闸)。
         if (e.VerticalChange > 0) _commentScrollDirection = 1;
         else if (e.VerticalChange < 0) _commentScrollDirection = -1;
-        RestoreVisibleCommentCardsNow();
+        RequestRestoreVisibleCommentCards();
         QueueCommentContentWindow();
 
         // 往上滚不补**新内容**(相关视频与评论都是"向下无限加载")

@@ -103,6 +103,9 @@ public partial class PlayerWindow : FluentWindow
         // 拿回来的是别人家评论。失败标记/防重入闸也一起复位。
         // ★ 代次 +1: 上一条视频在途的首屏/翻页请求回来时必须被丢弃。
         _commentListVersion++;
+        // 首屏分帧追加的待办也要作废: 否则上一片的剩余评论会继续补进新列表
+        _commentAppendPending = null;
+        _commentAppendNext = 0;
         _commentNext = 0;
         _commentHasMore = false;
         _commentLoadingMore = false;
@@ -509,6 +512,8 @@ public partial class PlayerWindow : FluentWindow
         // 回到顶部按钮显隐、分批展示调度闸、列表代次、内容窗口扫描闸, 全部是"这一片"的。
         nameof(_commentBackToTopShown), nameof(_commentRevealScheduled),
         nameof(_commentListVersion), nameof(_commentWindowUpdating),
+        // 首屏评论分帧追加(2026-12-09): 描述"这一份列表"的填充进度, 换片时显式作废。
+        nameof(_commentAppendPending), nameof(_commentAppendNext), nameof(_commentAppendVersion),
         // 评论工具列的滚动收起态(2026-11-20, issue #89): 换片时已显式复位(见 ResetForNewMedia)。
         nameof(_commentFabBarHidden),
         // 评论预取的滚动方向与"截断续排"闸(2026-11-20): 由 ResetCommentCardParts 归零 ——
@@ -620,7 +625,7 @@ public partial class PlayerWindow : FluentWindow
         nameof(_closing),
         // 评论恢复请求的合并闸(+ 合并进来的 forceLayout): 描述的是"已排进 Dispatcher 的
         //   一次回调", 与片源无关 —— 回调自己会复位, 换片时清它反而会把正在排的那次丢掉。
-        nameof(_restoreScheduled), nameof(_restoreForceLayout),
+        nameof(_restoreScheduled), nameof(_restoreForceLayout), nameof(_restoreRetryScheduled),
         // 手势"这一下是否由 Down 起步"的标记(左键/右键各一份): 它们描述的是**当前这一次点击**,
         //   窗口关闭/换片时鼠标多半早已抬起, 留着初值 false 即可;
         //   真按住不放时换片本来就是不可能的操作, 清了也没有可观察差异。

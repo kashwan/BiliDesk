@@ -281,6 +281,21 @@ public partial class PlayerWindow : FluentWindow
         {
             try { (System.Windows.Application.Current?.MainWindow)?.Activate(); } catch { }
         }
+
+        // ★ 2026-12-09 诊断: 每次关窗后记一行进程计数, 用来判断"原生资源有没有回落"。
+        //   连开几十个视频后句柄只涨不落 = 某个 HWND/GDI 对象没释放; 线程只涨不落 =
+        //   mpv 实例没销毁(那一条 mpv 自己在 dispose 里也记了)。数字是绝对值, 报告里两两相减即可。
+        try
+        {
+            using var proc = System.Diagnostics.Process.GetCurrentProcess();
+            PlayerLog.Write(
+                $"[生命周期] 关窗后: 线程={proc.Threads.Count} 句柄={proc.HandleCount} " +
+                $"私有={proc.PrivateMemorySize64 / (1024 * 1024)}MB\n");
+        }
+        catch
+        {
+            // 拿不到计数不影响关闭
+        }
     }
 
     /// <summary>

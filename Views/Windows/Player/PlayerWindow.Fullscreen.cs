@@ -579,7 +579,8 @@ public partial class PlayerWindow : FluentWindow
             QueueContentTabIndicatorUpdate(animate: false);
             // 评论卡片的"内容窗口"是按 InfoScroll 的视口算的: 面板变宽变高后
             // 视口里能装下的卡片数变了, 已释放的卡片要按新视口补回来。
-            RestoreVisibleCommentCardsNow(forceLayout: true);
+            // ★ 走合并闸(DataBind), 与滚动路径同一套时序约定。
+            RequestRestoreVisibleCommentCards(forceLayout: true);
             QueueCommentContentWindow();
         }));
     }

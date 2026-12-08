@@ -503,14 +503,24 @@ public partial class PlayerWindow : FluentWindow
                 // 否则新评论会沿用占位模板, 整页变空白。
                 ResetCommentCardParts();
                 _commentItems.Clear();
+                _commentAppendPending = null;
+                var fresh = new System.Collections.Generic.List<CommentItem>(list.Count);
                 foreach (var c in list)
                 {
                     // 置顶评论经常同时出现在 replies 里, 按 rpid 去重, 免得同一层楼挂两遍
                     if (c.Rpid > 0 && !_commentSeenRpids.Add(c.Rpid)) continue;
-                    _commentItems.Add(c);
+                    fresh.Add(c);
                 }
+                // ★★★ 2026-12-09(性能): 一次塞 30 条重卡片(每项一个 RichTextBox + FlowDocument)
+                //   会让整页排版卡住 1 秒以上(实测 p95≈1.25s, 最坏累计 5s)。先同步放一屏的头几条
+                //   把高度/滚动撑起来, 其余排到 Background 每帧 8 条 —— 用户看到的是一两帧内
+                //   陆续补齐, 而不是整窗停一下。分帧期间底部"自动补页"要等追加完再判断,
+                //   否则会按"半截列表"算到底而多拉一页。
+                var head = Math.Min(CommentAppendFirstChunk, fresh.Count);
+                for (var i = 0; i < head; i++) _commentItems.Add(fresh[i]);
                 if (!ReferenceEquals(CommentList.ItemsSource, _commentItems))
                     CommentList.ItemsSource = _commentItems;
+                if (fresh.Count > head) BeginCommentAppend(fresh, head);
                 // ★ 事件流水(2026-11-28): 整份评论集合换掉会触发整列表重新排版,
                 //   评论多的时候是已知最慢的 UI 路径之一。
                 //   ★ 这里**只记流水, 不打 BeginUiOperation 标记**: 赋值只是把布局标脏,
@@ -712,6 +722,11 @@ public partial class PlayerWindow : FluentWindow
     private async Task LoadMoreCommentsAsync()
     {
         if (_closing || _commentLoadingMore || !_commentsLoaded || !_commentHasMore) return;
+        // ★ 首屏还在分帧追加: 此刻列表只有前 8~16 条, "底部不到一屏"必然成立 ——
+        //   如果这时拉第二页, 它的 finally(RevealPendingComments)会和 chunk 回调交替
+        //   往 _commentItems 里追加, **第二页插到第一页剩余评论之前**, 顺序错乱。
+        //   追加完成后由 ScheduleCommentAppendChunk 补调一次自动补页。
+        if (_commentAppendPending != null) return;
         // 上一页还没展示完: 不急着打接口, 先把本地缓冲放出去
         if (_commentPending.Count > 0) { RevealPendingComments(); return; }
         if (CommentsPanel == null || CommentsPanel.Visibility != Visibility.Visible || IsCommentDetailOpen) return;
@@ -832,7 +847,8 @@ public partial class PlayerWindow : FluentWindow
         CommentMorePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
 
-        var busy = _commentLoadingMore || _commentPending.Count > 0;
+        // 首屏分帧追加同样算忙碌: 否则单页视频会在只有 8 条时闪一下"已经到底了"
+        var busy = _commentLoadingMore || _commentPending.Count > 0 || _commentAppendPending != null;
         CommentMoreLoading.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         CommentMoreRetry.Visibility = !busy && _commentLoadMoreFailed
             ? Visibility.Visible : Visibility.Collapsed;
@@ -847,9 +863,59 @@ public partial class PlayerWindow : FluentWindow
     /// 此时 ScrollChanged 根本不会触发 —— 用户看到的就是"只有这一页, 也滑不动"。
     /// ★ 用 _commentRevealScheduled 合并: 连续滚动会反复调到这里, 没必要排几十个回调。
     /// </summary>
+    /// <summary>首屏评论分帧追加: 每帧补多少条(见 apply 处的说明)。</summary>
+    private const int CommentAppendChunk = 8;
+    /// <summary>首屏先同步放多少条(要够撑出一屏, 否则滚动条/自动补页判断都会失真)。</summary>
+    private const int CommentAppendFirstChunk = 8;
+
+    /// <summary>还没追加完的首屏评论(null = 没有待追加)。</summary>
+    private System.Collections.Generic.List<CommentItem>? _commentAppendPending;
+    private int _commentAppendNext;
+    private int _commentAppendVersion;
+
+    private void BeginCommentAppend(System.Collections.Generic.List<CommentItem> all, int from)
+    {
+        _commentAppendPending = all;
+        _commentAppendNext = from;
+        _commentAppendVersion = _commentListVersion;
+        ScheduleCommentAppendChunk();
+    }
+
+    private void ScheduleCommentAppendChunk()
+    {
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_closing) return;
+            var pending = _commentAppendPending;
+            if (pending == null) return;
+            // 期间又换了一次列表/换片: 这一批作废, 别把上一条视频的评论补进来
+            if (_commentAppendVersion != _commentListVersion)
+            {
+                _commentAppendPending = null;
+                return;
+            }
+            var end = Math.Min(_commentAppendNext + CommentAppendChunk, pending.Count);
+            for (; _commentAppendNext < end; _commentAppendNext++) _commentItems.Add(pending[_commentAppendNext]);
+            if (_commentAppendNext >= pending.Count)
+            {
+                _commentAppendPending = null;
+                QueueCommentContentWindow();
+                ScheduleCommentAutoLoad();
+                // 消息页定位评论: 等整页补完再滚, 否则会停在半截列表的坐标上
+                if (_pendingFocusRpid > 0) SchedulePendingCommentFocus();
+            }
+            else
+            {
+                ScheduleCommentAppendChunk();
+            }
+        }), System.Windows.Threading.DispatcherPriority.Background);
+    }
+
     private void ScheduleCommentAutoLoad()
     {
         if (_closing || _commentRevealScheduled) return;
+        // 首屏还在分帧追加: 此刻列表高度不代表最终高度, 现在判"到底"会多拉一页
+        if (_commentAppendPending != null) return;
         _commentRevealScheduled = true;
         Dispatcher.BeginInvoke(new Action(() =>
         {
@@ -988,6 +1054,8 @@ public partial class PlayerWindow : FluentWindow
 
     private bool _restoreScheduled;
     private bool _restoreForceLayout;
+    /// <summary>"跳滚后一张都没恢复"时的一次性补扫闸(见 RestoreVisibleCommentCardsNow)。</summary>
+    private bool _restoreRetryScheduled;
 
     private void RestoreVisibleCommentCardsNow(bool forceLayout = false)
     {
@@ -1009,14 +1077,23 @@ public partial class PlayerWindow : FluentWindow
             var restored = RestoreCommentBand(CommentWindow.RestoreNowTop(viewport),
                 CommentWindow.RestoreNowBottom(viewport), int.MaxValue);
 
-            // ★ 一张都没恢复出来, 但恢复带里确实压着已释放的卡片 ⇒ 坐标八成是陈旧的
-            //   (跳滚后布局未结清)。结清一次再扫; 只兜底这一次, 不会逐帧 UpdateLayout。
-            if (!forceLayout && restored == 0 && HasReleasedCardInRestoreBand(sv, viewport))
+            // ★ 一张都没恢复出来, 但恢复带里确实压着已释放的卡片 ⇒ 坐标多半是陈旧的
+            //   (跳滚/拖滚动条: ScrollChanged 在布局结清之前就发出, 这一轮拿到的还是旧坐标)。
+            //   ★★ 2026-12-09: 这里原来会 `sv.UpdateLayout()` **同步**结清布局再扫 ——
+            //   那会在滚动回调里跑一整轮布局, 级联触发 ScrollChanged 与整页重排
+            //   (实测 p95 1.2s)。现在改成: 排到 Loaded(布局/渲染之后)再扫**一次**,
+            //   既不在这里同步结算布局, 也不会让"End 键跳到底"留下约 120ms 的空占位。
+            //   ★ 只补一次: 递归进入时走 forceLayout 分支, 不会无限重排。
+            if (!forceLayout && restored == 0 && HasReleasedCardInRestoreBand(sv, viewport)
+                && !_restoreRetryScheduled)
             {
-                try { sv.UpdateLayout(); }
-                catch { /* 同上 */ }
-                RestoreCommentBand(CommentWindow.RestoreNowTop(viewport),
-                    CommentWindow.RestoreNowBottom(viewport), int.MaxValue);
+                _restoreRetryScheduled = true;
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+                {
+                    _restoreRetryScheduled = false;
+                    if (_closing) return;
+                    RestoreVisibleCommentCardsNow(forceLayout: true);
+                }));
             }
         }
         finally
@@ -1746,6 +1823,9 @@ public partial class PlayerWindow : FluentWindow
     private void SchedulePendingCommentFocus()
     {
         if (_closing || _pendingFocusRpid <= 0) return;
+        // ★ 首屏还在分帧追加: 目标可能只是"还没加进来", 这时去找会误判"首屏没命中"
+        //   而去翻页(PageUntilPendingFoundAsync)。等追加完由 ScheduleCommentAppendChunk 再调一次。
+        if (_commentAppendPending != null) return;
         // 楼中楼目标由 FocusNestedCommentAsync 单独处理, 不走"根评论列表"这条路
         if (_pendingFocusRootRpid > 0 && _pendingFocusRootRpid != _pendingFocusRpid) return;
         Dispatcher.BeginInvoke(new Action(TryApplyPendingCommentFocus),
