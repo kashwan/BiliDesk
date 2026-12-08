@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -467,11 +467,21 @@ public sealed class MpvPlayer : IDisposable
         try { handler?.Invoke(null, EventArgs.Empty); } catch { /* 订阅方自己负责 */ }
     }
 
+    /// <summary>进程线程数(诊断用; 拿不到返回 -1)。连开连关时用它看原生线程有没有回落。</summary>
+    private static int ProcessThreadCount()
+    {
+        try { using var p = System.Diagnostics.Process.GetCurrentProcess(); return p.Threads.Count; }
+        catch { return -1; }
+    }
+
     public void Dispose()
     {
         // ★ Interlocked: 两个线程并发 Dispose(快速连续关窗/窗口复用)会 double-free 原生句柄。
         if (Interlocked.Exchange(ref _disposeStarted, 1) != 0) return;
         _disposed = true;
+        // ★ 2026-12-09 诊断: 连开连关后"卡死"的现场没有栈, 只能靠各阶段耗时定位。
+        //   每次 Dispose 都在 player-debug 里留一行, 泄漏/卡住的那一次一眼能看出来。
+        var disposeStart = Environment.TickCount64;
         var eventThread = _eventThread;
         try { MpvNative.mpv_command_string(_handle, "quit"); } catch { }
 
@@ -485,15 +495,25 @@ public sealed class MpvPlayer : IDisposable
 
         // ★ 事件线程之外, 线程池里可能还有在途的 audio-add(它的 mpv_command 可能正卡在
         //   慢 CDN 上)。两者都退出后才能在同一句柄上 terminate_destroy。
-        if (eventExited && _audioIdle.Wait(2_000))
+        var audioIdle = false;
+        if (eventExited)
         {
-            try { MpvNative.mpv_terminate_destroy(_handle); } catch { }
-            return;
+            audioIdle = _audioIdle.Wait(2_000);
+            if (audioIdle)
+            {
+                try { MpvNative.mpv_terminate_destroy(_handle); } catch { }
+                _log?.Invoke($"[mpv] dispose 完成: eventThread=yes audioIdle=yes 用时={Environment.TickCount64 - disposeStart}ms 进程线程={ProcessThreadCount()}\n");
+                return;
+            }
+        }
+        else
+        {
+            _log?.Invoke($"[mpv] dispose: 事件线程 3.5s 内未退出 (用时={Environment.TickCount64 - disposeStart}ms)\n");
         }
 
         // 等不到就转后台继续等: 运行期不会持续泄漏句柄, 进程关闭时随进程回收。
         var handle = _handle;
-        _log?.Invoke("[mpv] 事件线程/在途命令未在超时内退出, 转后台等待后再 terminate_destroy\n");
+        _log?.Invoke($"[mpv] 事件线程/在途命令未在超时内退出, 转后台等待后再 terminate_destroy (eventExited={eventExited} audioIdle={audioIdle})\n");
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -27,6 +27,10 @@ public partial class PlayerWindow : FluentWindow
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        // ★ 2026-12-09 诊断: 这里是**同步**跑在 UI 线程上的关窗前半段(读进度/停定时器/
+        //   摘覆盖层), 连开连关时最容易在这里看出卡顿来源。
+        using var _op = DiagnosticsState.BeginUiOperation("播放器关窗(同步部分)");
+
         // ★ 必须在最前面: 下面会把全屏态(WindowStyle/WindowState)还原成普通窗口,
         //   之后再读几何就变成了还原后的值, 记忆会失效。
         SavePlayerWindowPlacement();
@@ -190,16 +194,25 @@ public partial class PlayerWindow : FluentWindow
 
         // mpv 已终止、wid 钩子已卸载, 此时销毁 HwndHost 才是安全的。
         // (VideoView 是 DependencyObject, 只能在 UI 线程操作)
-        try { VideoView.OverlayContent = null; } catch { }
-        // 释放 VideoView 自己持有的原生子窗口 + OverlayWindow
-        try { VideoView.Dispose(); } catch { }
+        using (DiagnosticsState.BeginUiOperation("播放器释放视频宿主"))
+        {
+            try { VideoView.OverlayContent = null; } catch { }
+            // 释放 VideoView 自己持有的原生子窗口 + OverlayWindow
+            try { VideoView.Dispose(); } catch { }
+        }
 
         _teardownDone = true;
-        try { Close(); } catch { /* 应用可能已在退出 */ }
+        using (DiagnosticsState.BeginUiOperation("播放器最终 Close"))
+        {
+            try { Close(); } catch { /* 应用可能已在退出 */ }
+        }
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        // ★ 2026-12-09 诊断: 这段现在真的会执行(见 OnClosing 的重入闸说明),
+        //   里面有 ReleaseHeavyContent / MemoryTrim 等一次性重活。
+        using var _op = DiagnosticsState.BeginUiOperation("播放器关窗(收尾)");
         _closing = true;
         // 弹出式评论卡片是播放器的附属窗: 播放器关闭时一并关掉(owned 窗也会自动关, 这里显式兜底)
         CloseCommentCard();
@@ -249,8 +262,18 @@ public partial class PlayerWindow : FluentWindow
         // 主动松掉"占地大"的那几处引用, 再请求一次回收 + 把空出来的物理页交还系统。
         // 顺序不能反: 先松引用, 紧接着那次回收才有东西可收 —— 对用户就是"关掉视频内存数字马上掉"。
         ReleaseHeavyContent();
-        PlayerLog.Flush();
-        MemoryTrim.RequestTrimAndRelease();
+        // ★ 只请求、不等待: 这里是 UI 线程(OnClosed), 等后台写盘最多 2 秒 ——
+        //   连开连关时每关一次卡 2 秒, 正是"关几个视频就卡死"的体感来源之一。
+        //   进程还活着, 日志晚几百毫秒落盘没有任何影响; 退出路径仍走 App.OnExit 的 Flush。
+        PlayerLog.RequestFlushOnly();
+        // ★★★ 2026-12-09 修"连开连关几个视频后卡死": 这里原来是无条件
+        //   RequestTrimAndRelease() —— 那是"阻塞式 GC(gen2 + LOH 压缩)+ 交还工作集",
+        //   堆越大停得越久(实测现场私有内存 759MB)。用户连开十几个视频时, 每关一个
+        //   就压一次全量 GC, 再叠加 EmptyWorkingSet 让后面每一次点击都付整页软缺页 ——
+        //   表现就是越来越卡、最后像死机。
+        //   ⇒ 改走带**冷却(60s)与水位(180MB)** 的空闲回收: 同一次连关只会真收一两次,
+        //     其余时候只是普通托管回收; 用户不再操作后仍有那一次真正的交还。
+        MemoryTrim.RequestIdleRelease(windowVisible: false);
         // 把焦点/激活权交还主窗口, 避免关闭后主界面不响应输入。
         // 但如果此刻已经有新的播放器窗口接管(_window 已指向别人), 就绝不能抢焦点 ——
         // 否则新窗口会被挤到后台, 看起来就像"点了视频又立刻退出了"。

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Threading;
 using System.Windows.Threading;
@@ -103,14 +103,50 @@ public sealed class UiFreezeWatchdog
     /// <summary>冻结次数(给导出诊断报告用)。</summary>
     public int FreezeCount => Volatile.Read(ref _freezeCount);
 
+    /// <summary>心跳间隔(毫秒)。见 <see cref="WriteHeartbeat"/>。</summary>
+    private const int HeartbeatMs = 60_000;
+
     /// <summary>探测循环(跑在后台线程上)。</summary>
     private void ProbeLoop()
     {
+        var lastHeartbeat = Environment.TickCount64;
         while (!_stopping)
         {
             ProbeOnce();
+            var now = Environment.TickCount64;
+            if (now - lastHeartbeat >= HeartbeatMs)
+            {
+                lastHeartbeat = now;
+                WriteHeartbeat();
+            }
             try { Thread.Sleep(ProbeIntervalMs); }
             catch { break; }
+        }
+    }
+
+    /// <summary>
+    /// 每分钟一条"体检"日志(2026-12-09 新增)。
+    ///
+    /// ★ 为什么需要: 用户报"连开连关视频后卡死", 但冻结看门狗那次**没报**(UI 线程可能只是慢),
+    ///   事后只剩"内存/线程涨了多少"这一个线索。把进程计数器定期写进日志, 就能看出
+    ///   每次开关播放器之后 线程数/句柄数/私有内存 是不是只涨不落 ——
+    ///   若是, 说明原生资源没释放; 若平稳, 说明问题在别处(锁/渲染/GC)。
+    /// ★ 只读计数器, 不做 GC、不加锁, 本身不会影响被测对象。
+    /// </summary>
+    private void WriteHeartbeat()
+    {
+        try
+        {
+            using var proc = Process.GetCurrentProcess();
+            var op = DiagnosticsState.CurrentUiOperation ?? "-";
+            PlayerLog.Write(
+                $"[心跳] 线程={proc.Threads.Count} 句柄={proc.HandleCount} " +
+                $"工作集={proc.WorkingSet64 / (1024 * 1024)}MB 私有={proc.PrivateMemorySize64 / (1024 * 1024)}MB " +
+                $"托管={GC.GetTotalMemory(forceFullCollection: false) / (1024 * 1024)}MB UI={op}\n");
+        }
+        catch
+        {
+            // 拿不到就跳过这一分钟
         }
     }
 
@@ -256,7 +292,7 @@ public sealed class UiFreezeWatchdog
                 $"工作集 = {proc.WorkingSet64 / (1024.0 * 1024):0.0} MB\n" +
                 $"私有内存 = {proc.PrivateMemorySize64 / (1024.0 * 1024):0.0} MB\n" +
                 $"线程池 = 线程 {ThreadPool.ThreadCount} / 排队 {ThreadPool.PendingWorkItemCount}\n" +
-                $"进程线程数 = {proc.Threads.Count}";
+                $"进程线程数 = {proc.Threads.Count} / 句柄数 = {proc.HandleCount}";
         }
         catch (Exception ex)
         {

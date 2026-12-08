@@ -108,6 +108,13 @@ public static class PlayerLog
         WriterSignal.Set();
     }
 
+    /// <summary>
+    /// 只把缓冲交给后台线程、**不等待**。给"在 UI 线程上发起"的调用点用
+    /// (播放器关窗): 那里等 2 秒就是用户能感觉到的卡顿, 而进程还没退出, 晚一点落盘没影响。
+    /// 进程退出路径仍用 <see cref="Flush"/>(那里必须等)。
+    /// </summary>
+    public static void RequestFlushOnly() => RequestFlush();
+
     private static void WriterLoop()
     {
         while (true)

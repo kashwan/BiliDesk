@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -141,6 +141,9 @@ public class PlayerService
     /// </summary>
     private void Play(string? title, Action<PlayerWindow> start)
     {
+        // ★ 2026-12-09 诊断: 新建播放器窗口要同步调用 libmpv 初始化 + WPF 建窗,
+        //   是"点开视频就卡一下"的候选路径。冻结报告会带上这个标记。
+        using var _op = DiagnosticsState.BeginUiOperation("打开播放器窗口");
         var win = GetOrCreateWindow();
         if (win == null) return;
 
