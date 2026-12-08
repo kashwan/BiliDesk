@@ -48,7 +48,7 @@
                              触发器改的是 Button.Background, 不这样接的话底色永远不跟着变。 -->
                         <Border x:Name="Bd" CornerRadius="6"
                                 Background="{TemplateBinding Background}"
-                                BorderThickness="1"
+                                BorderThickness="{DynamicResource HairlineThickness}"
                                 BorderBrush="Transparent">
                             <!-- ★ Foreground 不在 ContentPresenter 上写死: 它靠继承从按钮拿,
                                  触发器改 Button.Foreground 时文字才会跟着变色
@@ -158,7 +158,7 @@
                 <!-- ===== 错误 ===== -->
                 <Border Margin="0,20,0,0" Padding="14,10" CornerRadius="8"
                         Background="{DynamicResource InfoBarBackgroundBrush}"
-                        BorderBrush="{DynamicResource AccentBorderFillBrush}" BorderThickness="1"
+                        BorderBrush="{DynamicResource AccentBorderFillBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                         Visibility="{Binding Error, Converter={StaticResource StrToVis}}">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE7BA;" Foreground="{DynamicResource AccentTextBrush}"

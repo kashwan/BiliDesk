@@ -204,7 +204,7 @@
                     <Border x:Name="StickyTabBar" Grid.Column="0"
                             VerticalAlignment="Top" HorizontalAlignment="Left"
                             Background="Transparent"
-                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                             CornerRadius="22" Padding="5">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton GroupName="HistoryKind" Style="{StaticResource SettingsTabStyle}"
@@ -287,7 +287,7 @@
             <!-- 已选计数 + 批量进度: 标题滚走之后, 这里是唯一常驻的反馈 -->
             <Border HorizontalAlignment="Right" Margin="0,0,0,8"
                     Background="{DynamicResource FlyoutBackgroundBrush}"
-                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                     CornerRadius="10" Padding="10,5"
                     Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
                 <StackPanel>

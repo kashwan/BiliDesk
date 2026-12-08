@@ -26,7 +26,7 @@
         <Border x:Name="Bd"
                 CornerRadius="{Binding ShapeRadius, RelativeSource={RelativeSource AncestorType=UserControl}}"
                 Background="{DynamicResource ControlFillDefaultBrush}"
-                BorderBrush="Transparent" BorderThickness="1" />
+                BorderBrush="Transparent" BorderThickness="{DynamicResource HairlineThickness}" />
 
         <!-- 放大镜: 纯装饰, 不参与命中测试。
              收起态水平居中(方块里), 展开时由 code-behind 切到左端(输入框图标位)。 -->

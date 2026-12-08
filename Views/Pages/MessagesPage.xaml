@@ -223,7 +223,7 @@
                 <!-- 左: 会话列表。
                      ★ 底色用 PanelBackgroundBrush: 通栏大面板, 亚克力下跟着半透明透出材质 -->
                 <Border Grid.Column="0" Background="{DynamicResource PanelBackgroundBrush}"
-                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
+                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineRight}">
                     <Grid>
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Visibility="{Binding Loading, Converter={StaticResource BoolToVis}}">
@@ -350,7 +350,7 @@
 
                     <!-- 会话标题 -->
                     <Border Grid.Row="0" Padding="20,12" BorderBrush="{DynamicResource DividerBrush}"
-                            BorderThickness="0,0,0,1">
+                            BorderThickness="{DynamicResource HairlineBottom}">
                         <TextBlock Text="{Binding CurrentTitle}" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis"
                                    Visibility="{Binding HasCurrent, Converter={StaticResource BoolToVis}}" />
@@ -486,7 +486,7 @@
                                                                         Value="{DynamicResource CardBackgroundBrush}" />
                                                                 <Setter Property="BorderBrush"
                                                                         Value="{DynamicResource CardBorderBrush}" />
-                                                                <Setter Property="BorderThickness" Value="1" />
+                                                                <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
                                                             </Style>
                                                         </Border.Style>
                                                         <controls:MessageText Content="{Binding Text}"
@@ -528,7 +528,7 @@
                                                             CornerRadius="8" ClipToBounds="True"
                                                             Background="{DynamicResource CardBackgroundBrush}"
                                                             BorderBrush="{DynamicResource CardBorderBrush}"
-                                                            BorderThickness="1" Cursor="Hand"
+                                                            BorderThickness="{DynamicResource HairlineThickness}" Cursor="Hand"
                                                             ToolTip="{Binding Share.Url}"
                                                             MouseLeftButtonUp="OnMessageShareClick"
                                                             Visibility="{Binding IsShare, Converter={StaticResource BoolToVis}}">
@@ -641,7 +641,7 @@
                                                             CornerRadius="8" ClipToBounds="True"
                                                             Background="{DynamicResource CardBackgroundBrush}"
                                                             BorderBrush="{DynamicResource CardBorderBrush}"
-                                                            BorderThickness="1" Cursor="Hand"
+                                                            BorderThickness="{DynamicResource HairlineThickness}" Cursor="Hand"
                                                             ToolTip="{Binding Share.Url}"
                                                             MouseLeftButtonUp="OnMessageShareClick"
                                                             Visibility="{Binding IsShare, Converter={StaticResource BoolToVis}}">
@@ -727,7 +727,7 @@
 
                     <!-- 表情面板(内嵌, 不用 Popup —— 见 PopupToggle 的"点一下收不起来"那套坑) -->
                     <Border Grid.Row="2" MaxHeight="196" Padding="12,10"
-                            BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0"
+                            BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineTop}"
                             Background="{DynamicResource PanelBackgroundBrush}"
                             Visibility="{Binding EmojiPanelOpen, Converter={StaticResource BoolToVis}}">
                         <Grid>
@@ -793,7 +793,7 @@
 
                     <!-- 输入区 -->
                     <Border Grid.Row="3" Padding="16,12" BorderBrush="{DynamicResource DividerBrush}"
-                            BorderThickness="0,1,0,0">
+                            BorderThickness="{DynamicResource HairlineTop}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -897,7 +897,7 @@
                                 <Border CornerRadius="10" Padding="14,12" Margin="0,0,0,10"
                                         Background="{DynamicResource CardBackgroundBrush}"
                                         BorderBrush="{DynamicResource CardBorderBrush}"
-                                        BorderThickness="1" Cursor="Hand"
+                                        BorderThickness="{DynamicResource HairlineThickness}" Cursor="Hand"
                                         MouseLeftButtonUp="OnFeedItemClick"
                                         ToolTip="{Binding ContextUri}">
                                     <Grid>

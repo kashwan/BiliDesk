@@ -61,7 +61,7 @@
         <Border x:Name="Shell" Padding="14,9,48,9" CornerRadius="8"
                 IsHitTestVisible="False"
                 Background="{DynamicResource ToastBackgroundBrush}"
-                BorderBrush="{DynamicResource ToastBorderBrush}" BorderThickness="1">
+                BorderBrush="{DynamicResource ToastBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />

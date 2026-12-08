@@ -182,7 +182,7 @@
                     条目会糊成一片; 一条 1px 的淡线在任何主题下都分得清。
                   ★ 只改**列表页**: 详情页(CommentDetailCard 那套)有自己的模板, 不受影响。
             -->
-            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineBottom}"
                     Padding="0,10,0,10">
             <Grid>
             <Grid.ColumnDefinitions>
@@ -290,7 +290,7 @@
                      ★ 每条是"用户名 [UP]：正文"的一行混排(前缀由 CommentText 内联, 见 ReplyPrefix)。 -->
                 <Border Margin="0,8,0,0" Padding="8,6" CornerRadius="6"
                         Background="{DynamicResource ControlFillDefaultBrush}"
-                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
+                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                         Cursor="Hand"
                         PreviewMouseLeftButtonDown="OnReplyBoxPress"
                         PreviewMouseLeftButtonUp="OnReplyBoxClick"
@@ -658,7 +658,7 @@
              Esc 键关播放器的键盘路径不受影响(走 HandleBackRequest 那一套)。
              浅底 + 细分隔线, 与主窗口的观感统一。 -->
         <Border x:Name="TopBar" Grid.Row="0" Background="{DynamicResource AppBackgroundBrush}"
-                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineBottom}">
             <Grid>
                 <Grid.Style>
                     <Style TargetType="Grid">
@@ -927,7 +927,7 @@
                                     VerticalAlignment="Bottom"
                                     Margin="24,0,24,92" Padding="12,6"
                                     CornerRadius="6" Background="#B30A0B0F"
-                                    BorderBrush="#1FFFFFFF" BorderThickness="1"
+                                    BorderBrush="#1FFFFFFF" BorderThickness="{DynamicResource HairlineThickness}"
                                     IsHitTestVisible="False" Visibility="Collapsed">
                                 <TextBlock x:Name="SubtitleText"
                                            Foreground="White" FontSize="{DynamicResource Fs200}" FontWeight="SemiBold"
@@ -1334,7 +1334,7 @@
                                     <Border x:Name="EndAutoPanel" HorizontalAlignment="Right" VerticalAlignment="Top"
                                             Margin="0,16,16,0" Padding="10,8" CornerRadius="12"
                                             Background="#E616171C" BorderBrush="#26FFFFFF"
-                                            BorderThickness="1" Panel.ZIndex="5"
+                                            BorderThickness="{DynamicResource HairlineThickness}" Panel.ZIndex="5"
                                             Visibility="Collapsed">
                                         <StackPanel>
                                             <StackPanel Orientation="Horizontal">
@@ -1397,7 +1397,7 @@
                                  保证它不吃掉视频区的手势与滚轮。 -->
                             <Border x:Name="VolumeOsd" HorizontalAlignment="Center" VerticalAlignment="Center"
                                     Padding="14,10" CornerRadius="12"
-                                    Background="#CC0A0B0F" BorderBrush="#24FFFFFF" BorderThickness="1"
+                                    Background="#CC0A0B0F" BorderBrush="#24FFFFFF" BorderThickness="{DynamicResource HairlineThickness}"
                                     IsHitTestVisible="False"
                                     Visibility="Collapsed" Opacity="0" Panel.ZIndex="98">
                                 <StackPanel Orientation="Horizontal">
@@ -1425,7 +1425,7 @@
                                  ★ ZIndex=98 与音量提示同级: 位置不重叠, 不必分高下。 -->
                             <Border x:Name="SpeedOsd" HorizontalAlignment="Center" VerticalAlignment="Top"
                                     Margin="0,90,0,0" Padding="12,6" CornerRadius="12"
-                                    Background="#CC0A0B0F" BorderBrush="#24FFFFFF" BorderThickness="1"
+                                    Background="#CC0A0B0F" BorderBrush="#24FFFFFF" BorderThickness="{DynamicResource HairlineThickness}"
                                     IsHitTestVisible="False"
                                     Visibility="Collapsed" Opacity="0" Panel.ZIndex="98">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -1514,7 +1514,7 @@
                                 <!-- 玻璃面板本体 -->
                                 <Border CornerRadius="14"
                                         Background="{StaticResource PlayerGlassPanelBrush}"
-                                        BorderBrush="#1FFFFFFF" BorderThickness="1"
+                                        BorderBrush="#1FFFFFFF" BorderThickness="{DynamicResource HairlineThickness}"
                                         Padding="10,8,10,8">
                                     <StackPanel>
                                         <!-- 进度条(按住任意位置即可拖动/跳转, 2026-11-20)。
@@ -1640,7 +1640,7 @@
                                                                             CornerRadius="6"
                                                                             Background="#CC000000"
                                                                             BorderBrush="#26FFFFFF"
-                                                                            BorderThickness="1">
+                                                                            BorderThickness="{DynamicResource HairlineThickness}">
                                                                         <TextBlock x:Name="ProgressHintTimeOverlay" Text="00:00"
                                                                                    Foreground="White" FontSize="{DynamicResource Fs130}"
                                                                                    FontWeight="SemiBold"
@@ -1656,7 +1656,7 @@
                                                              ★ 与 ProgressHintTimeOverlay 互斥(见 SetThumbFrameVisible)。 -->
                                                         <Border x:Name="ProgressHintTextChip"
                                                                 Background="#CC000000" BorderBrush="#33FFFFFF"
-                                                                BorderThickness="1" CornerRadius="6"
+                                                                BorderThickness="{DynamicResource HairlineThickness}" CornerRadius="6"
                                                                 Padding="9,3" HorizontalAlignment="Center">
                                                             <TextBlock x:Name="ProgressHintText" Text="00:00"
                                                                        Foreground="White" FontSize="{DynamicResource Fs130}"
@@ -1672,7 +1672,7 @@
                                                         <Border x:Name="ProgressHintChapterChip"
                                                                 Visibility="Collapsed"
                                                                 Background="#B3000000" BorderBrush="#26FFFFFF"
-                                                                BorderThickness="1" CornerRadius="6"
+                                                                BorderThickness="{DynamicResource HairlineThickness}" CornerRadius="6"
                                                                 Padding="8,2" Margin="0,4,0,0"
                                                                 MaxWidth="192" HorizontalAlignment="Center">
                                                             <TextBlock x:Name="ProgressHintChapter" Text=""
@@ -2058,7 +2058,7 @@
                                                 ClipToBounds="False">
                                             <Border x:Name="VolumePctHint" Visibility="Collapsed"
                                                     Background="#E6121318" BorderBrush="#26FFFFFF"
-                                                    BorderThickness="1" CornerRadius="8" Padding="8,3">
+                                                    BorderThickness="{DynamicResource HairlineThickness}" CornerRadius="8" Padding="8,3">
                                                 <TextBlock x:Name="VolumePctText" Text="80%"
                                                            Foreground="White" FontSize="{DynamicResource Fs120}"
                                                            HorizontalAlignment="Center" />
@@ -2198,7 +2198,7 @@
                             <Border x:Name="MiniWindowBar" VerticalAlignment="Top" HorizontalAlignment="Right"
                                     Margin="10,10,10,0" Visibility="Collapsed" Cursor="Arrow"
                                     CornerRadius="8" Background="#C0121318"
-                                    BorderBrush="#26FFFFFF" BorderThickness="1">
+                                    BorderBrush="#26FFFFFF" BorderThickness="{DynamicResource HairlineThickness}">
                                 <StackPanel Orientation="Horizontal">
                                     <Button x:Name="BtnMiniRestore" Style="{StaticResource PlayerIconBtn}"
                                             Click="OnMiniRestoreClick" ToolTip="还原 (Esc)">
@@ -2221,7 +2221,7 @@
             <Grid x:Name="InfoPanel" Grid.Column="1" Background="{DynamicResource AppBackgroundBrush}">
 
 
-                <Border x:Name="InfoContentHost" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0">
+                <Border x:Name="InfoContentHost" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineLeft}">
                     <!-- ★ 悬浮滚动条(OverlayScrollViewerStyle): 评论加载中列表变短时,
                          滚动条消失不该把内容区撑宽 18px(用户报"标题/UP 主整块横向抖一下")。
                          见 Styles.xaml 该样式的说明。 -->
@@ -2269,7 +2269,7 @@
                             </StackPanel>
                             <!-- UP 主卡片 -->
                             <Border Background="{DynamicResource CardBackgroundBrush}"
-                                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                                     CornerRadius="10" Padding="14,12" Margin="0,16,0,0">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -2538,7 +2538,7 @@
 
                             <!-- Tab 简介/评论 -->
                             <Border Margin="0,18,0,0" BorderBrush="{DynamicResource DividerBrush}"
-                                    BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                                    BorderThickness="{DynamicResource HairlineTop}" Padding="0,10,0,0">
                                 <Grid x:Name="ContentTabRow" Loaded="OnContentTabRowLoaded"
                                       IsVisibleChanged="OnContentTabRowIsVisibleChanged">
                                     <Grid.ColumnDefinitions>
@@ -2690,7 +2690,7 @@
                                        Placement="Bottom" StaysOpen="False" AllowsTransparency="True"
                                        PopupAnimation="Fade" Closed="OnPagesPopupClosed">
                                     <Border Background="{DynamicResource OverlaySurfaceBrush}"
-                                            CornerRadius="10" BorderThickness="1"
+                                            CornerRadius="10" BorderThickness="{DynamicResource HairlineThickness}"
                                             BorderBrush="{DynamicResource FlyoutBorderBrush}"
                                             Width="300" MaxHeight="420">
                                         <Border.Effect>
@@ -2862,7 +2862,7 @@
                                            标题会被压成两三行, 反而看不清"这是哪个视频"。 -->
                                     <StackPanel x:Name="RelatedPanel" Visibility="Collapsed" Margin="0,16,0,0">
                                         <Border BorderBrush="{DynamicResource DividerBrush}"
-                                                BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                                                BorderThickness="{DynamicResource HairlineTop}" Padding="0,12,0,0">
                                             <DockPanel>
                                                 <StackPanel DockPanel.Dock="Right"
                                                             Orientation="Horizontal" VerticalAlignment="Center">
@@ -3170,7 +3170,7 @@
                                                                  一条 DividerBrush 细线能明确切开"这一条"和"下一条"。
                                                                  最后一条也带线, 正好当"展开更多"之前的分区线。 -->
                                                             <Border BorderBrush="{DynamicResource DividerBrush}"
-                                                                    BorderThickness="0,0,0,1"
+                                                                    BorderThickness="{DynamicResource HairlineBottom}"
                                                                     Padding="0,0,0,12" Margin="0,0,0,8">
                                                             <Grid>
                                                                 <Grid.ColumnDefinitions>
@@ -3260,7 +3260,7 @@
                      ★ 放在 InfoPanel 里面(而不是另起一列): 全屏 / 铺满窗口时
                        ApplyInfoPanelState() 只认 InfoPanel 的显隐, 放外面会留在屏幕上。 -->
                 <Border x:Name="LiveChatPanel" Visibility="Collapsed"
-                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0">
+                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineLeft}">
                   <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -3272,7 +3272,7 @@
 
                     <!-- ===== 主播信息(2026-11-13): 头像/昵称可点进 UP 主主页 ===== -->
                     <Border Grid.Row="0" BorderBrush="{DynamicResource DividerBrush}"
-                            BorderThickness="0,0,0,1" Padding="14,12">
+                            BorderThickness="{DynamicResource HairlineBottom}" Padding="14,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -3312,7 +3312,7 @@
                     </Border>
 
                     <Border Grid.Row="1" BorderBrush="{DynamicResource DividerBrush}"
-                            BorderThickness="0,0,0,1" Padding="16,10">
+                            BorderThickness="{DynamicResource HairlineBottom}" Padding="16,10">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="直播弹幕" FontSize="{DynamicResource Fs140}" FontWeight="SemiBold" />
                             <TextBlock x:Name="LiveChatHintText" Style="{StaticResource MetaTextStyle}"
@@ -3352,7 +3352,7 @@
                             <DataTemplate>
                                 <!-- 胶囊气泡: 与参考图一致, 每条消息独立圆角底衬 -->
                                 <Border CornerRadius="12" Background="{DynamicResource CardBackgroundBrush}"
-                                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                                         Padding="10,7" Margin="10,2,10,4">
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -3395,7 +3395,7 @@
                          ★ 用 FluentTextBoxStyle 但把高度/内边距压到单行尺寸; 占位提示是叠在
                            输入框上的 TextBlock(TextBox 本身没有 Placeholder), 由代码控制显隐。 -->
                     <Border Grid.Row="3" BorderBrush="{DynamicResource DividerBrush}"
-                            BorderThickness="0,1,0,0" Padding="12,10">
+                            BorderThickness="{DynamicResource HairlineTop}" Padding="12,10">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -3456,7 +3456,7 @@
                     </Grid.RowDefinitions>
 
                     <!-- 头部: 合集标题 + 集数 + 关闭。左边留 1px 竖线, 与信息栏的分隔线对齐 -->
-                    <Border Grid.Row="0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
+                    <Border Grid.Row="0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineLeft}"
                             Padding="20,18,14,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -3551,7 +3551,7 @@
                                                             Value="{DynamicResource AccentSoftFillBrush}" />
                                                     <Setter TargetName="Bd" Property="BorderBrush"
                                                             Value="{DynamicResource AccentBorderFillBrush}" />
-                                                    <Setter TargetName="Bd" Property="BorderThickness" Value="1" />
+                                                    <Setter TargetName="Bd" Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -3636,7 +3636,7 @@
                     </ListBox>
 
                     <!-- 底部: 加载中/错误提示。放在底部而不是顶部, 免得加载时列表区域高度跳一下 -->
-                    <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineLeft}"
                             Padding="20,10,20,14">
                         <StackPanel Orientation="Horizontal">
                             <controls:LoadingRing x:Name="SeasonLoadingRing" Width="14" Height="14"
@@ -3661,7 +3661,7 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Border Grid.Row="0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
+                    <Border Grid.Row="0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineLeft}"
                             Padding="20,18,14,12">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -3730,7 +3730,7 @@
                                                             Value="{DynamicResource AccentSoftFillBrush}" />
                                                     <Setter TargetName="Bd" Property="BorderBrush"
                                                             Value="{DynamicResource AccentBorderFillBrush}" />
-                                                    <Setter TargetName="Bd" Property="BorderThickness" Value="1" />
+                                                    <Setter TargetName="Bd" Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -3774,7 +3774,7 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
 
-                    <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0"
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineLeft}"
                             Padding="20,10,20,14">
                         <TextBlock x:Name="PlayOrderHint" Style="{StaticResource MetaTextStyle}"
                                    Text="点任意视频，从它继续按顺序播放" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
@@ -3889,7 +3889,7 @@
                 <Border x:Name="CommentComposerPanel" Grid.Row="0" Visibility="Collapsed"
                         VerticalAlignment="Bottom" Margin="12,0,70,12"
                         Background="{DynamicResource OverlaySurfaceBrush}"
-                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                         CornerRadius="10" Padding="12">
                     <!-- 右侧 Margin 70: 给 FAB 留位 —— 展开态 FAB(变收起箭头)悬在面板右上角,
                          不去挡面板里右下的"发表"按钮(2026-11-01 探针截图发现遮挡)。 -->
@@ -3980,7 +3980,7 @@
                 <Border x:Name="LocalToastBorder" HorizontalAlignment="Right" VerticalAlignment="Top"
                         Margin="0,12,12,0" Padding="12,7" CornerRadius="6"
                         Background="{DynamicResource InfoBarBackgroundBrush}"
-                        BorderBrush="{DynamicResource AccentBorderFillBrush}" BorderThickness="1"
+                        BorderBrush="{DynamicResource AccentBorderFillBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                         Visibility="Collapsed" Opacity="0" IsHitTestVisible="False">
                     <TextBlock x:Name="LocalToastText" FontSize="{DynamicResource Fs120}"
                                Foreground="{DynamicResource TextPrimaryBrush}" />

@@ -13,7 +13,7 @@
         <Style x:Key="FilterCapsuleStyle" TargetType="Border">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
             <Setter Property="CornerRadius" Value="22" />
             <Setter Property="Padding" Value="5" />
         </Style>
@@ -117,7 +117,7 @@
                 <!-- 错误 / 风控提示 -->
                 <Border Grid.Row="0" Margin="20,0,20,8" Padding="14,10" CornerRadius="8"
                         Background="{DynamicResource InfoBarBackgroundBrush}"
-                        BorderBrush="{DynamicResource AccentBorderFillBrush}" BorderThickness="1"
+                        BorderBrush="{DynamicResource AccentBorderFillBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                         Visibility="{Binding Error, Converter={StaticResource StrToVis}}">
                     <StackPanel>
                         <StackPanel Orientation="Horizontal">
@@ -309,7 +309,7 @@
                 <Border x:Name="SearchContentBox" Grid.Row="1" Margin="0,10,0,0" Opacity="0"
                         CornerRadius="10"
                         Background="{DynamicResource FlyoutBackgroundBrush}"
-                        BorderBrush="{DynamicResource FlyoutBorderBrush}" BorderThickness="1">
+                        BorderBrush="{DynamicResource FlyoutBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}">
                     <ScrollViewer x:Name="SearchCardScroll" Margin="0,0,4,0"
                                   VerticalScrollBarVisibility="Hidden"
                                   HorizontalScrollBarVisibility="Disabled">

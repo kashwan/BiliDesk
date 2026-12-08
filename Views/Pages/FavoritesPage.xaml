@@ -160,7 +160,7 @@
                          (太透糊字 / 全不透明死白都不行, 见 ThemeService)。 -->
                     <Border HorizontalAlignment="Left"
                             Background="Transparent"
-                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                             CornerRadius="22" Padding="5">
                         <StackPanel Orientation="Horizontal">
                             <!-- 主条: 只放 VisibleFolders(划分在代码后置完成) -->
@@ -214,7 +214,7 @@
                            Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade"
                            StaysOpen="False">
                         <Border Background="{DynamicResource FlyoutBackgroundBrush}"
-                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                                 CornerRadius="12" Padding="10" Margin="8" MaxWidth="560">
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.14" />
@@ -315,7 +315,7 @@
             <!-- 已选计数 + 批量进度: 标题滚走之后, 这里是唯一常驻的反馈 -->
             <Border HorizontalAlignment="Right" Margin="0,0,0,8"
                     Background="{DynamicResource FlyoutBackgroundBrush}"
-                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                     CornerRadius="10" Padding="10,5"
                     Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
                 <StackPanel>

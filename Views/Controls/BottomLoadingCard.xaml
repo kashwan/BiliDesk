@@ -7,7 +7,7 @@
              Margin="0,0,0,20" Panel.ZIndex="15" Visibility="Collapsed">
     <!-- 底部半透明加载小窗口: 转圈 + 文案。宿主页面把它放在滚动区之外固定吸附底部。 -->
     <Border Background="{DynamicResource LoadingCardBackgroundBrush}"
-            BorderBrush="{DynamicResource LoadingCardBorderBrush}" BorderThickness="1"
+            BorderBrush="{DynamicResource LoadingCardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
             CornerRadius="12" Padding="14,9">
         <Border.Effect>
             <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270"

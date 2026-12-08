@@ -41,7 +41,7 @@
         </Grid.ColumnDefinitions>
 
         <!-- ============ 饱和度 × 明度 方块 ============ -->
-        <Border Grid.Column="0" CornerRadius="8" BorderThickness="1"
+        <Border Grid.Column="0" CornerRadius="8" BorderThickness="{DynamicResource HairlineThickness}"
                 BorderBrush="{DynamicResource InputBorderBrush}">
             <!-- Background=Transparent 是**必须**的: Grid 默认没有背景画刷, 那样整块区域
                  不参与命中测试, 点在色块上不会有反应(只有叠在上面的 Rectangle 算数,
@@ -93,7 +93,7 @@
         </Border>
 
         <!-- ============ 色相竖条 ============ -->
-        <Border Grid.Column="2" CornerRadius="6" BorderThickness="1"
+        <Border Grid.Column="2" CornerRadius="6" BorderThickness="{DynamicResource HairlineThickness}"
                 BorderBrush="{DynamicResource InputBorderBrush}">
             <Grid x:Name="HueHost" Background="Transparent" Cursor="Hand"
                   MouseLeftButtonDown="OnHueDown" MouseMove="OnHueMove" MouseLeftButtonUp="OnHueUp"

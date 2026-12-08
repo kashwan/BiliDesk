@@ -68,7 +68,7 @@
         <!-- ==================== 更新说明 ==================== -->
         <Border Grid.Row="1" Margin="0,16,0,0" CornerRadius="12" Padding="20,14,14,14"
                 Background="{DynamicResource CardBackgroundBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

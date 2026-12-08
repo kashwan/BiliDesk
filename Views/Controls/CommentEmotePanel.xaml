@@ -44,7 +44,7 @@
          ★ 三种状态(加载 / 错误 / 表情墙)由代码切换可见性, 不走绑定 ——
            面板没有 DataContext, 绑 ElementName 到控件属性还要额外的通知管道, 不值当。 -->
     <Border x:Name="Root" Visibility="Collapsed" MaxHeight="196" Padding="10,8"
-            BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+            BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineTop}">
         <Grid>
             <StackPanel x:Name="LoadingPanel" HorizontalAlignment="Center" VerticalAlignment="Center"
                         Visibility="Collapsed">

@@ -29,7 +29,7 @@
 
         <Border Grid.Row="2" Margin="0,16,0,0" CornerRadius="10" Padding="20,16"
                 Background="{DynamicResource CardBackgroundBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,0,8,0">
                 <controls:DisclaimerView />
             </ScrollViewer>

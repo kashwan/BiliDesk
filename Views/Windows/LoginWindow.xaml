@@ -19,7 +19,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
             <!-- 左 19 / 右 22: 左边让给框内的图标, 右边让给"显示/隐藏密码"按钮。
                  共用样式把这个 Padding 既当外边距又当内边距用(见文末注释), 所以正文起点 = 19*2+3 = 41 -->
             <Setter Property="Padding" Value="19,8,22,8" />
@@ -113,7 +113,7 @@
                 <!-- 卡片固定 240 见方; 二维码按"整数像素/模块"绘制后居中, 换一张码(版本变了)卡片不会跳。 -->
                 <Border Grid.Row="0" Width="240" Height="240" CornerRadius="14"
                         Background="White" BorderBrush="{DynamicResource CardBorderBrush}"
-                        BorderThickness="1">
+                        BorderThickness="{DynamicResource HairlineThickness}">
                     <Image x:Name="QrImage" Stretch="None"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
@@ -202,7 +202,7 @@
 
                 <Border Grid.Row="0" CornerRadius="8" Padding="12,9" Margin="0,0,0,10"
                         Background="{DynamicResource InfoBarBackgroundBrush}"
-                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}">
                     <Grid>
                         <TextBlock x:Name="WebHintText" Text="正在打开官方登录页…"
                                    TextWrapping="Wrap" FontSize="{DynamicResource Fs120}" Margin="0,0,170,0"
@@ -220,7 +220,7 @@
                 </Border>
 
                 <Border Grid.Row="1" CornerRadius="12" Background="White"
-                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}">
                     <wv2:WebView2 x:Name="Wv" />
                 </Border>
             </Grid>

@@ -13,6 +13,21 @@
     <!-- ============ 全局控件样式 (Fluent / Win11 风格) ============
          注意: 主题色笔刷一律使用 DynamicResource, 以便深浅色动态切换 -->
 
+    <!-- ============ 1 物理像素的线宽 ============
+         ★ 为什么不用字面量 1 DIP: 1 DIP 在 125% 缩放下是 **1.25 个设备像素**,
+           WPF 只能把它画成"一行实 + 一行浅"的两行 —— 所有卡片描边、输入框边框、分割线
+           都因此显得发毛、发粗(用户 2026-12-09 报"圆角/边缘发虚")。
+           这里按**当前窗口的 DPI** 下发 1/scale(125% → 0.8 DIP = 恰好 1px; 150% → 0.667)。
+         ★ 真正的值由 FluentWindow.ApplyHairlineMetrics() 写进窗口自己的 Resources
+           (每个窗口按所在显示器算, 多屏不同 DPI 也各自正确); 这里的 1 只是**兜底**:
+           非 FluentWindow 的窗口(评论卡等)或设计器里拿不到 DPI, 仍按 1 DIP 画。
+         ★ 只用于"本来就是一像素线"的地方; 有意画粗的 1.4 / 2 / 6 保持字面量。 -->
+    <Thickness x:Key="HairlineThickness">1</Thickness>
+    <Thickness x:Key="HairlineTop">0,1,0,0</Thickness>
+    <Thickness x:Key="HairlineBottom">0,0,0,1</Thickness>
+    <Thickness x:Key="HairlineLeft">1,0,0,0</Thickness>
+    <Thickness x:Key="HairlineRight">0,0,1,0</Thickness>
+
     <!-- 默认文字 -->
     <Style TargetType="TextBlock">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -178,7 +193,7 @@
                         </Border>
                         <!-- 内容层: 透明底, 悬停/按下底色打在它身上(ShadowBd 被盖住, 只出影子) -->
                         <Border x:Name="Bd" Background="Transparent" CornerRadius="12"
-                                BorderBrush="{DynamicResource FlyoutBorderBrush}" BorderThickness="1">
+                                BorderBrush="{DynamicResource FlyoutBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}">
                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                               TextElement.Foreground="{TemplateBinding Foreground}">
@@ -585,7 +600,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
         <Setter Property="Padding" Value="42,0,44,0" />
         <Setter Property="FontSize" Value="{DynamicResource Fs140}" />
         <Setter Property="Height" Value="44" />
@@ -622,7 +637,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource InputBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
         <Setter Property="Padding" Value="10,8" />
         <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="VerticalContentAlignment" Value="Top" />
@@ -786,7 +801,7 @@
         <Setter Property="Background" Value="{DynamicResource ToastBackgroundBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
         <Setter Property="Padding" Value="10,6" />
         <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
         <Setter Property="Template">
@@ -810,7 +825,7 @@
     <Style x:Key="SettingCardStyle" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource PanelBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="20" />
     </Style>
@@ -991,7 +1006,7 @@
                                     <Border x:Name="Bd" CornerRadius="8"
                                             Background="{DynamicResource InputBackgroundBrush}"
                                             BorderBrush="{DynamicResource InputBorderBrush}"
-                                            BorderThickness="1">
+                                            BorderThickness="{DynamicResource HairlineThickness}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
@@ -1039,7 +1054,7 @@
                                     MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                     Background="{DynamicResource FlyoutBackgroundBrush}"
                                     BorderBrush="{DynamicResource CardBorderBrush}"
-                                    BorderThickness="1" CornerRadius="12" Margin="8"
+                                    BorderThickness="{DynamicResource HairlineThickness}" CornerRadius="12" Margin="8"
                                     Padding="0,4">
                                 <Border.Effect>
                                     <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.14" />
@@ -2194,7 +2209,7 @@
                 <ControlTemplate TargetType="ContextMenu">
                     <Border Margin="8" Padding="5" CornerRadius="9"
                             Background="{DynamicResource FlyoutBackgroundBrush}"
-                            BorderBrush="{DynamicResource FlyoutBorderBrush}" BorderThickness="1">
+                            BorderBrush="{DynamicResource FlyoutBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}">
                         <Border.Effect>
                             <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.3"
                                               Direction="270" Color="#000000" />
@@ -2845,7 +2860,7 @@
     -->
     <Style x:Key="CardSurfaceStyle" TargetType="Border">
         <Setter Property="CornerRadius" Value="10" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
     </Style>
@@ -3050,7 +3065,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
         <Setter Property="FontSize" Value="{DynamicResource Fs130}" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />

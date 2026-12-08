@@ -479,7 +479,7 @@
                          ★ 展开态可折叠(点标题行切换), 数据与动态流并行加载。 -->
                     <Border Grid.Row="1" Margin="8,0,8,10" Padding="12,10" CornerRadius="10"
                             Background="{DynamicResource PanelBackgroundBrush}"
-                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Visibility" Value="Visible" />
@@ -595,7 +595,7 @@
                         <Border Grid.Row="0" HorizontalAlignment="Center" MaxWidth="520"
                                 Margin="4,4,4,10" Padding="14,10" CornerRadius="8"
                                 Background="{DynamicResource InfoBarBackgroundBrush}"
-                                BorderBrush="{DynamicResource AccentBorderFillBrush}" BorderThickness="1"
+                                BorderBrush="{DynamicResource AccentBorderFillBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                                 Visibility="{Binding Error, Converter={StaticResource StrToVis}}">
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="&#xE7BA;" Foreground="{DynamicResource AccentTextBrush}"

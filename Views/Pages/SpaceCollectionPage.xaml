@@ -22,7 +22,7 @@
              与 UP 主主页同一套逻辑(Helpers/HeaderAutoHide), 所以这里叫 HeaderHost。 -->
         <Border x:Name="HeaderHost" Grid.Row="0" ClipToBounds="True"
                 Background="{DynamicResource PanelBackgroundBrush}"
-                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineBottom}">
             <Grid Margin="36,24,36,20">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />

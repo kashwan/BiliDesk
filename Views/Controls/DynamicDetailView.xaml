@@ -266,7 +266,7 @@
                     HorizontalAlignment="Right" VerticalAlignment="Bottom"
                     Margin="16,0,72,16" Width="560"
                     Background="{DynamicResource OverlaySurfaceBrush}"
-                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                     CornerRadius="10" Padding="14">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.25"

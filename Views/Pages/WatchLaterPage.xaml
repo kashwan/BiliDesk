@@ -133,7 +133,7 @@
             <!-- 已选计数 + 批量进度 -->
             <Border HorizontalAlignment="Right" Margin="0,0,0,8"
                     Background="{DynamicResource FlyoutBackgroundBrush}"
-                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                     CornerRadius="10" Padding="10,5"
                     Visibility="{Binding IsEditMode, Converter={StaticResource BoolToVis}}">
                 <StackPanel>

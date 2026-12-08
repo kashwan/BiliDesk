@@ -60,6 +60,21 @@ TTL 内看到上一个账号的追番与大会员表情）。
 `PlayerWindowResetCoverageTests` 的字段正则补齐 `string?` / `volatile` / 一行多声明符
 （此前这几类字段被静默跳过，守卫形同虚设）。
 
+### 125% 缩放下的 1px 线宽：改成真正的 1 个物理像素
+
+用户报"字体有些发虚，圆角也有些（发毛）"。文字那部分有两层原因：亚克力下 WPF 关闭 ClearType
+（材质是半透明窗口，框架层面无法恢复），以及字号缩放的默认 110% 让小字号落到小数 DIP；
+而**边缘/圆角发毛**是另一回事：主题里所有"1px 线"写的都是 `1 DIP`，在 125% 缩放下是 **1.25 个
+设备像素**，WPF 只能画成"一行实 + 一行浅"的两行 —— 每张卡片、每个输入框、每条分割线都是这个效果。
+
+- 新增 `HairlineThickness` / `HairlineTop` / `HairlineBottom` / `HairlineLeft` / `HairlineRight`
+  五个 `Thickness` 资源（`Themes/Styles.xaml` 里是兜底值 1）。
+- `FluentWindow.ApplyHairlineMetrics()` 在 `SourceInitialized` 与 `OnDpiChanged` 里按**窗口所在
+  显示器的 DPI** 写入 `1 / scale`：100% → 1 DIP、125% → 0.8、150% → 0.667，都是**恰好 1 个
+  设备像素**；窗口级资源让多屏不同 DPI 各自正确。
+- 全仓 35 个 XAML、116 处"1 DIP 边框 / 0,0,0,1 分割线"改用这组资源；有意画粗的 `1.4` / `2` / `6`
+  保持字面量。
+
 ### 卸载：程序没退出就卸载会留下半残目录
 
 安装器原先没有任何"程序是否在运行"的检查。程序默认"关窗即收进托盘"（`CloseToTray` 默认 true），

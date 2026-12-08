@@ -41,7 +41,7 @@
             <Setter Property="Background" Value="#D61C1C1C" />
             <!-- 黑底可见性靠这一圈浅色描边; 亮照片上则靠底色+投影 -->
             <Setter Property="BorderBrush" Value="#40FFFFFF" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
             <Setter Property="Foreground" Value="#F2F2F2" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Cursor" Value="Hand" />

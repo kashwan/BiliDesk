@@ -119,7 +119,7 @@
                 <Border Margin="36,20,36,0"
                         Background="{DynamicResource CardBackgroundBrush}"
                         BorderBrush="{DynamicResource CardBorderBrush}"
-                        BorderThickness="1"
+                        BorderThickness="{DynamicResource HairlineThickness}"
                         CornerRadius="16">
                     <Grid Margin="24,20,24,16">
                 <Grid.ColumnDefinitions>

@@ -24,7 +24,7 @@
     <Grid>
         <Border x:Name="Shell" CornerRadius="23"
                 Background="{DynamicResource FrostedPanelBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                 Effect="{StaticResource CapsuleShadowEffect}">
         </Border>
 

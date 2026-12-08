@@ -182,7 +182,7 @@
         <Style x:Key="PlayerGlassPopupStyle" TargetType="Border">
             <Setter Property="Background" Value="#F218191E" />
             <Setter Property="BorderBrush" Value="#1FFFFFFF" />
-            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderThickness" Value="{DynamicResource HairlineThickness}" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="6" />
             <Setter Property="Effect">

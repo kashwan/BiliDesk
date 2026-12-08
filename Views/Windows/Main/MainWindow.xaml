@@ -143,7 +143,7 @@
         <!-- 轨宽 72: 参考 B 站官方桌面端的紧凑竖栏(图标 + 11px 文字), 原 96 明显偏宽。 -->
         <Border x:Name="NavRail" Grid.Column="0" Width="72"
                 Background="{DynamicResource SideBarBackgroundBrush}"
-                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineRight}">
             <Grid>
                 <!-- ★ 2026-10-13 用户要求"改回左上角 logo 点击后显示分区, 一切与以前保持一致":
                      于是恢复成 2026-10-12 之前的三行结构 ——
@@ -332,7 +332,7 @@
                 -->
                 <Border Grid.Row="0" Padding="36,44,36,14"
                         Background="{DynamicResource AppBackgroundBrush}"
-                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineBottom}">
                     <DockPanel LastChildFill="True">
                         <Button x:Name="EmbeddedBackButton" DockPanel.Dock="Left"
                                 Style="{StaticResource SubtleButtonStyle}" Click="OnEmbeddedBackClick"
@@ -357,7 +357,7 @@
             <Border x:Name="Toast" HorizontalAlignment="Right" VerticalAlignment="Top"
                     Margin="0,44,24,0" CornerRadius="8" Padding="16,10"
                     Background="{DynamicResource ToastBackgroundBrush}"
-                    BorderBrush="{DynamicResource ToastBorderBrush}" BorderThickness="1"
+                    BorderBrush="{DynamicResource ToastBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                     Opacity="0" Visibility="Collapsed" IsHitTestVisible="False">
                 <TextBlock x:Name="ToastText" FontSize="{DynamicResource Fs130}" Foreground="{DynamicResource TextPrimaryBrush}" />
             </Border>
@@ -414,7 +414,7 @@
                 Margin="14,66,14,0" Width="470" Padding="24,18,24,22"
                 CornerRadius="12" Opacity="0" Visibility="Collapsed"
                 Background="{DynamicResource FlyoutBackgroundBrush}"
-                BorderBrush="{DynamicResource FlyoutBorderBrush}" BorderThickness="1"
+                BorderBrush="{DynamicResource FlyoutBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                 RenderTransformOrigin="0,0">
             <Border.Effect>
                 <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.28" />
@@ -457,7 +457,7 @@
                     HorizontalAlignment="Center" VerticalAlignment="Stretch"
                     Margin="0,32" CornerRadius="12" ClipToBounds="True"
                     Background="{DynamicResource OverlaySurfaceBrush}"
-                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                     Opacity="0" RenderTransformOrigin="0.5,0.5">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="28" ShadowDepth="4" Opacity="0.32" Color="#000000" />

@@ -25,7 +25,7 @@
              投影统一用全局 CapsuleShadowEffect(2026-12-04), 与各页吸顶胶囊同一档。 -->
         <Border x:Name="Shell" CornerRadius="22"
                 Background="{DynamicResource FrostedPanelBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                 Effect="{StaticResource CapsuleShadowEffect}">
         </Border>
 

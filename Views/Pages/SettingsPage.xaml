@@ -140,7 +140,7 @@
                     <Border x:Name="StickyCapsule" Grid.Column="1"
                             VerticalAlignment="Top" HorizontalAlignment="Center"
                             Background="Transparent"
-                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                             CornerRadius="22" Padding="5"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
                         <StackPanel Orientation="Horizontal">
@@ -192,7 +192,7 @@
                 Margin="0,76,36,0" Padding="0,8"
                 Panel.ZIndex="20"
                 Background="{DynamicResource FlyoutBackgroundBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                 CornerRadius="12"
                 Visibility="{Binding HasSearch, Converter={StaticResource BoolToVis}}">
             <Border.Effect>

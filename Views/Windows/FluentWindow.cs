@@ -107,6 +107,9 @@ public class FluentWindow : Window, IWindowStateTransitionAware
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
+        // ★ 句柄已建好, 这里拿到的 DPI 就是这块显示器的真实值 —— 1px 线宽从这里下发。
+        ApplyHairlineMetrics();
+
         // 初始尺寸先夹进**当前鼠标所在显示器**的工作区, 再交给 WindowStartupLocation 居中。
         // ★ 为什么必须做(2026-11-03 修 issue #31): 主窗口/播放器默认 1280 宽, 竖屏副屏
         //   1080×1920@125% 只有 864 DIP 可用宽度 —— 不夹的话窗口一出现右边就少一截,
@@ -619,6 +622,31 @@ public class FluentWindow : Window, IWindowStateTransitionAware
     {
         base.OnDpiChanged(oldDpi, newDpi);
         SyncMaximizedContentInset();
+        // 1px 线宽也得跟着新 DPI 重算(拖到另一块不同缩放的显示器)
+        ApplyHairlineMetrics();
+    }
+
+    /// <summary>
+    /// 把"1 物理像素"换算成当前 DPI 下的 DIP 厚度, 写进**本窗口**的资源。
+    ///
+    /// ★ 为什么是窗口级资源而不是应用级: 同一时刻两块显示器可能一个 100% 一个 125%,
+    ///   应用级只有一个值, 必然有一边画错; 窗口级让 DynamicResource 先命中自己。
+    /// ★ 为什么要做这件事: 125% 下 1 DIP = 1.25 设备像素, WPF 只能画成"1 行实 + 1 行浅",
+    ///   所有卡片描边/输入框/分割线都显得发毛(用户 2026-12-09 反馈)。
+    ///   1/scale 在 100%/125%/150% 下正好是 1 / 0.8 / 0.667 DIP = 1 个设备像素。
+    /// ★ 下限 0.5: 200% 以上再薄下去算子会开始丢线。
+    /// </summary>
+    private void ApplyHairlineMetrics()
+    {
+        var scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        if (scale <= 0) scale = 1;
+        var px = Math.Clamp(1.0 / scale, 0.5, 1.0);
+
+        Resources["HairlineThickness"] = new Thickness(px);
+        Resources["HairlineTop"] = new Thickness(0, px, 0, 0);
+        Resources["HairlineBottom"] = new Thickness(0, 0, 0, px);
+        Resources["HairlineLeft"] = new Thickness(px, 0, 0, 0);
+        Resources["HairlineRight"] = new Thickness(0, 0, px, 0);
     }
 
     // ------------------------------------------------------------ 拖动缩放: 让重活先让路

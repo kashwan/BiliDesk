@@ -108,7 +108,7 @@
     <Border x:Name="CardBorder" MaxWidth="720" HorizontalAlignment="Center"
             Margin="0,0,0,12" CornerRadius="12" Padding="18,16"
             Background="{DynamicResource CardBackgroundBrush}"
-            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
             MouseLeftButtonUp="OnCardClick">
         <StackPanel>
             <!-- ===== 头部: 头像 + 昵称 + 时间 · 发布动作 + 更多菜单 ===== -->

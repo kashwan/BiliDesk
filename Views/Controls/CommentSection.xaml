@@ -54,7 +54,7 @@
 
         <!-- 列表里的顶层评论: 带可点击的楼中楼预览框 -->
         <DataTemplate x:Key="CommentCardTemplate">
-            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineBottom}"
                     Padding="0,10,0,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -210,7 +210,7 @@
                                见 OnReplyBoxClick。 -->
                         <Border Margin="0,8,0,0" Padding="8,6" CornerRadius="6"
                                 Background="{DynamicResource ControlFillDefaultBrush}"
-                                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
+                                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                                 Cursor="Hand"
                                 PreviewMouseLeftButtonDown="OnReplyBoxPress"
                                 PreviewMouseLeftButtonUp="OnReplyBoxClick"
@@ -239,7 +239,7 @@
 
         <!-- 评论详情页的根评论: 与列表同一个版式, 但不带楼中楼预览框(下面单独列回复) -->
         <DataTemplate x:Key="CommentDetailRootTemplate">
-            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineBottom}"
                     Padding="0,10,0,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -393,7 +393,7 @@
 
         <!-- 楼中楼回复(详情页) -->
         <DataTemplate x:Key="CommentReplyTemplate">
-            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+            <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="{DynamicResource HairlineBottom}"
                     Padding="0,8,0,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
