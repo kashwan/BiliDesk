@@ -40,6 +40,18 @@ ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 ; 应用是 x64-only
 PrivilegesRequired=admin
+
+; ★★★ 运行中的实例必须被识别(安装与卸载都会在动文件之前检查):
+;   应用启动时持有同名 Mutex(见 Services/SingleInstance.cs 的 MutexName)。
+;   ★ 名字必须与那里**完全一致**(Windows 的 mutex 名比较区分大小写)。
+;   ★ 没有这一行的后果(2026-12-09 用户报"不退出程序就卸载、卸不干净"):
+;     BiliDesk.exe / libmpv-2.dll 被占用删不掉, 而安装目录里其它文件已经删了 ——
+;     留下一个半残目录, 用户看到的就是"卸不干净"。
+AppMutex=Local\BiliDesk.SingleInstance.Mutex
+; 安装时若检测到程序正在占用要替换的文件, 由 Setup 走 Restart Manager 询问是否关闭;
+; 装完不自动重启 —— 托盘常驻的程序被"复活"会让人以为卸载/安装没生效。
+CloseApplications=yes
+RestartApplications=no
 SetupIconFile=Assets\app.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
@@ -65,6 +77,18 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "立即运行 {#MyAppName}"; Flags: nowait postinstall skipifsilent
 
+[UninstallRun]
+; ★ 兜底: 程序默认"关窗即收进托盘"(CloseToTray 默认 true)。上面的 AppMutex 只是提示
+;   "请关闭程序" —— 用户点了 OK 却没真的退出时, 文件仍被占用, 卸载照样会剩下
+;   BiliDesk.exe / libmpv-2.dll。[UninstallRun] 在"删文件之前"执行(见 Inno 文档的卸载顺序),
+;   这里直接把进程结束掉。taskkill 找不到进程时返回 128, Inno 只记日志, 不会中止卸载。
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#MyAppExeName}"; Flags: runhidden; RunOnceId: "StopRunningApp"
+
+[UninstallDelete]
+; ★ Inno 默认只删"自己记录过的"文件 —— 运行期被应用写进 {app} 的任何东西都会留下,
+;   卸载后目录还在。这里整体删掉安装目录, 不依赖那份记录。
+Type: filesandordirs; Name: "{app}"
+
 [Registry]
 ; WER 的 LocalDumps 仍保留作兜底: 进程内 VEH 现在把 0x80131506 纳入白名单, 但 CoreCLR
 ; fail-fast 路径不一定给 VEH 机会。安装器有管理员权限, 在这里登记; DumpType=1 是 minidump,
@@ -74,6 +98,53 @@ Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDum
 Root: HKLM; Subkey: "SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\BiliDesk.exe"; ValueType: dword; ValueName: "DumpCount"; ValueData: "10"; Flags: uninsdeletekey
 
 [Code]
+// ---- 卸载: 可选清除用户数据 / 崩溃转储 / 播放器调试日志 ----
+//
+// ★ 为什么放在 CurUninstallStepChanged 而不是 InitializeUninstall:
+//   InitializeUninstall 在"确认卸载"对话框**之前**触发 —— 用户在那儿点取消的话,
+//   数据已经删了。usUninstall 在确认之后、删文件之前; usPostUninstall 在全部删完之后
+//   (此时进程已被 [UninstallRun] 结束, 缓存/转储不会被占用)。
+var
+  RemoveUserData: Boolean;
+
+procedure DeleteOwnCrashDumps();
+var
+  Rec: TFindRec;
+  Dir: String;
+begin
+  // ★ 只删本程序的转储: %LOCALAPPDATA%\CrashDumps 是 WER 的**共享**目录,
+  //   别的程序的 dump 也在里面, 不能整目录删。
+  Dir := ExpandConstant('{localappdata}\CrashDumps');
+  if FindFirst(Dir + '\BiliDesk-crash-*.dmp', Rec) then
+  begin
+    try
+      repeat
+        DeleteFile(Dir + '\' + Rec.Name);
+      until not FindNext(Rec);
+    finally
+      FindClose(Rec);
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+  begin
+    // ★ 默认「否」: 配置/缓存是用户数据, 重装后还能接着用, 不能默认清掉。
+    RemoveUserData :=
+      MsgBox('是否同时删除本程序的配置、缓存与崩溃转储（%LOCALAPPDATA%\BiliDesk）？' + #13#10 +
+             '选择「否」将保留它们，重新安装后可继续使用。',
+             mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  end
+  else if (CurUninstallStep = usPostUninstall) and RemoveUserData then
+  begin
+    DelTree(ExpandConstant('{localappdata}\BiliDesk'), True, True, True);
+    DeleteOwnCrashDumps();
+    DeleteFile(ExpandConstant('{%TEMP}\player-debug.txt'));
+  end;
+end;
+
 // ---- 检测 .NET 桌面运行时(Microsoft.WindowsDesktop.App 主版本 >= 10) ----
 // 运行时安装在 {pf}\dotnet\shared\Microsoft.WindowsDesktop.App\<主版本>.x.y。
 // 10 及以上都算可用: 程序在 csproj 里配了 RollForward=Major, 机器上只有更高大版本

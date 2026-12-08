@@ -60,6 +60,21 @@ TTL 内看到上一个账号的追番与大会员表情）。
 `PlayerWindowResetCoverageTests` 的字段正则补齐 `string?` / `volatile` / 一行多声明符
 （此前这几类字段被静默跳过，守卫形同虚设）。
 
+### 卸载：程序没退出就卸载会留下半残目录
+
+安装器原先没有任何"程序是否在运行"的检查。程序默认"关窗即收进托盘"（`CloseToTray` 默认 true），
+用户以为已经退出、直接去卸载时：`BiliDesk.exe` / `libmpv-2.dll` 被占用删不掉，而安装目录里其它
+文件已经删了 —— 留下一个半残目录，看起来就是"卸不干净"。
+
+- `installer.iss` 增加 `AppMutex=Local\BiliDesk.SingleInstance.Mutex`（与应用 `SingleInstance`
+  持有的 mutex 同名）：安装与卸载都会在动文件**之前**提示"请关闭程序"，不再静默删一半。
+- `[UninstallRun]` 兜底 `taskkill /F /IM BiliDesk.exe`：用户点了 OK 却没真的退出托盘时，
+  卸载前把进程结束掉（在删文件之前执行）。
+- `[UninstallDelete]` 整体删掉 `{app}`：Inno 默认只删自己记录过的文件，运行期写进安装目录的
+  东西会留下。
+- 卸载时**可选**（默认「否」）删除 `%LOCALAPPDATA%\BiliDesk`、`BiliDesk-crash-*.dmp` 与
+  `%TEMP%\player-debug.txt`：这些是用户数据，重装后还能用，不能默认清掉。
+
 
 ## 1.9.2 · 2026-12-07
 
