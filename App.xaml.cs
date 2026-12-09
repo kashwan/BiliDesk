@@ -22,7 +22,7 @@ public partial class App : Application
     ///   BiliDesk.csproj 的 &lt;Version&gt;、installer.iss 的 MyAppVersion、发布.ps1 的默认 $Version,
     ///   以及 release tag(去掉 v 前缀)必须完全一致; CI 会校验。
     /// </summary>
-    public const string AppVersion = "1.9.3";
+    public const string AppVersion = "1.9.4";
 
     /// <summary>
     /// 本进程是否已降级为 WPF 软件渲染。页面切换等软件渲染下代价高的动画会走无动画路径
