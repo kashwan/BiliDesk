@@ -97,7 +97,8 @@ public partial class PlayerWindow : FluentWindow
         if (!canRestore)
         {
             InfoContent.MinHeight = restore.PlaceholderHeight;
-            InfoScroll.ScrollToVerticalOffset(restore.Offset);
+            // ★ 对齐整设备像素: 恢复位置是小数时, 停下来后那段文字会一直发虚(见 DevicePixels)。
+            InfoScroll.ScrollToVerticalOffset(DevicePixels.SnapFor(InfoScroll, restore.Offset));
         }
         else
         {
@@ -131,7 +132,7 @@ public partial class PlayerWindow : FluentWindow
         {
             var target = PlayerInfoScrollRestorePolicy.ClampOffset(
                 restore.Offset, InfoScroll.ExtentHeight, InfoScroll.ViewportHeight);
-            InfoScroll.ScrollToVerticalOffset(target);
+            InfoScroll.ScrollToVerticalOffset(DevicePixels.SnapFor(InfoScroll, target));
         }
     }
 

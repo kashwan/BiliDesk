@@ -19,8 +19,10 @@ namespace BiliDesk.Helpers;
 /// 手感对齐 Chrome(踩过的坑):
 ///   · 滚动必须挂在 CompositionTarget.Rendering 上按帧走、速度按真实 dt 计算 ——
 ///     最早用 15ms 的 DispatcherTimer, 不与渲染同步, 而且每 tick 跳一段常数距离, 实测卡顿;
-///   · 速度 = 偏离死区的像素 × 系数, 帧间用小数偏移累计(ScrollViewer 偏移本身是 double,
-///     内容亚像素渲染), 不做取整 —— 取整就是"一格一格"的来源;
+///   · 速度 = 偏离死区多少 × 系数, 帧间用**小数**累计目标位置(ScrollViewer 偏移本身是 double);
+///     但每帧**写进去**的值对齐整设备像素(见 <see cref="DevicePixels"/>) ——
+///     小数偏移会让 ClearType 失效(文字发虚), 而只差半个像素, 不会变成"一格一格"(早期取整卡顿是
+///     因为每帧跳一整个 DIP);
 ///   · 光标保持可见、锚点圆标留在按下位置(不学浏览器把光标藏掉: 光标指哪儿一目了然,
 ///     和圆标的距离好控速 —— 试过隐藏, 反馈"看不到光标在哪");
 ///   · 箭头各画在各的方向位(上下左右) —— 初版把上下箭头画在了圆的左右两侧, 观感很怪。
@@ -50,6 +52,12 @@ public static class MiddleClickAutoscroll
     private static AutoscrollGlyph? _glyph;
     private static double _targetV, _targetH;     // 小数累计的滚动目标(亚像素平滑的关键)
     private static long _lastTimestamp;
+
+    /// <summary>
+    /// 这个滚动区的"1 DIP = 多少设备像素"(含系统 DPI 与软件缩放), 开始自动滚动时取一次。
+    /// ★ 不取整的话滚动期间逐帧写小数偏移, 整段文字会发虚(停下才正常), 见 <see cref="DevicePixels"/>。
+    /// </summary>
+    private static double _deviceScale = 1.0;
 
     public static void Install()
     {
@@ -82,6 +90,8 @@ public static class MiddleClickAutoscroll
         _active = sv;
         _anchor = e.GetPosition(sv);
         _movedBeyondClick = false;
+        // 开始这一轮自动滚动时测一次: 拖到另一块高 DPI 屏幕/改了软件缩放的下一轮会重新取。
+        _deviceScale = DevicePixels.ScaleAt(sv);
         _targetV = sv.VerticalOffset;
         _targetH = sv.HorizontalOffset;
         _lastTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -147,14 +157,14 @@ public static class MiddleClickAutoscroll
         {
             _targetV += (dy - DeadZone * Math.Sign(dy)) * PixelsPerSecondPerPixel * dt;
             _targetV = Math.Clamp(_targetV, 0, sv.ScrollableHeight);
-            sv.ScrollToVerticalOffset(_targetV);
+            sv.ScrollToVerticalOffset(DevicePixels.Snap(_targetV, _deviceScale));
         }
         else _targetV = sv.VerticalOffset;
         if (Math.Abs(dx) > DeadZone && sv.ScrollableWidth > 0)
         {
             _targetH += (dx - DeadZone * Math.Sign(dx)) * PixelsPerSecondPerPixel * dt;
             _targetH = Math.Clamp(_targetH, 0, sv.ScrollableWidth);
-            sv.ScrollToHorizontalOffset(_targetH);
+            sv.ScrollToHorizontalOffset(DevicePixels.Snap(_targetH, _deviceScale));
         }
         else _targetH = sv.HorizontalOffset;
     }

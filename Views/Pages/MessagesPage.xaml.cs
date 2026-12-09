@@ -386,7 +386,8 @@ public partial class MessagesPage : UserControl, IRefreshable
             {
                 if (MsgScroll == null) return;
                 var delta = MsgScroll.ExtentHeight - beforeExtent;
-                if (delta > 0) MsgScroll.ScrollToVerticalOffset(before + delta);
+                if (delta > 0)
+                    MsgScroll.ScrollToVerticalOffset(DevicePixels.SnapFor(MsgScroll, before + delta));
             }
             catch { /* 页面已卸载 */ }
         }), System.Windows.Threading.DispatcherPriority.Loaded);
@@ -397,7 +398,13 @@ public partial class MessagesPage : UserControl, IRefreshable
         // 等布局跑完再滚: 刚 Add 的那一条还没进可视树, 立刻滚是滚不到底的
         Dispatcher.BeginInvoke(new Action(() =>
         {
-            try { MsgScroll?.ScrollToEnd(); } catch { /* 页面已卸载 */ }
+            // ★ 到底也对齐整设备像素(ScrollableHeight 是小数): 聊天区长期停在底部, 不对齐就一直发虚。
+            try
+            {
+                if (MsgScroll != null)
+                    MsgScroll.ScrollToVerticalOffset(DevicePixels.SnapDownFor(MsgScroll, MsgScroll.ScrollableHeight));
+            }
+            catch { /* 页面已卸载 */ }
         }), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 

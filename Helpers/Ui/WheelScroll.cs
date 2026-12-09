@@ -174,6 +174,14 @@ public static class WheelScroll
     private static readonly List<ScrollViewer> Active = new();
 
     /// <summary>
+    /// 这个滚动区的"1 DIP = 多少设备像素"(含系统 DPI 与软件缩放), 见 <see cref="DevicePixels"/>。
+    /// 每次滚轮事件刷新一次(换 DPI/改软件缩放后立刻跟上), 帧内不再重复取 ——
+    /// <c>PointToScreen</c> 要走完整变换链, 不该每帧调。0 = 还没测过。
+    /// </summary>
+    private static readonly DependencyProperty DeviceScaleProperty = DependencyProperty.RegisterAttached(
+        "DeviceScale", typeof(double), typeof(WheelScroll), new PropertyMetadata(0.0));
+
+    /// <summary>
     /// 每帧遍历用的复用快照（2026-11-29 滚动帧率）：原本每帧 `Active.ToArray()` 都会分配一个数组,
     /// 持续滚动时是纯垃圾。改为复用同一份 List —— OnRendering 不会重入(单线程、同一帧不嵌套),
     /// 且下面的 PushOffset 同步触发的 ScrollChanged 只会改 <see cref="Active"/>, 不碰这份快照。
@@ -219,6 +227,9 @@ public static class WheelScroll
         if (perNotch <= 0) return;   // 系统把滚轮关掉了(WheelScrollLines = 0)
 
         HookExternalScroll(sv);
+
+        // 每格刷新一次设备比例: 用户可能在设置里改软件缩放, 也可能拖到不同 DPI 的显示器上。
+        SetDeviceScale(sv, DevicePixels.ScaleAt(sv));
 
         // 触控板/精密滚轮会给 ±1~±40 的小 delta: 按 notch 折算(120 = 一格),
         // 距离与手感都和真实滚动量成比例; 标准鼠标一格恰好 1.0。
@@ -277,6 +288,21 @@ public static class WheelScroll
     /// </summary>
     private static void PushOffset(ScrollViewer sv, double offset)
     {
+        // ★ 对齐到整设备像素: 小数偏移会让整段文字发虚(停下变好), 见 DevicePixels 的说明。
+        //   ★ SmoothTarget/TargetOffset 仍是小数(S 曲线的轨迹与速度不变); CurrentOffset 与
+        //     写进去的值一致地落在网格上 —— 这个更强的不变量让 OnScrollChanged 的
+        //     "actual == current" 判定不受量化影响, 误差有界(≤半个设备像素)且不累积。
+        //     （例外: 被 ScrollableHeight 夹取、或外部滚动接管后写的两条路径，
+        //       CurrentOffset 取的是 ScrollViewer 的真值，不保证在网格上——那两处靠 1.5 DIP 容差。）
+        var scale = GetDeviceScale(sv);
+        if (scale <= 0)
+        {
+            // 仅防调用方绕过 OnWheel(那条路会在每格刷新时写一次): 测不到就按 1.0 量化。
+            scale = DevicePixels.ScaleAt(sv);
+            SetDeviceScale(sv, scale);
+        }
+        offset = DevicePixels.Snap(offset, scale);
+
         SetCurrentOffset(sv, offset);
         SetPushing(sv, true);
         try { sv.ScrollToVerticalOffset(offset); }
@@ -507,4 +533,7 @@ public static class WheelScroll
 
     private static bool GetPushing(DependencyObject d) => (bool)d.GetValue(PushingProperty);
     private static void SetPushing(DependencyObject d, bool v) => d.SetValue(PushingProperty, v);
+
+    private static double GetDeviceScale(DependencyObject d) => (double)d.GetValue(DeviceScaleProperty);
+    private static void SetDeviceScale(DependencyObject d, double v) => d.SetValue(DeviceScaleProperty, v);
 }

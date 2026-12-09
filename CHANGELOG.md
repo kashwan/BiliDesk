@@ -61,6 +61,14 @@
 
 ### 同一轮审查的其余修复
 
+- **滚动时字体发虚**（实机反馈 2026-12-09）：平滑滚动与中键自动滚动逐帧写的是**小数**滚动偏移，
+  而 WPF 的 ClearType 只有字形落在整数设备像素上才能正确做子像素混合 ⇒ 滚动中整段文字发虚、
+  停下（偏移落回整数）又清楚。新增 `Helpers/Ui/DevicePixels`，把写进 `ScrollViewer` 的偏移
+  对齐到整设备像素（比例 = 系统 DPI × 软件缩放，用 `PointToScreen` 量、并与 `DpiScaleY × UiScale.Factor`
+  交叉校验；**不能只用 `DpiScale`**，否则软件缩放 125% 时网格错 25%）。量化只作用于写入值，
+  两级低通的轨迹不变；「滚到底」类路径（直播弹幕、私信、收藏夹选择器）用向下对齐，否则底部长期发虚。
+  不选 `TextFormattingMode=Display` 是因为那会改字宽/断行，且图片、边框在小数偏移下仍会糊。
+
 - **数值解析单点收口**：`GetInt`/`GetLong` 改成"先按整型取、取不到再按 double 截断"，并删掉重复的
   `GetIntSafe`/`GetLongSafe`（33 处调用点统一；`GetLongLoose` 与多处 `GetInt64()` 直取一并收口）。服务端把整数字段下发成小数时不再抛
   `Invalid format` —— 而列表解析外层只有一个大 try，一条坏数据就是整页丢失。

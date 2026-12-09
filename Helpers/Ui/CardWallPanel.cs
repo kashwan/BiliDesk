@@ -615,7 +615,9 @@ public class CardWallPanel : Panel
         {
             // 记一笔"这是卡片墙自己的滚动": 各页面的自动加载要忽略它(见 WasProgrammaticScroll)。
             CardWall.MarkProgrammaticScroll();
-            sv.ScrollToVerticalOffset(target);
+            // ★ 对齐整设备像素: 自动加载收敛时若用户恰好停手, 静止偏移会是小数 ⇒ 文字发虚。
+            //   自己那套锚点记账用的是量化**前**的 target(容差 2 DIP), 不受影响。
+            sv.ScrollToVerticalOffset(DevicePixels.SnapFor(sv, target));
         }
         // 两个值都记账: "要求落到的"和"要求之前读到的" —— 延迟生效时读回来的就是后者
         // (见 IsOurOffset 的说明)。不记账的话下一次 Reanchor 会把自己的请求当成"用户滚了"。

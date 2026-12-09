@@ -171,7 +171,8 @@ public partial class SettingsPage : UserControl
 
             var y = row.TransformToAncestor(PageScroll).Transform(new Point(0, 0)).Y;
             var desiredTop = StickyPin.PinnedTopGap + StickyCapsule.ActualHeight + 16;
-            PageScroll.ScrollToVerticalOffset(Math.Max(0, y - desiredTop));
+            PageScroll.ScrollToVerticalOffset(
+                DevicePixels.SnapFor(PageScroll, Math.Max(0, y - desiredTop)));
         }
         catch
         {

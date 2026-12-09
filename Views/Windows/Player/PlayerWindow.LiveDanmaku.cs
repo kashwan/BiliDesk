@@ -523,7 +523,12 @@ public partial class PlayerWindow : FluentWindow
         // 内容高度变化(新消息)时, 只有原本就在跟随时才继续贴底
         if (e.ExtentHeightChange != 0)
         {
-            if (_liveChatAutoScroll) sv.ScrollToEnd();
+            if (_liveChatAutoScroll)
+            {
+                // ★ 用 SnapDownFor 代替 ScrollToEnd: 底部位置是 ScrollableHeight(小数),
+                //   不向下对齐的话, 聊天区停住后一直发虚(这里长期停在底部)。
+                sv.ScrollToVerticalOffset(DevicePixels.SnapDownFor(sv, sv.ScrollableHeight));
+            }
             return;
         }
 

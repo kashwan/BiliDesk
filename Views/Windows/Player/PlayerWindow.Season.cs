@@ -250,7 +250,8 @@ public partial class PlayerWindow : FluentWindow
             // 已经在正中: 收工(别每次换片都白写一次偏移、触发一轮 ScrollChanged)
             if (Math.Abs(target - sv.VerticalOffset) < 1) return;
 
-            sv.ScrollToVerticalOffset(target);
+            // ★ 对齐整设备像素: 居中位置是小数, 停下来后章节名会一直发虚。
+            sv.ScrollToVerticalOffset(DevicePixels.SnapFor(sv, target));
 
             // ★★ 必须再校验一次(探针实测出来的竞态): ListBox 在 SelectedItem 变化后会**自己**
             //   发一次 RequestBringIntoView, 它的处理排在我们的 Loaded 回调之后 —— 于是刚居中

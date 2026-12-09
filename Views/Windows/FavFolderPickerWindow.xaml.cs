@@ -112,7 +112,8 @@ namespace BiliDesk.Views
 
                 // 新夹在列表末尾(按收藏夹顺序它本来就排在最后), 滚到底让用户看见它被勾上了
                 _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
-                    new Action(() => FolderScroll.ScrollToEnd()));
+                    new Action(() => FolderScroll.ScrollToVerticalOffset(
+                        DevicePixels.SnapDownFor(FolderScroll, FolderScroll.ScrollableHeight))));
             }
             finally
             {
