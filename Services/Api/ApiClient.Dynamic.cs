@@ -172,9 +172,7 @@ public partial class ApiClient
         JsonElement d, bool onlyFollowed = false)
     {
         var items = new List<DynamicItem>();
-        var hasMore = d.TryGetProperty("has_more", out var hm) &&
-                      (hm.ValueKind == JsonValueKind.True ||
-                       (hm.ValueKind == JsonValueKind.Number && hm.GetInt32() == 1));
+        var hasMore = GetFlag(d, "has_more");
         string? next = null;
         if (d.TryGetProperty("offset", out var off))
         {
@@ -346,11 +344,11 @@ public partial class ApiClient
                 return (false, msg ?? $"获取转发列表失败 (code {code})", result, null, false, 0);
 
             var d = data.Value;
-            var hasMore = d.TryGetProperty("has_more", out var hm) && hm.ValueKind == JsonValueKind.True;
+            var hasMore = GetFlag(d, "has_more");
             var next = d.TryGetProperty("offset", out var off) && off.ValueKind == JsonValueKind.String
                 ? off.GetString() : null;
             var total = d.TryGetProperty("total", out var tt) && tt.ValueKind == JsonValueKind.Number
-                ? tt.GetInt64() : 0;
+                ? ToInt64(tt) : 0;
 
             if (d.TryGetProperty("items", out var arr) && arr.ValueKind == JsonValueKind.Array)
             {

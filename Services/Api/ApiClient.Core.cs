@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -193,6 +194,14 @@ public partial class ApiClient
         {
             return (-1, "网络请求失败: " + ex.Message, null);
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // ★ HttpClient.Timeout(15s) 抛的是 TaskCanceledException(OperationCanceledException
+            //   的派生类), **不是** HttpRequestException —— 不在这里归类, 它会原样逃到调用方:
+            //   字幕那条把超时当成"用户关窗/换片"静默吞掉, 其余接口把 .NET 的英文
+            //   "The operation was canceled." 甩给用户。由 ct 触发的真取消继续往上抛。
+            return (-1, "请求超时", null);
+        }
         catch (JsonException)
         {
             // ★ 留下原始 body: 偶尔服务端回的不是 JSON 而是 HTML 风控页(HTTP 200),
@@ -255,9 +264,23 @@ public partial class ApiClient
         return dot > 0 ? file[..dot] : file;
     }
 
-    private static void SignParams(Dictionary<string, string> ps, string mixin)
+    /// <summary>
+    /// WBI 签名: 把 wts/w_rid 写进**调用方传入的字典**。
+    ///
+    /// ★★★ 必须先剔除旧的 wts/w_rid: 摘要是对本字典**全部键**排序拼串算出来的,
+    ///   而所有重试路径(-403 刷新密钥、-412 退避、搜索的 voucher 注册与降级链)
+    ///   复用同一份字典 —— 第二次签名若把上一次的 w_rid 算进摘要, 发出的 w_rid 就与
+    ///   服务端"剔除 w_rid 后重算"的结果必然不同。于是"签名坏了再试一次"的补救
+    ///   全部带着坏签名, 等于补救从不生效(2026-12 修)。
+    ///   先删后写之后, 本方法对外是**幂等**的(见 ApiSigningTests)。
+    /// </summary>
+    /// <param name="nowUnix">测试注入的时间戳; null = 当前时间。</param>
+    internal static void SignParams(Dictionary<string, string> ps, string mixin, long? nowUnix = null)
     {
-        ps["wts"] = DateTimeOffset.Now.ToUnixTimeSeconds().ToString();
+        ps.Remove("wts");
+        ps.Remove("w_rid");
+        ps["wts"] = (nowUnix ?? DateTimeOffset.Now.ToUnixTimeSeconds())
+            .ToString(CultureInfo.InvariantCulture);
         var query = string.Join("&",
             ps.OrderBy(kv => kv.Key, StringComparer.Ordinal)
               .Select(kv => $"{kv.Key}={Enc(kv.Value)}"));

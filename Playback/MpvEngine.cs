@@ -25,10 +25,8 @@ public sealed class MpvEngine : IDisposable
     private readonly TimeChangeThrottle _timeThrottle = new();
     private readonly Action<string>? _log;
     private readonly DecodeErrorPolicy _decodeStall = new();
-    private long _startMs;
     private bool _isLive;
     private readonly bool _smoothMotion;
-    private int _loadGeneration;
     private bool _pausedForCache;
     private int _cachePercent;
     private bool _endRaised;
@@ -164,7 +162,6 @@ public sealed class MpvEngine : IDisposable
         {
             Url = media.Url,
             AudioUrl = media.AudioUrl,
-            StartMs = media.StartMs,
             IsLive = media.IsLive,
             Referer = media.Referer,
             UserAgent = media.UserAgent,
@@ -175,9 +172,7 @@ public sealed class MpvEngine : IDisposable
         };
 
         _state = PlayerState.Opening;
-        _startMs = media.StartMs;
         _isLive = media.IsLive;
-        _loadGeneration++;
         _decodeStall.Reset();
         _pausedForCache = false;
         _cachePercent = 0;
@@ -211,7 +206,10 @@ public sealed class MpvEngine : IDisposable
     {
         if (_disposed) return;
         var length = LengthMs;
-        if (length > 0) ms = Math.Clamp(ms, 0, length - 500);
+        // ★ 上界必须再夹一次 0: 时长不足 500ms 的片源(本地短片/接口给了异常短的 duration)
+        //   会让 `length - 500` 变成负数, 而 Math.Clamp 在 min > max 时**抛 ArgumentException**
+        //   (不是夹到边界)。与 PlayerWindow.Playback.cs 的进度条夹取保持一致。
+        if (length > 0) ms = Math.Clamp(ms, 0, Math.Max(0, length - 500));
         if (ms < 0) ms = 0;
         _player.SeekAbsolute(ms / 1000.0);
     }
@@ -307,28 +305,6 @@ public sealed class MpvEngine : IDisposable
         _log?.Invoke($"[mpv] file-loaded codec={_player.GetString("video-codec")} " +
                      $"audio-stream-silence={_player.GetString("audio-stream-silence")}\n");
         Playing?.Invoke(this, EventArgs.Empty);
-
-        // ★ 2026-11-22: mpv 的 `start` 选项在个别片源/线路上不生效, 会从 0 起播;
-        //   App 侧以为解复用器已定位(不再二次 seek), 表现就是"重建后回到开头"。
-        //   这里兜底核对一次, 明显没到目标就补一次精确 seek。
-        if (_startMs > 1000) ArmStartFallback(_loadGeneration, _startMs);
-    }
-
-    private void ArmStartFallback(int generation, long startMs)
-    {
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(1200).ConfigureAwait(false);
-                if (_disposed || generation != _loadGeneration) return;
-                var now = TimeMs;
-                if (now + 2500 >= startMs) return;
-                _log?.Invoke($"[mpv] start 未生效(now={now}ms want={startMs}ms) → 补 seek\n");
-                _player.SeekAbsolute(startMs / 1000.0);
-            }
-            catch { }
-        });
     }
 
     private void OnEndFile(object? sender, MpvEndFileEventArgs e)

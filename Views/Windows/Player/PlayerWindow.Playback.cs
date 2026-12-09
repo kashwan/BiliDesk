@@ -154,6 +154,9 @@ public partial class PlayerWindow : FluentWindow
         _eofResumeCount = 0;
         _lastEofResumeMs = 0;
         _eofFallbackToStartTried = false;
+        _eofSeekRebuildTried = false;
+        // 卡顿自愈的 30s 节流同属"这一次尝试"
+        _videoStallRecoverAt = -1;
         // 重播本来就是从头播: 任何残留的"起播后恢复进度"都必须作废。
         _resumeAfterSwitchMs = 0;
         _resumeIsSeekTarget = false;

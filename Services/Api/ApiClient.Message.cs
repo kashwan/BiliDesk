@@ -181,8 +181,7 @@ public partial class ApiClient
 
             if (data.Value.ValueKind == JsonValueKind.Object)
             {
-                hasMore = data.Value.TryGetProperty("has_more", out var hm) &&
-                          hm.ValueKind == JsonValueKind.True;
+                hasMore = GetFlag(data.Value, "has_more");
 
                 // e_infos 先读: 后面解析消息正文时要靠它判断"这条是不是用了表情"
                 if (data.Value.TryGetProperty("e_infos", out var eInfos) &&

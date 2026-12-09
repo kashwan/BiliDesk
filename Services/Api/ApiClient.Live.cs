@@ -233,14 +233,14 @@ public partial class ApiClient
                 foreach (var e in arr.EnumerateArray())
                 {
                     if (e.ValueKind != JsonValueKind.Object) continue;
-                    var id = GetIntSafe(e, "id");
+                    var id = GetInt(e, "id");
                     if (id <= 0) continue;
                     var name = GetStr(e, "title");
                     if (name.Length == 0) continue;
                     list.Add(new LiveArea
                     {
                         Id = id,
-                        ParentId = GetIntSafe(e, "area_v2_parent_id"),
+                        ParentId = GetInt(e, "area_v2_parent_id"),
                         Name = name
                     });
                 }
@@ -345,12 +345,12 @@ public partial class ApiClient
             {
                 if (e.ValueKind != JsonValueKind.Object) continue;
                 // live_status: 0=未开播, 1=直播中, 2=轮播(轮播不算"正在直播")
-                if (GetIntSafe(e, "live_status") != 1) continue;
+                if (GetInt(e, "live_status") != 1) continue;
 
                 // room_id 是真实房间号; 老字段 roomid / short_id 只作兜底
-                var roomId = GetLongSafe(e, "room_id");
-                if (roomId <= 0) roomId = GetLongSafe(e, "roomid");
-                if (roomId <= 0) roomId = GetLongSafe(e, "short_id");
+                var roomId = GetLong(e, "room_id");
+                if (roomId <= 0) roomId = GetLong(e, "roomid");
+                if (roomId <= 0) roomId = GetLong(e, "short_id");
                 if (roomId <= 0 || !seenRooms.Add(roomId)) continue;
 
                 // hit_ab=true 时 room_cover/cover_from_user/keyframe 都为空,
@@ -368,10 +368,10 @@ public partial class ApiClient
                     RoomId = roomId,
                     Title = GetStr(e, "title").StripHtml(),
                     Author = author,
-                    OwnerMid = GetLongSafe(e, "uid"),
+                    OwnerMid = GetLong(e, "uid"),
                     Cover = UrlUtil.Normalize(cover),
                     Duration = "直播中",
-                    ViewCount = Math.Max(0, GetLongSafe(e, "online"))
+                    ViewCount = Math.Max(0, GetLong(e, "online"))
                 });
             }
             // 按 人气 倒序: 看板是"谁在播"的快照, 热的排前面。
@@ -500,7 +500,7 @@ public partial class ApiClient
             var anchorUid = GetLongLoose(initData.Value, "uid");
 
             // 0 = 未开播, 1 = 直播中, 2 = 轮播。轮播房间仍有弹幕, 只有 0 不必连。
-            if (GetIntSafe(initData.Value, "live_status") == 0)
+            if (GetInt(initData.Value, "live_status") == 0)
                 return (false, "主播还没有开播", null);
 
             // ② 弹幕服务器与密钥
@@ -553,7 +553,7 @@ public partial class ApiClient
                     var host = GetStr(h, "host");
                     if (host.Length == 0) continue;
                     // ★ 只用 wss_port: 明文 ws 在现在的服务端上基本连不通, 也没必要降级。
-                    var port = GetIntSafe(h, "wss_port");
+                    var port = GetInt(h, "wss_port");
                     endpoint.Hosts.Add(new LiveDanmakuHost(host, port > 0 ? port : 2245));
                 }
             }
@@ -671,9 +671,9 @@ public partial class ApiClient
                 info.AnchorUid = GetLongLoose(room, "uid");
                 info.Title = GetStr(room, "title");
                 info.AreaName = GetStr(room, "area_name");
-                info.LiveStatus = GetIntSafe(room, "live_status");
-                info.LiveStartTime = GetLongSafe(room, "live_start_time");
-                info.Online = GetLongSafe(room, "online");
+                info.LiveStatus = GetInt(room, "live_status");
+                info.LiveStartTime = GetLong(room, "live_start_time");
+                info.Online = GetLong(room, "online");
             }
 
             if (root.TryGetProperty("anchor_info", out var anchor) &&
@@ -688,7 +688,7 @@ public partial class ApiClient
             if (root.TryGetProperty("watched_show", out var watched) &&
                 watched.ValueKind == JsonValueKind.Object)
             {
-                info.Watched = GetLongSafe(watched, "num");
+                info.Watched = GetLong(watched, "num");
                 info.WatchedText = GetStr(watched, "text_large");
                 if (info.WatchedText.Length == 0) info.WatchedText = GetStr(watched, "text_small");
             }
@@ -725,7 +725,7 @@ public partial class ApiClient
             foreach (var d in descs.EnumerateArray())
             {
                 if (d.ValueKind != JsonValueKind.Object) continue;
-                var qn = GetIntSafe(d, "qn");
+                var qn = GetInt(d, "qn");
                 if (qn <= 0) continue;
                 var label = GetStr(d, "desc");
                 qualities.Add((qn, label.Length > 0 ? label : LiveQnLabel(qn)));
@@ -806,7 +806,7 @@ public partial class ApiClient
                         }
                         if (candidates.Count == 0) continue;
 
-                        var currentQn = GetIntSafe(cd, "current_qn");
+                        var currentQn = GetInt(cd, "current_qn");
 
                         // http_stream(原流) + flv 是最优解: 延迟低、播放器支持最成熟
                         if (protocol == "http_stream" && format == "flv")

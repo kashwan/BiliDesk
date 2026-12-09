@@ -38,7 +38,6 @@ public class PlayerEngineTests
         Assert.Equal(64, media.Buffer.DemuxerMaxBackBytesMb);
         Assert.Null(media.AudioUrl);
         Assert.False(media.IsLive);
-        Assert.Equal(0, media.StartMs);
     }
 
 }

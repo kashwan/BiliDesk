@@ -135,9 +135,15 @@ public static class VideoDownloader
                         //   改下 durl 单流(音视频已合并, 上限 720P) —— 用户要的是"拿到文件",
                         //   清晰度降一档远好于"下载失败"。
                         job.SetPhase(DownloadPhase.Downloading);
-                        if (!await TryMuxedFallbackAsync(req, part, job, ct))
+                        var (fallbackOk, fallbackErr) = await TryMuxedFallbackAsync(req, part, job, ct);
+                        if (!fallbackOk)
                         {
-                            Svc.Toast.Show("音视频合成失败: " + (err ?? "未知原因"));
+                            // ★ 两条失败原因都要带上: 以前只写"合成失败", 而兜底那条链自己的原因
+                            //   (例如"被切成 N 段, 无法保存为单个文件")被丢掉了 —— 用户与排查者都会
+                            //   把"多段流不能存单文件"误读成"合成器坏了"。
+                            Svc.Toast.Show("音视频合成失败: " + (err ?? "未知原因") +
+                                           (string.IsNullOrEmpty(fallbackErr)
+                                               ? "" : "；单流兜底也失败: " + fallbackErr));
                             return null;
                         }
                         usedFallback = true;
@@ -262,7 +268,7 @@ public static class VideoDownloader
     ///   直接报"合成失败"等于白等 —— 换一条**一定能播**的单流(上限 720P)更符合预期。
     /// ★ 单流地址要重新请求: CDN 直链带时效签名, 不能拿下载选项里那份(可能已过期)。
     /// </summary>
-    private static async Task<bool> TryMuxedFallbackAsync(
+    private static async Task<(bool ok, string? err)> TryMuxedFallbackAsync(
         VideoDownloadRequest req, string part, DownloadProgressService.Job job,
         CancellationToken ct)
     {
@@ -272,24 +278,30 @@ public static class VideoDownloader
 
             // ★ 带上用户选的 qn: durl 单流的清晰度上限是 720P, 但接口认 qn 时会尽量给到那一档
             //   (实测某些视频 qn 无效、只给 360P —— 那是 B 站侧的限制, 不是这里能改的)。
-            var (ok, _, muxedUrl, _) = await Svc.Api.GetDownloadUrlAsync(req.Bvid, req.Cid, req.Qn);
-            if (!ok || string.IsNullOrEmpty(muxedUrl)) return false;
-
+            var (ok, dlErr, muxedUrl, _) = await Svc.Api.GetDownloadUrlAsync(req.Bvid, req.Cid, req.Qn);
+            // ★ 取消判定必须在"失败就返回"**之前**: GetDownloadUrlAsync 没有 ct 参数,
+            //   取消期间它会把 TaskCanceledException 包成 (false, "The operation was canceled."),
+            //   于是用户点「中断下载」看到的是"合成失败"而不是"已取消"。
             ct.ThrowIfCancellationRequested();
+            if (!ok || string.IsNullOrEmpty(muxedUrl))
+                return (false, string.IsNullOrEmpty(dlErr) ? "没有可用的单流地址" : dlErr);
 
             // 合流已经失败, 先把半截输出清掉, 免得下面的下载写进同一个文件
             TryDelete(part);
-            return await DownloadToFileAsync(
+            var done = await DownloadToFileAsync(
                 new[] { muxedUrl }, part, req.Bvid, job, 0, 0, ct);
+            // DownloadToFileAsync 失败时自己已经弹过真因(HTTP 状态/超时); 这里不再覆盖它,
+            // 只告诉调用方"是哪一步失败了"(调用方会把两条原因拼在一起, 见上层的 Toast)。
+            return (done, done ? null : "单流下载失败(原因见上一条提示)");
         }
         catch (OperationCanceledException)
         {
             // 取消必须往上抛: 吞掉会变成"兜底失败", 用户看到的是"合成失败"而不是"已取消"
             throw;
         }
-        catch
+        catch (Exception ex)
         {
-            return false;
+            return (false, ex.Message);
         }
     }
 

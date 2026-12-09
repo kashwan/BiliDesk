@@ -189,7 +189,7 @@ public sealed class MpvPlayer : IDisposable
         foreach (var kv in MpvOptions.BuildStreamOptions(request))
         {
             // 2026-12: 全部走全局 options/<name>。file-local 在 loadfile 之前写会报错,
-            // 旧代码的 fallback 实际上一直走的就是全局; 真正每文件的 start 在 loadfile 参数里。
+            // 旧代码的 fallback 实际上一直走的就是全局; 没有每文件的 start(见 BuildLoadFileCommand)。
             var rc = MpvNative.mpv_set_property_string(_handle, kv.Key, kv.Value);
             if (rc < 0) _log?.Invoke($"[mpv] option {kv.Key}={kv.Value} rejected: {ErrorText(rc)}");
         }
@@ -198,7 +198,7 @@ public sealed class MpvPlayer : IDisposable
         lock (_audioQueueGate) _pendingAudio.Enqueue((request.AudioUrl, serial));
         _logDeduper.Reset();   // 换片: 上一条的刷屏计数不要带到新片
 
-        var loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url, request.StartMs));
+        var loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url));
         if (loadRc < 0)
         {
             // loadfile 被拒时别把这条音轨留给下一次成功的加载(否则会挂到别的视频上)。

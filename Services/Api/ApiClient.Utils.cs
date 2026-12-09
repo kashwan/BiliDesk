@@ -56,34 +56,46 @@ public partial class ApiClient
             ? v.ToString() : "";
 
     private static int GetInt(JsonElement e, string name)
-        => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
-            ? v.GetInt32() : 0;
+        => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? ToInt32(v) : 0;
 
     private static long GetLong(JsonElement e, string name)
-        => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
-            ? v.GetInt64() : 0;
+        => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? ToInt64(v) : 0;
 
     /// <summary>
-    /// 浮点也能取的 int/long(2026-10-31 修"部分视频评论区整页解析失败")。
+    /// JsonElement 数字 → int: 先按整型取, 取不到再按 double 截断。
     ///
-    /// ★ 某些评论字段(实测 like)会被服务端下发成 **小数**(如 12.0):
-    ///   GetInt/GetLong 对浮点调 GetInt32()/GetInt64() 会抛
-    ///   "One of the identified items was in an invalid format",
-    ///   而 ParseComment 外层只有一个大 try —— 一条评论抛异常, **整页评论全部丢掉**。
-    ///   数值字段一律走这里, 按"先整后浮再截断"取值。
+    /// ★★★ 为什么不直接 GetInt32(): 服务端会把某些"整数字段"下发成**小数**
+    ///   (实测评论 like = 12.0), GetInt32() 对浮点会抛
+    ///   "One of the identified items was in an invalid format"; 而列表解析外层往往只有
+    ///   一个 try —— 一条坏数据就是**整页结果丢失**(2026-10-31 修过一次, 当时只修了评论)。
+    ///   现在所有数值字段都走这里。
     /// </summary>
-    private static int GetIntSafe(JsonElement e, string name)
-    {
-        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Number) return 0;
-        if (v.TryGetInt32(out var i)) return i;
-        return v.ValueKind == JsonValueKind.Number ? (int)v.GetDouble() : 0;
-    }
+    private static int ToInt32(JsonElement v) =>
+        v.TryGetInt32(out var i) ? i : (int)v.GetDouble();
 
-    private static long GetLongSafe(JsonElement e, string name)
+    private static long ToInt64(JsonElement v) =>
+        v.TryGetInt64(out var l) ? l : (long)v.GetDouble();
+
+    /// <summary>
+    /// 读布尔标志: 同一个字段服务端有 <c>true</c>、数字 <c>1</c>、以及小数 <c>1.0</c> 三种下发形态。
+    ///
+    /// ★★ 为什么不直接判 <c>ValueKind == True</c>: 全仓曾有四套写法, 只认 True 的那几条链
+    ///   (私信历史 / 收藏夹 / 订阅合集 / 转发列表)遇上数字 1 就会**静默停止翻页** ——
+    ///   用户看到的是"没有更多了", 没有任何报错。
+    /// ★ 小数形式是单独一条: `TryGetInt32` 对 `1.0` 返回 false(实测), 只试整型就会把 `1.0`
+    ///   判成 false —— 退化成另一种静默停翻页。
+    /// </summary>
+    private static bool GetFlag(JsonElement e, string name)
     {
-        if (!e.TryGetProperty(name, out var v) || v.ValueKind != JsonValueKind.Number) return 0;
-        if (v.TryGetInt64(out var l)) return l;
-        return v.ValueKind == JsonValueKind.Number ? (long)v.GetDouble() : 0;
+        if (!e.TryGetProperty(name, out var v)) return false;
+        return v.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.Number => v.TryGetInt32(out var i)
+                ? i != 0
+                : v.TryGetDouble(out var d) && d != 0,
+            _ => false,
+        };
     }
 
     /// <summary>
@@ -97,7 +109,7 @@ public partial class ApiClient
     private static long GetLongLoose(JsonElement e, string name)
     {
         if (!e.TryGetProperty(name, out var v)) return 0;
-        if (v.ValueKind == JsonValueKind.Number) return v.GetInt64();
+        if (v.ValueKind == JsonValueKind.Number) return ToInt64(v);
         if (v.ValueKind == JsonValueKind.String &&
             long.TryParse(v.GetString(), out var n)) return n;
         return 0;

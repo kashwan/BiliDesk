@@ -220,6 +220,9 @@ public partial class PlayerWindow : FluentWindow
         CancelRemuxPrefetch();
         // ★ 全部定时器在这里统一停 —— 漏掉任何一个都会让整个窗口漏掉(见 StopAllTimers 的说明)
         StopAllTimers();
+        // ★ 小窗拖动若还开着: 停定时器不够, 还必须把 timeBeginPeriod(1) 还回去
+        //   (StopAllTimers 只 Stop 字段, 不会走到 timeEndPeriod)。
+        StopMiniWindowDrag();
         StopVolumeOsd();
         StopSpeedOsd();
         HideProgressDragHint();

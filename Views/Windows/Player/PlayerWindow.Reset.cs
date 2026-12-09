@@ -265,6 +265,9 @@ public partial class PlayerWindow : FluentWindow
         // ★ _stallRecoveryInFlight 也要清: 上一片的自愈任务可能还挂在 await 上, 它自己会用
         //   _loadGen 作废旧结果; 但闸门留着会让新片的第一次卡顿永远等不到重建。
         _stallPolicy.Reset();
+        // 卡顿自愈的 30s 节流属于"每一次尝试": 登记在 PerMediaStateFields 里就要真的清,
+        // 否则换片后 30 秒内新片的解码自愈会被上一片的节流直接吞掉。
+        _videoStallRecoverAt = -1;
         _stallRecoveryInFlight = false;
         _backups.Clear();
         _playUrlDeadline = 0;
@@ -498,7 +501,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_isReliableSeekSource),  // seek 可靠性标志: BuildMedia 按片源设置
         nameof(_dmClockRate),           // 弹幕时钟倍率: 换片后由 CalibrateDanmakuClock 重新校准
         nameof(_commentReturnRpid),     // 评论详情返回锚: 属于"上一条评论详情", 换片必须归零
-        // 画面冻住自愈的节流(2026-11-22, mpv): 窗口级, 换片不清(否则同一片会反复重建)
+        // 画面冻住自愈的节流(2026-11-22, mpv): 按**一次播放尝试**计 —— 同一次播放内 30s 只重建一次
+        // (否则同一片会反复重建); 换片/重播/重试都会清零(见 ResetForNewMedia / EnterReplayState /
+        // ResetRecoveryBudgetForRetry)。不清零会让新片前 30s 的解码自愈被上一片吞掉。
         nameof(_videoStallRecoverAt),
         // 合集: 「这个视频有没有合集」属于"这一片"的属性, 换片必须重算。
         // 不清的话换了普通视频入口还挂着, 点开是个空面板。
@@ -608,6 +613,10 @@ public partial class PlayerWindow : FluentWindow
         nameof(_isInfoExpand),       // 「详情栏展开」同理: 窗口级显示模式, 连看几集时用户就是只想看评论/简介
         nameof(_infoExpandApplied),  // ApplyInfoPanelState 上一次套用的展开态(纯 UI 比对缓存, 换片会重算)
         nameof(_isMiniWindow),       // 「小窗」同理: 窗口级的显示模式, 换片/连播下一集仍留在小窗里
+        // 小窗拖动期间持有 timeBeginPeriod(1): 窗口级瞬时态,**必须跨片保持** ——
+        //   换片时清成 false 会让 timeEndPeriod(1) 永远不被调用(精度被钉在 1ms)。
+        //   真正还回去的地点是 StopMiniWindowDrag 与 OnClosed。
+        nameof(_miniDragPeriodHeld),
         // 「窗口置顶」(2026-12-05): 窗口级显示模式(同 _isFillWindow) —— 用户点了置顶连看几集,
         //   换片不该把它弹回去。★ 不落盘, 只活在本次窗口里(用户明确要求)。
         nameof(_alwaysOnTop),

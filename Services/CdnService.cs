@@ -44,7 +44,8 @@ namespace BiliDesk.Services;
 ///       全部 206, ETag 连续 4 次连接也完全一致 —— 复现不出 412;
 ///     · 被排除的 mirrorhw 实测 :start-time 成功率 5/5, 反而是白名单里的
 ///       mirroraliov 是 0/5 —— 黑名单把好线路排掉、把坏线路留下。
-///   真正的缺陷在**重建定位**上(见 PlayerWindow 的 :start-time 兜底), 与线路无关,
+///   真正的缺陷在**重建后的定位**上(2026-12 起统一改为起播确认后的精确 seek,
+///   见 `PlayerWindow._resumeAfterSwitchMs` + seek 看门狗), 与线路无关,
 ///   所以本类不再参与"能不能 seek"的判断。
 /// </summary>
 public sealed class CdnService

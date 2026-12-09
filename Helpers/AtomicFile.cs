@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 
 namespace BiliDesk.Helpers;
 
@@ -13,16 +14,27 @@ namespace BiliDesk.Helpers;
 ///
 /// ★ 临时名带唯一后缀: 两个线程同时写同一个目标(如 SettingsStore 的后台写与退出 Flush)
 ///   用同一个 .tmp 名会互相覆盖; 唯一后缀 + finally 清残留, 互踩与垃圾文件都不会有。
+///
+/// ★★ 必须真正刷盘(2026-12): 只做"临时文件 + Move"时, 进程崩溃能保证"要么旧要么新",
+///   但**断电**仍可能留下 0 字节/截断的目标文件 —— 因为 `File.WriteAllText` 只把内容交给
+///   OS 缓存就返回了, Move 改的是元数据。这里用 `WriteThrough` + `Flush(true)` 把内容压到
+///   盘上再换名, 才配上本文件开头"不会留下半个文件"的承诺。
 /// </summary>
 public static class AtomicFile
 {
-    /// <summary>原子写入全部文本(UTF-8)。写入/替换失败会抛出, 由调用方决定是否吞。</summary>
+    /// <summary>原子写入全部文本(UTF-8, 无 BOM)。写入/替换失败会抛出, 由调用方决定是否吞。</summary>
     public static void WriteAllText(string path, string contents)
     {
         var tmp = path + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
-            File.WriteAllText(tmp, contents);
+            var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(contents);
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None,
+                       bufferSize: 4096, FileOptions.WriteThrough))
+            {
+                fs.Write(bytes, 0, bytes.Length);
+                fs.Flush(flushToDisk: true);
+            }
             File.Move(tmp, path, overwrite: true);
         }
         finally

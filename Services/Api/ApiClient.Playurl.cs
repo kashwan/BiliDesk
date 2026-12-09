@@ -75,9 +75,7 @@ public partial class ApiClient
                     null, null, false, null, 0);
 
             var d = data.Value;
-            var hasMore = d.TryGetProperty("has_more", out var hm) &&
-                          (hm.ValueKind == JsonValueKind.True ||
-                           (hm.ValueKind == JsonValueKind.Number && hm.GetInt32() == 1));
+            var hasMore = GetFlag(d, "has_more");
             var next = d.TryGetProperty("offset", out var off) && off.ValueKind == JsonValueKind.String
                 ? off.GetString() : null;
             var baseline = d.TryGetProperty("update_baseline", out var ub) &&
@@ -297,9 +295,7 @@ public partial class ApiClient
                 {
                     var mid = GetLongLoose(e, "mid");
                     if (mid <= 0) continue;
-                    var hasUpdate = e.TryGetProperty("has_update", out var hu) &&
-                                    (hu.ValueKind == JsonValueKind.True ||
-                                     (hu.ValueKind == JsonValueKind.Number && hu.GetInt32() == 1));
+                    var hasUpdate = GetFlag(e, "has_update");
                     ups.Add((mid, GetStr(e, "uname"), UrlUtil.Normalize(GetStr(e, "face")), hasUpdate));
                 }
             }
@@ -435,17 +431,17 @@ public partial class ApiClient
                 data.Value.TryGetProperty("dash", out var dash) && dash.ValueKind == JsonValueKind.Object)
             {
                 long dur = data.Value.TryGetProperty("timelength", out var tl) && tl.ValueKind == JsonValueKind.Number
-                    ? tl.GetInt64() : 0;
+                    ? ToInt64(tl) : 0;
 
                 // 上次播放进度(毫秒)与上次播放的分 P cid。B 站网页版就是靠这两个字段做续播的;
                 // 拿流时顺手带回, 不需要再发一次历史接口。
                 long lastPlayMs = 0, lastPlayCid = 0;
                 if (data.Value.TryGetProperty("last_play_time", out var lpt) &&
                     lpt.ValueKind == JsonValueKind.Number)
-                    lastPlayMs = lpt.GetInt64();
+                    lastPlayMs = ToInt64(lpt);
                 if (data.Value.TryGetProperty("last_play_cid", out var lpc) &&
                     lpc.ValueKind == JsonValueKind.Number)
-                    lastPlayCid = lpc.GetInt64();
+                    lastPlayCid = ToInt64(lpc);
 
                 string? videoUrl = null, audioUrl = null;
                 var backups = new List<string>();
@@ -638,14 +634,14 @@ public partial class ApiClient
             if (code != 0 || data == null) return (null, backups, 0, qualities, 0, 0, 0);
 
             long dur = data.Value.TryGetProperty("timelength", out var tl) && tl.ValueKind == JsonValueKind.Number
-                ? tl.GetInt64() : 0;
+                ? ToInt64(tl) : 0;
             long lastPlayMs = 0, lastPlayCid = 0;
             if (data.Value.TryGetProperty("last_play_time", out var lpt) &&
                 lpt.ValueKind == JsonValueKind.Number)
-                lastPlayMs = lpt.GetInt64();
+                lastPlayMs = ToInt64(lpt);
             if (data.Value.TryGetProperty("last_play_cid", out var lpc) &&
                 lpc.ValueKind == JsonValueKind.Number)
-                lastPlayCid = lpc.GetInt64();
+                lastPlayCid = ToInt64(lpc);
 
             var segs = new List<string>();
             if (data.Value.TryGetProperty("durl", out var durl) && durl.ValueKind == JsonValueKind.Array)

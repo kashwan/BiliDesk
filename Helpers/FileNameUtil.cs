@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 
@@ -15,14 +16,26 @@ namespace BiliDesk.Helpers;
 public static class FileNameUtil
 {
     /// <summary>标题过长时的截断长度(留着扩展名, 避免路径超长)</summary>
-    private const int MaxBaseNameLength = 80;
+    internal const int MaxBaseNameLength = 80;
 
     /// <summary>重名后缀 " (n)" 的上限, 纯防御: 正常不会走到</summary>
     private const int UniqueSuffixLimit = 999;
 
     /// <summary>
-    /// 清理成合法文件名: 非法字符换成 '_', 去掉首尾空白, 超长截断。
-    /// 清完变成空串时(标题全是非法字符的极端情况)用 <paramref name="fallback"/> 兜底。
+    /// Windows 保留设备名(不区分大小写)。这些名字**不能**用作文件名:
+    /// 不拦的话 `CON.mp4` 要么创建失败, 要么写到控制台设备上, 用户只看到"下载失败"。
+    /// </summary>
+    private static readonly HashSet<string> ReservedNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// <summary>
+    /// 清理成合法文件名: 非法字符换成 '_', 去掉首尾空白与结尾的点/空格, 超长截断,
+    /// 避开 Windows 保留设备名。清完变成空串时(标题全是非法字符的极端情况)用
+    /// <paramref name="fallback"/> 兜底。
     /// </summary>
     public static string Sanitize(string name, string fallback)
     {
@@ -31,7 +44,25 @@ public static class FileNameUtil
         foreach (var ch in name)
             sb.Append(Array.IndexOf(invalid, ch) >= 0 ? '_' : ch);
         var s = sb.ToString().Trim();
-        if (s.Length > MaxBaseNameLength) s = s[..MaxBaseNameLength];
+
+        // ★ Windows 会静默去掉结尾的点与空格: "标题..." 与 "标题" 实际落到同一个文件,
+        //   "绝不覆盖"的承诺在这类标题上就失效了(而且尾点还会让部分 API 直接失败)。这里先裁掉。
+        s = s.TrimEnd('.', ' ');
+
+        if (s.Length > MaxBaseNameLength)
+        {
+            // ★ 别把 emoji 的代理对切成两半: 半个代理对是非法文件名(Win32 直接拒绝),
+            //   表现为"这条视频怎么都存不下来"。
+            var cut = MaxBaseNameLength;
+            if (char.IsHighSurrogate(s[cut - 1])) cut--;
+            s = s[..cut].TrimEnd('.', ' ');
+        }
+
+        // ★ 保留设备名按"第一个点之前的部分"判: Windows 对 `CON.txt` 同样拒绝。
+        var dot = s.IndexOf('.');
+        var stem = dot >= 0 ? s[..dot] : s;
+        if (ReservedNames.Contains(stem)) s = "_" + s;
+
         return s.Length == 0 ? fallback : s;
     }
 
@@ -47,9 +78,13 @@ public static class FileNameUtil
         var i = 1;
         while (File.Exists(candidate))
         {
+            // ★ 序号用尽(同名文件超过 999 个): 宁可给一个怪名字, 也**不能**返回一个已存在的路径 ——
+            //   旧写法在这里 break, 把当轮那个"已存在"的 candidate 返回给调用方, 直接覆盖用户文件。
+            if (i > UniqueSuffixLimit)
+                return Path.Combine(dir, $"{safe} {Guid.NewGuid():N}{extension}");
+
             candidate = Path.Combine(dir, $"{safe} ({i}){extension}");
             i++;
-            if (i > UniqueSuffixLimit) break;
         }
         return candidate;
     }

@@ -56,27 +56,20 @@ public class MpvOptionsTests
         {
             Url = "https://example.com/video.m4s",
             AudioUrl = "https://example.com/audio.m4s",
-            StartMs = 12345,
         });
         Assert.DoesNotContain(opts, kv => kv.Key == "audio-file");
-        // start 必须走 loadfile 的 options 参数, 不能作为全局属性残留到下一个视频。
+        // start 不能作为全局属性(会残留到下一个视频), 也不能当 loadfile options 传
+        // (见下一条: 续播目标要在文件加载后按真实流长校验)。
         Assert.DoesNotContain(opts, kv => kv.Key == "start");
     }
 
-    [Theory]
-    [InlineData(0, false)]
-    [InlineData(12345, true)]
-    public void 起播位置通过loadfile_options传给下一个文件(long ms, bool expect)
+    [Fact]
+    public void loadfile命令不带起播位置()
     {
-        var args = MpvOptions.BuildLoadFileCommand("u", ms);
-        if (expect)
-        {
-            Assert.Equal(new[] { "loadfile", "u", "replace", "-1", "start=12.345" }, args);
-        }
-        else
-        {
-            Assert.Equal(new[] { "loadfile", "u", "replace" }, args);
-        }
+        // 续播不在 loadfile 里做: 目标要先按真实流长夹取/校验, 而那时文件还没加载。
+        // 这条锁住"别再把 start 加回去"——加了就是一条永远不会生效/或落错位置的路径。
+        Assert.Equal(new[] { "loadfile", "u", "replace" },
+            MpvOptions.BuildLoadFileCommand("u"));
     }
 
     [Fact]

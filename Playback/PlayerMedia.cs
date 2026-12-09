@@ -33,8 +33,10 @@ public sealed record PlaybackBufferPlan(
 /// <summary>
 /// 一次播放请求(引擎无关)。
 ///
-/// 这是上层(PlayerWindow)唯一需要知道的东西: 放什么、从哪开始、带什么头、是不是直播。
+/// 这是上层(PlayerWindow)唯一需要知道的东西: 放什么、带什么头、是不是直播。
 /// VLC 的 `input-slave` / `:demux=avformat` / `:start-time` 这类实现细节不允许出现在这里。
+/// ★ 续播位置**不在**这里: 播放器要先知道真实流长才能夹取/校验续播目标, 而那时文件还没加载。
+///   统一走 `PlayerWindow` 的 `_resumeAfterSwitchMs`(起播确认后精确 seek), 见架构文档 §4。
 /// </summary>
 public sealed record PlayerMedia
 {
@@ -42,9 +44,6 @@ public sealed record PlayerMedia
 
     /// <summary>DASH 的音轨地址(与 Url 同时起播); 单流/本地文件传 null。</summary>
     public string? AudioUrl { get; init; }
-
-    /// <summary>起播位置(毫秒)。0 = 从头。</summary>
-    public long StartMs { get; init; }
 
     public bool IsLive { get; init; }
 

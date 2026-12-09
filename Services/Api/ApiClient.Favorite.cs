@@ -146,8 +146,9 @@ public partial class ApiClient
                 }
             }
 
-            var hasMore = data.Value.TryGetProperty("has_more", out var hm) &&
-                          hm.ValueKind == JsonValueKind.True;
+            // ★ 统一走 GetFlag: 服务端对 has_more 有 true / 1 两种下发形态, 只认 True 会在
+            //   改发数字时静默停止翻页(见 ApiClient.Utils 里 GetFlag 的说明)。
+            var hasMore = GetFlag(data.Value, "has_more");
             return (true, null, items, hasMore);
         }
         catch (Exception ex)

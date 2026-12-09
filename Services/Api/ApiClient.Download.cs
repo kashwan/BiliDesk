@@ -60,8 +60,26 @@ public partial class ApiClient
             if (data.Value.TryGetProperty("durl", out var durl) &&
                 durl.ValueKind == JsonValueKind.Array && durl.GetArrayLength() > 0)
             {
-                var url = GetStr(durl[0], "url");
-                if (!string.IsNullOrEmpty(url)) return (true, null, url, null);
+                // ★★★ 必须**只有一个可用的 url**: 长视频会被服务端切成多段(order 1..n), 每段是一个
+                //   独立分片。以前这里直接取 durl[0] —— 用户拿到的是"播到一半就没了"的半截 MP4,
+                //   而下载流程把它当完整文件写入磁盘并上报成功, 属于静默的数据损坏(比直接失败更糟)。
+                //   判据与 FetchMuxedAsync 对齐: 数"非空 url 的条数", 不是数组长度。
+                string? onlyUrl = null;
+                var usable = 0;
+                foreach (var seg in durl.EnumerateArray())
+                {
+                    var segUrl = GetStr(seg, "url");
+                    if (string.IsNullOrEmpty(segUrl)) continue;
+                    usable++;
+                    onlyUrl = segUrl;
+                }
+
+                if (usable == 0)
+                    return (false, "该视频没有可下载的单流地址(可能是付费/大会员专属)", null, null);
+                if (usable != 1)
+                    return (false, $"该视频被服务端切成 {usable} 段, 无法保存为单个文件", null, null);
+
+                return (true, null, onlyUrl, null);
             }
             return (false, "该视频没有可下载的单流地址(可能是付费/大会员专属)", null, null);
         }
@@ -121,7 +139,7 @@ public partial class ApiClient
             var root = data.Value;
             var durationMs = root.TryGetProperty("timelength", out var tl) &&
                              tl.ValueKind == JsonValueKind.Number
-                ? tl.GetInt64() : 0;
+                ? ToInt64(tl) : 0;
 
             // ---- 音轨: 与播放同一套候选收集, 但固定取"最高可用" ----
             var audioCandidates = new List<AudioCandidate>();

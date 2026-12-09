@@ -453,7 +453,7 @@ public partial class ApiClient
 
             // 时长只在 player_args.duration 里是秒数; cover_right_text 是 "7:51" 这种给人看的串
             var durationSec = (int)GetNestedLong(e, "player_args", "duration");
-            if (durationSec <= 0) durationSec = GetIntSafe(e, "duration");
+            if (durationSec <= 0) durationSec = GetInt(e, "duration");
 
             return new VideoItem
             {
@@ -696,11 +696,11 @@ public partial class ApiClient
             if (e.TryGetProperty("stat", out var st))
             {
                 if (st.TryGetProperty("view", out var v) && v.ValueKind == JsonValueKind.Number)
-                    item.ViewCount = v.GetInt64();
+                    item.ViewCount = ToInt64(v);
                 if (st.TryGetProperty("danmaku", out var d) && d.ValueKind == JsonValueKind.Number)
-                    item.DanmakuCount = d.GetInt64();
+                    item.DanmakuCount = ToInt64(d);
                 if (st.TryGetProperty("like", out var lk) && lk.ValueKind == JsonValueKind.Number)
-                    item.LikeCount = lk.GetInt64();
+                    item.LikeCount = ToInt64(lk);
             }
             return item;
         }
@@ -785,12 +785,12 @@ public partial class ApiClient
             if (e.TryGetProperty("stat", out var st))
             {
                 if (st.TryGetProperty("view", out var v) && v.ValueKind == JsonValueKind.Number)
-                    item.ViewCount = v.GetInt64();
+                    item.ViewCount = ToInt64(v);
                 // 弹幕数/点赞数: 封面左下角的角标与文字区的"N点赞"都靠它们
                 if (st.TryGetProperty("danmaku", out var dm) && dm.ValueKind == JsonValueKind.Number)
-                    item.DanmakuCount = dm.GetInt64();
+                    item.DanmakuCount = ToInt64(dm);
                 if (st.TryGetProperty("like", out var lk) && lk.ValueKind == JsonValueKind.Number)
-                    item.LikeCount = lk.GetInt64();
+                    item.LikeCount = ToInt64(lk);
             }
             // 空间投稿把计数平铺在条目上(play / video_review), 不套 stat 那一层
             if (item.ViewCount <= 0) item.ViewCount = GetLong(e, "play");
@@ -805,9 +805,9 @@ public partial class ApiClient
             //   (2026-11-15 用户报"热门页和排行榜页没有选中态", 实测两个接口都给顶层 aid)。
             //   顺序: 顶层 aid -> stat.aid(部分接口放这里) -> 按 bvid 本地换算兜底。
             //   搜索接口那种真没有 aid 的条目换算后为 0, 卡片侧会再补查一次详情(见 VideoCard.ResolveAidAsync)。
-            item.Aid = GetLongSafe(e, "aid");
+            item.Aid = GetLong(e, "aid");
             if (item.Aid <= 0 && st.ValueKind == JsonValueKind.Object)
-                item.Aid = GetLongSafe(st, "aid");
+                item.Aid = GetLong(st, "aid");
             if (item.Aid <= 0) item.Aid = VideoItem.ResolveAid(0, item.Bvid);
             return item;
         }

@@ -4,6 +4,74 @@
 按主题组织而不是按 commit 罗列——重点写**为什么改**，因为这些都是踩过坑之后的结论。
 逐条 commit 历史见 `git log`。
 
+## 未发布
+
+一轮全模块审查之后修的"失败了但看起来成功了"这类缺陷（本机 Linux 无法编译，均需 Windows 上构建/实机验证）。
+
+### 静默失效 / 静默丢数据
+
+- **WBI 重试必带坏签名**：`SignParams` 原地写 `wts`/`w_rid`，而摘要是对**全部键**排序拼串算的。
+  -403 刷新密钥、-412 退避、搜索 voucher/降级链都复用同一份字典 ⇒ 第二次签名把上一次的 `w_rid`
+  算进摘要，重试请求的 `w_rid` 必然不被服务端接受（`getDanmuInfo` 硬校验，等于补救从不生效）。
+  改成先剔除 `wts`/`w_rid` 再签（幂等），并补 `ApiSigningTests` 钉住。
+- **下载兜底取 `durl[0]`**：长视频被服务端切成多段时只保存第一段，还按成功上报 ⇒ 用户拿到播到
+  一半就没了的 MP4。改成与 `FetchMuxedAsync` 同一判据：不是单段就明确失败。
+- **封面永久灰到重启**：`CoverLoader.LoadAsync` 在"磁盘缓存命中 + abandoned"分支上同步跑完，
+  `finally` 里的 `InFlight.Remove` 发生在登记之前，于是表里留下一个已完成的 null 任务，之后每次
+  加载都命中它。登记时补一条"已完成就立刻移除"。
+- **HTTP 超时被当成用户取消**：`HttpClient.Timeout`（15s）抛的是 `OperationCanceledException`，
+  `GetJsonAsync` 只 catch `HttpRequestException`，于是字幕链路把超时静默当"已取消"，其余接口把
+  .NET 英文原文甩给用户。补 `catch (OperationCanceledException) when (!ct.IsCancellationRequested)`。
+
+### 分页状态
+
+- **页码在请求前自增**（直播/追番/热门）：失败或被丢弃后页码已烧掉，下一次"加载更多"直接跳到
+  N+2，第 N+1 页永远拿不到；追番那一路还会因 `_bangumiLoading` 闸门连请求都不发。改成局部变量，
+  成功落地后才提交。直播失败不再把 `LiveHasMore` 置 false（一次抖动不该让"加载更多"永久消失）。
+- **动态页切 UP 吞掉新选择**：`LoadSelectionAsync` 开头的 `if (Loading) return` 会把新选择的
+  reset 直接挡掉，而上一次的结果又因"选择已变"被整批丢弃 ⇒ 右栏空着要再点一次。reset 改为
+  不受该闸门限制（本来就用世代号作废旧请求）；游标 `_feedOffset`/`_upSpaceOffset` 改成
+  "结果确认落到当前选择上"之后才提交，否则旧选择的游标会留给新选择。
+
+### 播放器
+
+- **「重试」是死路**：失败遮罩出现时 `PlaybackEndPolicy` 的预算恰好已经用尽，而重试路径不换片、
+  不会清零 ⇒ 同位置再断一次立刻又回失败态。补 `ResetRecoveryBudgetForRetry()`；本地文件的重试
+  以前落到 `LoadVideoAsync()`（第一行因 bvid 为空直接 return），改成重新 `LoadLocalFile`。
+- `_videoStallRecoverAt` 登记在 `PerMediaStateFields` 却从不清零 ⇒ 换片后 30s 内的解码自愈被
+  上一片吞掉；现在 `ResetForNewMedia`/`EnterReplayState`/重试都会清。
+- `MpvEngine.SeekTo` 的 `Math.Clamp(ms, 0, length - 500)` 在时长 <500ms 时 `min > max` 会抛
+  `ArgumentException`；补 `Math.Max(0, ...)`（与进度条那侧一致）。
+- 删除 `PlayerMedia.StartMs` / `loadfile start=` / `ArmStartFallback`：它们在生产代码里**从未被赋值**
+  （续播一直走起播后精确 seek），却让 `docs/architecture.md` 与单测都按"这是生效机制"描述，
+  且兜底的线程池 seek 本身缺在途计数。文档同步改写为真实设计。
+
+### 护栏
+
+- 新增 `ApiSigningTests`：同一字典连签两次必须得到同一个 `w_rid`（本次修的那个 bug）。
+- 新增 `SettingsPersistenceContractTests`：`AppSettings` ↔ `Snapshot()` ↔ `ApplySanitized` 三方字段核对。
+  设置四处同步点里只有这一环一直是手维护的 79 个字段清单，漏一处就是重启后设置回默认且无编译错误；
+  派生项（`AcrylicBackground` / `DisclaimerVersion` / `DisclaimerAccepted` / `LastSearchKind`）
+  必须能在 `ApplySanitized` 里找到 `s.<name>` 的推导依据才能放行。
+- 新增 `FileNameUtilTests` 用例：保留设备名、结尾点/空格、emoji 代理对截断。
+
+### 同一轮审查的其余修复
+
+- **数值解析单点收口**：`GetInt`/`GetLong` 改成"先按整型取、取不到再按 double 截断"，并删掉重复的
+  `GetIntSafe`/`GetLongSafe`（33 处调用点统一；`GetLongLoose` 与多处 `GetInt64()` 直取一并收口）。服务端把整数字段下发成小数时不再抛
+  `Invalid format` —— 而列表解析外层只有一个大 try，一条坏数据就是整页丢失。
+- **`has_more` 统一走 `GetFlag`**：全仓原有四套写法，只认布尔 `true` 的那四条链（私信历史 /
+  收藏夹 / 订阅合集 / 转发列表）遇上数字 `1` 会静默停止翻页。
+- `ApiClient.Videoshot` 的快照缓存加 200 条上限（进程级静态字典，长驻进程里原本只增不减）。
+- `FileNameUtil`：保留设备名（`CON`/`NUL`/`COM1`…）加下划线前缀、裁掉结尾点与空格、
+  截断不再切断 emoji 代理对；序号用到 999 后改为 Guid 后缀，不再返回一个**已存在**的路径（旧写法会覆盖用户文件）。
+- `AtomicFile` 真正刷盘（`FileOptions.WriteThrough` + `Flush(true)`）：原注释承诺"不会留下半个文件"，
+  但断电时旧实现仍可能得到 0 字节目标文件。
+- 小窗拖动中关窗不再漏 `timeEndPeriod(1)`：单独记 `_miniDragPeriodHeld`，`OnClosed` 补调
+  `StopMiniWindowDrag`（旧写法在 `StopAllTimers` 之后因字段非 null 而永远不会走到 `timeEndPeriod`）。
+- 推荐流："加载更多"在跑时点刷新不再被入口哨兵静默吞掉，登记 `_recommendReloadPending`，
+  由在跑的那次结束后补拉（与来源切换同一套机制）。
+
 ## 1.9.3 · 2026-12-08
 
 > 1.9.3 先以预发布（`-20261208-1` → `-20261209-1/2/3`）在用户机器上压测，本节即正式版包含的全部变更：

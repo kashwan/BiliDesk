@@ -1,3 +1,4 @@
+using System;
 using BiliDesk.Helpers;
 using Xunit;
 
@@ -51,6 +52,37 @@ public class FileNameUtilTests
     public void Sanitize_中文与emoji保留()
     {
         Assert.Equal("【4K】混剪🎉", FileNameUtil.Sanitize("【4K】混剪🎉", "fb"));
+    }
+
+    [Fact]
+    public void Sanitize_结尾的点与空格被裁掉()
+    {
+        // Windows 会静默去掉它们: "标题..." 与 "标题" 实际是同一个文件,
+        // 留着就等于把"绝不覆盖"的承诺打到空处。
+        Assert.Equal("标题", FileNameUtil.Sanitize("标题. . ", "fb"));
+    }
+
+    [Theory]
+    [InlineData("CON")]
+    [InlineData("con")]
+    [InlineData("NUL.txt")]
+    [InlineData("LPT9")]
+    public void Sanitize_保留设备名加下划线前缀(string name)
+    {
+        var safe = FileNameUtil.Sanitize(name, "fb");
+        Assert.StartsWith("_", safe);
+    }
+
+    [Fact]
+    public void Sanitize_截断不切断emoji的代理对()
+    {
+        // 79 个 x + 一个 emoji + 20 个 y: 直接取前 80 个字符会把 emoji 的代理对切成两半,
+        // 那是个非法文件名(Win32 直接拒绝)。
+        var name = new string('x', FileNameUtil.MaxBaseNameLength - 1) + "🎉" + new string('y', 20);
+        var safe = FileNameUtil.Sanitize(name, "fb");
+
+        Assert.Equal(FileNameUtil.MaxBaseNameLength - 1, safe.Length);
+        Assert.DoesNotContain(safe, c => char.IsSurrogate(c));
     }
 
     // ------------------------------------------------------------ UniquePath

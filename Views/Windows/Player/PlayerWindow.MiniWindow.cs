@@ -283,6 +283,14 @@ public partial class PlayerWindow : FluentWindow
     private DispatcherTimer? _miniDragTimer;
 
     /// <summary>
+    /// 当前是否替进程持有 <c>timeBeginPeriod(1)</c> 的高精度定时器。
+    /// ★ 必须单独记账, 不能靠 <see cref="_miniDragTimer"/> 是否为 null 判断: 关窗路径只会
+    ///   <c>StopAllTimers</c>(反射 Stop), 字段仍然非 null, 旧写法“定时器为 null 就 return”
+    ///   会让 <c>timeEndPeriod(1)</c> 永远漏掉 —— 整个进程被钉在 1ms 定时器精度(耗电、影响别人)。
+    /// </summary>
+    private bool _miniDragPeriodHeld;
+
+    /// <summary>
     /// 开始拖动小窗: 每 8ms 读一次光标位置, 让窗口跟着走, 左键松开即停。
     ///
     /// 用途就是"边打游戏边看", 所以必须同时成立两件事:
@@ -328,6 +336,7 @@ public partial class PlayerWindow : FluentWindow
         var lastPxTop = int.MinValue;
 
         timeBeginPeriod(1);
+        _miniDragPeriodHeld = true;
 
         var timer = new DispatcherTimer(DispatcherPriority.Render)
         {
@@ -357,12 +366,19 @@ public partial class PlayerWindow : FluentWindow
 
     private void StopMiniWindowDrag()
     {
+        // ★ 先还高精度定时器, 再管字段: 关窗时只会走到这里(StopAllTimers 不会调本方法),
+        //   而旧写法“_miniDragTimer == null 就 return”会把它整个跳过。
+        if (_miniDragPeriodHeld)
+        {
+            _miniDragPeriodHeld = false;
+            // 与 BeginMiniWindowDrag 里的 timeBeginPeriod(1) 成对; 漏掉会在整个进程生命周期里
+            // 把系统定时器精度钉在 1ms(耗电, 也影响别的程序)。
+            timeEndPeriod(1);
+        }
+
         if (_miniDragTimer == null) return;
         _miniDragTimer.Stop();
         _miniDragTimer = null;
-        // 与 BeginMiniWindowDrag 里的 timeBeginPeriod(1) 成对; 漏掉会在整个进程生命周期里
-        // 把系统定时器精度钉在 1ms(耗电, 也影响别的程序)。
-        timeEndPeriod(1);
     }
 
     private const int MiniDragIntervalMs = 8;

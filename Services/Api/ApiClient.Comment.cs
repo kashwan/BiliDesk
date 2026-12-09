@@ -88,18 +88,16 @@ public partial class ApiClient
             if (data.Value.TryGetProperty("cursor", out var cursor) &&
                 cursor.ValueKind == JsonValueKind.Object)
             {
-                total = GetLongSafe(cursor, "all_count");
-                nextCursor = GetLongSafe(cursor, "next");
-                isEnd = cursor.TryGetProperty("is_end", out var ie) &&
-                        (ie.ValueKind == JsonValueKind.True ||
-                         (ie.ValueKind == JsonValueKind.Number && ie.GetInt32() == 1));
+                total = GetLong(cursor, "all_count");
+                nextCursor = GetLong(cursor, "next");
+                isEnd = GetFlag(cursor, "is_end");
             }
 
             // 本稿件的 UP 主 mid: 用来给"UP 主自己的评论"打 [UP] 标。
             // 动态评论区(type=17)接口不一定带 upper, 调用方可以直接把动态作者 mid 传进来。
             if (upperMid <= 0 &&
                 data.Value.TryGetProperty("upper", out var up) && up.ValueKind == JsonValueKind.Object)
-                upperMid = GetLongSafe(up, "mid");
+                upperMid = GetLong(up, "mid");
 
             // ★★★ 置顶评论(2026-10-03 修"置顶评论不可见"): 置顶那条**不在 replies 里**,
             //   而是在 `data.top.upper`(UP 主置顶)或 `data.top.admin`(管理员置顶)。
@@ -175,7 +173,7 @@ public partial class ApiClient
             // 楼中楼里 UP 主自己的回复同样要打 [UP] 标 —— reply/reply 的 data 里也带 upper
             if (upperMid <= 0 &&
                 data.Value.TryGetProperty("upper", out var up) && up.ValueKind == JsonValueKind.Object)
-                upperMid = GetLongSafe(up, "mid");
+                upperMid = GetLong(up, "mid");
 
             if (data.Value.TryGetProperty("replies", out var arr) && arr.ValueKind == JsonValueKind.Array)
             {
@@ -207,20 +205,20 @@ public partial class ApiClient
     {
         // 当前登录用户对这条评论的操作: 1 = 已赞(0 = 无)。未登录时恒为 0。
         // 2 = 已踩: 只在服务端确实会下发这个值时才成立, 见 CommentItem.IsDisliked 的说明。
-        var myAction = GetIntSafe(e, "action");
+        var myAction = GetInt(e, "action");
 
         var item = new CommentItem
         {
-            // ★ 数值字段一律 GetLongSafe/GetIntSafe: 实测服务端会把 like 等字段下发成
-            //   小数(如 12.0), 普通 GetLong 对浮点调 GetInt64() 直接抛
+            // ★ 数值字段一律走 GetLong/GetInt(内部先试整型、隔退 double 截断):
+            //   实测服务端会把 like 等字段下发成小数(如 12.0), 直接 GetInt32() 会抛
             //   "One of the identified items was in an invalid format",
             //   而 ParseComment 外层只有一个大 try —— 一条评论抛异常整页全丢。
-            Rpid = GetLongSafe(e, "rpid"),
+            Rpid = GetLong(e, "rpid"),
             // 评论者 mid: 顶层字段就有, 取不到再从 member.mid 兜一次
             Mid = GetLongLoose(e, "mid"),
             // 被回复的那条评论 id(详情页里"回复 @"指向谁)
             ParentRpid = GetLongLoose(e, "parent"),
-            LikeCount = GetIntSafe(e, "like"),
+            LikeCount = GetInt(e, "like"),
             IsLiked = myAction == 1,
             IsDisliked = myAction == 2,
             // 删除入口的判定依据: 当前登录用户 + 本条所在稿件/动态的作者。
@@ -236,7 +234,7 @@ public partial class ApiClient
             if (item.Mid <= 0) item.Mid = GetLongLoose(m, "mid");
             // 等级徽章。member.level_info.current_level(0~6), 缺了就不显示徽章
             if (m.TryGetProperty("level_info", out var lv) && lv.ValueKind == JsonValueKind.Object)
-                item.Level = GetIntSafe(lv, "current_level");
+                item.Level = GetInt(lv, "current_level");
         }
 
         // UP 标: 评论者就是本稿件 UP 主本人
@@ -261,7 +259,7 @@ public partial class ApiClient
         // 官方改了文案我们跟着改, 不用等发版。取不到才回落到写死的默认文案。
         // ★ card_label 是**通用角标数组**(带 text_color / label_color 等一堆字段),
         //   将来 B 站可能往里塞别的角标 —— 所以只认 type 显式等于 0 的那一个。
-        //   (不能用"没 type 就当 0": 缺字段时 GetIntSafe 返回 0, 将来会误认。)
+        //   (不能用"没 type 就当 0": 缺字段时 GetInt 返回 0, 将来会误认。)
         if (item.IsUpLiked &&
             e.TryGetProperty("card_label", out var labels) && labels.ValueKind == JsonValueKind.Array)
         {
@@ -302,7 +300,7 @@ public partial class ApiClient
                 var size = 1;
                 if (kv.Value.TryGetProperty("meta", out var meta) && meta.ValueKind == JsonValueKind.Object)
                 {
-                    var s = GetIntSafe(meta, "size");
+                    var s = GetInt(meta, "size");
                     if (s > 1) size = s;
                 }
                 item.Emotes[kv.Name] = new CommentEmote { Url = url, Size = size };
@@ -310,7 +308,7 @@ public partial class ApiClient
         }
 
         item.Ctime = e.TryGetProperty("ctime", out var ctRaw) && ctRaw.ValueKind == JsonValueKind.Number
-            ? GetLongSafe(e, "ctime") : 0L;
+            ? GetLong(e, "ctime") : 0L;
         item.RcTime = item.Ctime > 0
             ? DateTimeOffset.FromUnixTimeSeconds(item.Ctime).LocalDateTime.ToString("yyyy-MM-dd HH:mm")
             : "";
@@ -352,17 +350,17 @@ public partial class ApiClient
                 item.Pictures.Add(new CommentPicture
                 {
                     Url = url,
-                    Width = GetIntSafe(p, "img_width"),
-                    Height = GetIntSafe(p, "img_height"),
+                    Width = GetInt(p, "img_width"),
+                    Height = GetInt(p, "img_height"),
                     // img_size 实测是 KB 数(可能带小数), 用 LongSafe 兜住
-                    FileSize = GetLongSafe(p, "img_size")
+                    FileSize = GetLong(p, "img_size")
                 });
             }
         }
 
         if (withReplies)
         {
-            item.ReplyCount = GetIntSafe(e, "rcount");
+            item.ReplyCount = GetInt(e, "rcount");
             // /x/v2/reply/main 会把前 3 条回复直接内联在 replies 里 —— 先渲染出来,
             // 用户不点任何东西就能看见别人的回复内容
             if (e.TryGetProperty("replies", out var arr) && arr.ValueKind == JsonValueKind.Array)

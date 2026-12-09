@@ -66,15 +66,19 @@ MpvEngine.Play(PlayerMedia) → MpvMediaRequest（补 SmoothMotion / 缓存三�
         ▼
 MpvPlayer.Load(request)
   ├─ 全局选项：options/<name>（http-header-fields、hr-seek、audio-pitch-correction、缓存三项、网络层）
-  └─ loadfile <url> replace [-1 start=<sec>]      ← start 走第 4 参，不写全局
+  └─ loadfile <url> replace                  ← 不带起播位置，续播在起播后做（见下）
         ▼
 FILE_LOADED ──→ Playing；若是 DASH，线程池 audio-add <audioUrl>（带 load serial 防串片）
         ▼
 playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓冲遮罩收
+        ▼
+若目标 > 0：PlayerWindow 设 `_engine.Time = resumeTarget` → `seek absolute+exact` + 看门狗
 ```
 
-**为什么 `start` 必须走 `loadfile` 第 4 参**：全局 `start` 会残留到下一个视频；
-而 `file-local-options/<name>` 在没有文件加载时写入会报错并**静默回落成全局**（mpv 行为）。
+**续播位置不经过 `loadfile`**：续播目标必须先用**真实流长**夹取/校验（`ResumePolicy`），
+而那是文件加载之后才知道的——`loadfile` 的 `start=` 只能无条件跳，落在片尾就会制造假 EOF。
+所以 `PlayerMedia` 里没有起播位置字段，统一在起播确认后精确 seek（`_resumeAfterSwitchMs`）。
+另外 `file-local-options/<name>` 在没有文件加载时写入会报错并**静默回落成全局**，也不要走那条路。
 
 ## 3. 事件语义（谁代表"真的开始了"）
 
@@ -145,7 +149,7 @@ mpv 上断流常常以 `end-file error` 而不是 `eof-reached` 收场，所以 
 | 坑 | 事实 |
 | --- | --- |
 | `seek` 参数 | flags 必须单个 token（`absolute+exact`） |
-| `loadfile` 第 4 参 | per-file 选项走这里；第三参要传 `-1` |
+| `loadfile` 第 4 参（per-file options） | 带查询串/逗号的 URL 会让选项解析器报 `Expected '=' and a value`，整条 loadfile 失败；本项目**不用它**（外部音轨走 `audio-add`，续播走起播后 seek） |
 | `audio-files=` | 遇到带查询串/逗号的 URL 会解析失败（`Expected '=' and a value`），DASH 音轨必须 FILE_LOADED 后 `audio-add` |
 | `estimated-frame-number` | 不在属性通知表里（observe 只拿到一次初始值），且由播放位置推算，**判不了画面冻结** |
 | `avsync` | vout 停止出帧后 `update_av_diff` 不再被调用，会停在旧值或归 0，**判不了完全冻住** |

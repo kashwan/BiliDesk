@@ -547,8 +547,10 @@ public partial class PlayerWindow : FluentWindow
     /// 构造一次播放请求(引擎无关, 2026-11-22 mpv 迁移)。
     ///
     /// 与旧的 VLC 版本相比, 这里只保留**跨引擎有意义**的信息: 视频地址、DASH 音轨、
-    /// 起播位置、请求头、缓冲毫秒。VLC 专用的 input-slave / :demux=avformat / :start-time /
+    /// 请求头、缓冲方案。VLC 专用的 input-slave / :demux=avformat / :start-time /
     /// :network-caching / :http-reconnect 全部删除 —— mpv 自己处理这些, 也没有对应的缺陷。
+    /// ★ 起播位置**不在**这里: 续播目标要先用真实流长夹取/校验, 统一走 Playing 里的
+    ///   `_resumeAfterSwitchMs` → 精确 seek(与切清晰度/重建同一条路)。
     ///
     /// ★ 本地路径直接作为 Url 传下去: mpv 的 loadfile 接受 Windows 路径, 不需要 Uri 包装
     ///   (旧代码用 FromPath 绕 UriFormatException, 这里连 Uri 都不建)。

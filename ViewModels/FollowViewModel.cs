@@ -739,7 +739,10 @@ public class FollowViewModel : ObservableObject
     /// <summary>按当前选择加载右栏。reset = 清空重来; false = 追加下一页</summary>
     private async Task LoadSelectionAsync(bool reset)
     {
-        if (Loading) return;
+        // ★★★ 2026-12: reset 不能被这个闸门挡掉。以前点 UP-A(Loading=true)后立刻点 UP-B:
+        //   B 的 reset 在第一行直接 return, 而 A 的响应回来又在下面因"选择已变"整批丢弃
+        //   ⇒ B 的右栏永远是空的(要再点一次)。reset 用世代号作废旧请求, 本来就不需要互斥。
+        if (!reset && (Loading || LoadingMore)) return;
         if (reset)
         {
             // 新的世代: 之前还在路上的翻页请求全部作废(见 _feedGeneration 的说明)
@@ -779,6 +782,11 @@ public class FollowViewModel : ObservableObject
         string? err = null;
         List<DynamicItem>? items = null;
         var hasMore = false;
+        // ★ 游标先存在局部, 等"结果真的落到当前选择上"再提交(见 dispatcher 里)。
+        //   以前在请求分支里就写 _feedOffset/_upSpaceOffset: 结果被世代/选择判定丢弃时,
+        //   A 的游标已经留在字段里, 随后 B 的追加会带着 A 的游标去拉 B 的动态。
+        string? pendingFeedOffset = null;
+        string? pendingSpaceOffset = null;
 
         try
         {
@@ -799,7 +807,7 @@ public class FollowViewModel : ObservableObject
                 //   每次滚动都再请求一次, 底部转圈永远不消失。
                 hasMore = ok && rHasMore && !string.IsNullOrEmpty(nextOffset) &&
                           nextOffset != _feedOffset;
-                if (ok) _feedOffset = nextOffset;
+                pendingFeedOffset = ok ? nextOffset : null;
             }
             else
             {
@@ -821,7 +829,7 @@ public class FollowViewModel : ObservableObject
                 // 与「全部动态」同一套判据: has_more + 游标必须真的前进,
                 // 否则重复页会让底部永远转圈。
                 hasMore = ok && sHasMore && !string.IsNullOrEmpty(sNext) && sNext != _upSpaceOffset;
-                if (ok) _upSpaceOffset = sNext;
+                pendingSpaceOffset = ok ? sNext : null;
 
                 // ★ 头像/名字兜底(2026-10-15 用户截图: 卡片上一个头像都没有、名字也空):
                 //   feed/space 正常会带 module_author.name/face, 但接口偶有缺字段,
@@ -852,6 +860,10 @@ public class FollowViewModel : ObservableObject
                 }
 
                 var added = 0;
+                // ★ 结果确认落到"当前的这个选择"之后才推进游标 —— 这是上面两个 pending 变量的
+                //   唯一提交点。失败(items == null)在上面已经 return, 游标保持不变。
+                if (pendingFeedOffset != null) _feedOffset = pendingFeedOffset;
+                if (pendingSpaceOffset != null) _upSpaceOffset = pendingSpaceOffset;
                 // ★ 单 UP 视图(2026-11-21): feed/space 的第一条可能是**置顶**的老动态,
                 //   只在"页内排序"会把它排到本页末尾, 而下一页的条目其实比它新 ——
                 //   所以这里按 pub_ts 插入到正确位置, 保证整条列表始终是时间倒序,

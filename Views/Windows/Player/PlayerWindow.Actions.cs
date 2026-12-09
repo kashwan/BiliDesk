@@ -46,17 +46,45 @@ public partial class PlayerWindow : FluentWindow
     private void OnRetryClick(object sender, RoutedEventArgs e)
     {
         FailOverlay.Visibility = Visibility.Collapsed;
-        // ★ 2026-11-14(issue #81): 卡顿放弃时, 旧 input 可能还停在"假播放"状态
-        //   (VLC 认为还在播, 实际读线程已经死了)。LibVLC 3 里**已有 input 时 play()
-        //   会被直接忽略** —— 不先 Stop 的话用户点了「重试」什么也不会发生。
-        //   Stop() 会阻塞约 1 秒, 但这是用户主动操作(与切清晰度/重建同款), 可接受。
+
+        // ★★★ 2026-12: 「重试」是**同一片源的新一次尝试**, 但"自救预算清零"以前只发生在
+        //   换片入口(ResetForNewMedia)与重播(EnterReplayState)。而失败遮罩正是"预算用尽"
+        //   之后才出现的 —— 不清的话用户点重试后, 只要流在同一位置再断一次就直接又回失败遮罩
+        //   (PlaybackEndPolicy 看到 restartFromStartTried 已 true / resumeCount 已到上限)。
+        ResetRecoveryBudgetForRetry();
+
         if (!_isLocalPlayback)
         {
+            // 旧 input 可能还停在"假播放"状态(读线程已死但状态仍是播放中)。
+            // 起播前先停掉, 与切清晰度/重建那些入口保持一致。
             try { _engine?.Stop(); } catch { /* 已经停了/正在拆解 */ }
+        }
+
+        // ★ 本地文件没有 bvid: 旧代码落到 LoadVideoAsync(), 而它第一行就是
+        //   `if (string.IsNullOrEmpty(_currentBvid)) return;` —— 本地文件的重试是纯空转。
+        if (_isLocalPlayback)
+        {
+            if (!string.IsNullOrEmpty(_lastPlayUrl)) LoadLocalFile(_lastPlayUrl);
+            return;
         }
         // 直播失败要重连直播, 不能落回点播那条路(那时 _currentBvid 是空的)
         if (_isLive) _ = LoadLiveAsync(_liveRoomId);
         else _ = LoadVideoAsync();
+    }
+
+    /// <summary>
+    /// 清掉"每一次播放尝试"的自救预算。
+    /// 只有换片入口(ResetForNewMedia)与重播(EnterReplayState)会清它们, 而失败遮罩恰恰是
+    /// "预算用尽"之后才出现的 —— 重试不补这一下就永远卡在失败态。
+    /// </summary>
+    private void ResetRecoveryBudgetForRetry()
+    {
+        _eofResumeCount = 0;
+        _lastEofResumeMs = 0;
+        _eofFallbackToStartTried = false;
+        _eofSeekRebuildTried = false;
+        // 卡顿自愈的 30s 节流也属于"这一次尝试": 不清的话 30 秒内重试会被它直接吞掉。
+        _videoStallRecoverAt = -1;
     }
 
     // ------------------------------------------------------------ 按钮事件

@@ -822,6 +822,10 @@ public class HomeViewModel : ObservableObject
         Loading = true;
         Error = "";
         if (reset) BangumiHint = "";
+        // ★ 2026-12: 页码只在成功之后推进(见 LoadLiveAsync 的同款说明)。
+        //   以前 LoadMoreAsync 先 _bangumiPage++ 再进本方法, 而本方法开头的
+        //   `if (_bangumiLoading) return;` 会让请求根本不发 —— 页码照烧掉。
+        var page = reset ? _bangumiPage : _bangumiPage + 1;
         try
         {
             // ---- 我的追番(失败不牵连推荐: 推荐是公开接口, 不该被一个登录态问题拖掉) ----
@@ -834,7 +838,7 @@ public class HomeViewModel : ObservableObject
             // ---- 番剧 / 国创推荐(一次请求, 就地分流) ----
             // ---- 番剧推荐(一次请求; 番剧 + 国创合并收进同一个集合) ----
             var (ok, err, items, hasNext) =
-                await Svc.Api.GetBangumiRecommendAsync(_bangumiPage);
+                await Svc.Api.GetBangumiRecommendAsync(page);
 
             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
@@ -846,6 +850,7 @@ public class HomeViewModel : ObservableObject
                 }
 
                 if (reset) BangumiRecommend.Clear();
+                _bangumiPage = page;
                 // ★ 不再按 season_type 分栏(2026-11-12 合并国创): 接口一页返回的
                 //   番剧与国创**全部收进这一栏**, 用户看到的是一个连续的推荐流。
                 //   去重照旧: 翻页时同一季可能重复出现(接口不保证唯一)。
@@ -988,12 +993,16 @@ public class HomeViewModel : ObservableObject
         var parentArea = _liveAreaId > 0 && _liveSubParentId > 0 ? _liveSubParentId : _liveParentAreaId;
         var areaId = _liveAreaId;
 
+        // ★ 2026-12: 页码只在**请求成功之后**推进。以前 LoadMoreAsync 先把 _livePage++ 掉再发请求,
+        //   失败/被代次丢弃时页码已经烧掉, 下一次"加载更多"直接跳到 N+2 —— 第 N+1 页永远拿不到。
+        var page = reset ? _livePage : _livePage + 1;
+
         if (reset) Loading = true;
         else LoadingMore = true;
         Error = "";
         try
         {
-            var (ok, err, items) = await Svc.Api.GetLiveListAsync(_livePage, parentArea, areaId);
+            var (ok, err, items) = await Svc.Api.GetLiveListAsync(page, parentArea, areaId);
             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
                 if (gen != _liveGen) return;     // 已有更新的分区请求, 这份结果作废
@@ -1001,6 +1010,7 @@ public class HomeViewModel : ObservableObject
                 LoadingMore = false;
                 if (items != null)
                 {
+                    _livePage = page;
                     if (reset) LiveItems.Clear();
                     var seen = new HashSet<long>(LiveItems.Select(x => x.RoomId));
                     foreach (var it in items)
@@ -1017,7 +1027,8 @@ public class HomeViewModel : ObservableObject
                         LiveItems.Clear();
                         OnPropertyChanged(nameof(LiveCount));
                     }
-                    LiveHasMore = false;
+                    // ★ 不再把 LiveHasMore 置 false: 一次网络抖动不该让底部"加载更多"永久消失。
+                    //   页码没推进(见上), 用户再滑到底会重试同一页。
                     Error = err ?? "直播列表加载失败";
                 }
             });
@@ -1165,14 +1176,17 @@ public class HomeViewModel : ObservableObject
     {
         Loading = true;
         Error = "";
+        // ★ 页码只在成功之后推进(见 LoadLiveAsync 的同款说明)。
+        var page = reset ? _popularPage : _popularPage + 1;
         try
         {
-            var (ok, err, items) = await Svc.Api.GetPopularAsync(_popularPage);
+            var (ok, err, items) = await Svc.Api.GetPopularAsync(page);
             await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
             {
                 Loading = false;
                 if (items != null)
                 {
+                    _popularPage = page;
                     if (reset) PopularItems.Clear();
                     foreach (var it in items) PopularItems.Add(it);
                     _popularHasMore = items.Count >= 20;
@@ -1289,7 +1303,14 @@ public class HomeViewModel : ObservableObject
     /// </summary>
     private async Task LoadRecommendAsync(bool reset = false, bool more = false)
     {
-        if (_recommendLoading) return; // 已有推荐请求在跑, 直接复用它的结果
+        if (_recommendLoading)
+        {
+            // ★ 2026-12: 刷新不能因为"加载更多在跑"就被静默丢掉 —— 以前直接 return,
+            //   用户按 F5/点刷新**什么都不会发生**(连 spinner 都没有)。
+            //   登记 pending, 由在跑的那次结束后补拉(见 finally)。
+            if (reset) _recommendReloadPending = true;
+            return;
+        }
         _recommendLoading = true;
         var gen = ++_recommendGen;
         if (more) LoadingMore = true; else Loading = true;
@@ -1391,26 +1412,27 @@ public class HomeViewModel : ObservableObject
         {
             _recommendLoading = false;
 
-            // ★ 来源在请求途中被切换: 旧请求作废, 等它结束后再拉新来源。
-            //   不能在切换那一刻并发再打一次接口 —— 两套游标会互相踩, 且白费一次请求。
-            if (gen != _recommendGen)
+            // ★ 两种"请求途中发生变化"都在这里统一补拉, 不并发打接口:
+            //   ① 来源被切换(gen 变) —— 旧请求作废, 结束后按新来源重拉;
+            //   ② 用户在"加载更多"在跑时点了刷新 —— 入口只登记 pending, 由这里兑现。
+            // 不在推荐 tab 时登记的 pending 直接丢掉, 否则会变成"回到推荐页后莫名多一次刷新"。
+            if (!IsRecommendTab) _recommendReloadPending = false;
+            var reload = _recommendReloadPending && IsRecommendTab;
+            if (reload)
             {
-                var reload = false;
-                if (_recommendReloadPending)
-                {
-                    _recommendReloadPending = false;
-                    reload = IsRecommendTab;
-                }
-                if (!reload)
-                {
-                    Loading = false;
-                    LoadingMore = false;
-                }
-                else
-                {
-                    _ = LoadRecommendAsync(reset: true);
-                }
+                _recommendReloadPending = false;
+                // 上一次可能是"加载更多"在跑(more=true): 不清这个标志会让新刷新与旧转圈同现一瞬。
+                LoadingMore = false;
             }
+
+            // 旧世代不再拥有加载标志(新的一次会自己置位); 只有确实不重拉时才清掉。
+            if (gen != _recommendGen && !reload)
+            {
+                Loading = false;
+                LoadingMore = false;
+            }
+
+            if (reload) _ = LoadRecommendAsync(reset: true);
         }
     }
 
@@ -1457,7 +1479,7 @@ public class HomeViewModel : ObservableObject
         if (IsLiveTab)
         {
             if (!LiveHasMore) return;
-            _livePage++;
+            // 页码由 LoadLiveAsync 在成功之后推进(不在请求前自增)
             await LoadLiveAsync(reset: false);
             return;
         }
@@ -1468,7 +1490,6 @@ public class HomeViewModel : ObservableObject
         if (IsBangumiTab)
         {
             if (!_bangumiHasMore) return;
-            _bangumiPage++;
             LoadingMore = true;
             try { await LoadBangumiAsync(reset: false); }
             finally { LoadingMore = false; }
@@ -1481,13 +1502,15 @@ public class HomeViewModel : ObservableObject
         {
             if (IsPopularTab)
             {
-                _popularPage++;
-                var (ok, err, items) = await Svc.Api.GetPopularAsync(_popularPage);
+                // ★ 页码只在成功之后推进: 失败时烧掉页码 = 用户永久少一页内容。
+                var page = _popularPage + 1;
+                var (ok, err, items) = await Svc.Api.GetPopularAsync(page);
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
                     LoadingMore = false;
                     if (items != null)
                     {
+                        _popularPage = page;
                         foreach (var it in items) PopularItems.Add(it);
                         _popularHasMore = items.Count >= 20;
                         OnPropertyChanged(nameof(PopularHasMore));

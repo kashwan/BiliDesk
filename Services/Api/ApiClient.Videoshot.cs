@@ -25,6 +25,14 @@ public partial class ApiClient
     private static readonly ConcurrentDictionary<(long aid, long cid), VideoShotInfo> _videoShotCache = new();
 
     /// <summary>
+    /// 快照缓存上限(条)。
+    /// ★ 缓存是**进程级静态**的, 而本项目是长驻客户端: 每看过一个视频就永久留一条(含
+    ///   sprite URL 列表与帧时间戳数组), 一小时刷几十个视频就是几十条只增不减。
+    ///   照 `_articleCache` 的做法到顶就整表清 —— 代价只是清后第一次重取, 比无界增长好。
+    /// </summary>
+    private const int VideoShotCacheMax = 200;
+
+    /// <summary>
     /// 取某条视频/某个分P 的进度条预览快照(雪碧图)。
     ///
     /// ★ 接口: <c>GET https://api.bilibili.com/x/player/videoshot?aid=&amp;cid=&amp;index=1</c>
@@ -95,6 +103,8 @@ public partial class ApiClient
             };
             if (!info.IsUsable) return (false, "无视频快照", null);
 
+            // ★ 先腾位再写入: 反过来的话"达上限那次"会把刚拿到的这一条也清掉, 下次还得重新请求。
+            if (_videoShotCache.Count >= VideoShotCacheMax) _videoShotCache.Clear();
             _videoShotCache[key] = info;   // 只缓存成功结果(失败多半是 -412 抖动, 不能记住)
             return (true, null, info);
         }

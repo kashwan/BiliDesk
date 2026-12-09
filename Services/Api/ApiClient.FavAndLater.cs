@@ -185,8 +185,7 @@ public partial class ApiClient
             var total = 0;
             if (data.Value.ValueKind == JsonValueKind.Object)
             {
-                hasMore = data.Value.TryGetProperty("has_more", out var hm) &&
-                          hm.ValueKind == JsonValueKind.True;
+                hasMore = GetFlag(data.Value, "has_more");
                 // 夹内总数(权威): 只在 info 是对象时取, 越界页这里是 0(见方法注释)
                 if (data.Value.TryGetProperty("info", out var info) &&
                     info.ValueKind == JsonValueKind.Object)

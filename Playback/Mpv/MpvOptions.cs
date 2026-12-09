@@ -12,9 +12,6 @@ public sealed record MpvMediaRequest
     /// <summary>DASH 的音轨地址(可选)。由 MpvPlayer 在 FILE_LOADED 后发 `audio-add` 挂上。</summary>
     public string? AudioUrl { get; init; }
 
-    /// <summary>起播位置(毫秒)。通过 loadfile 的 options 参数传给下一个文件, 不是全局属性。</summary>
-    public long StartMs { get; init; }
-
     public bool IsLive { get; init; }
 
     /// <summary>平滑播放: VOD 用 display-resample, 直播退回 audio。</summary>
@@ -201,20 +198,15 @@ public static class MpvOptions
     public static string[] BuildAudioAddCommand(string audioUrl) => new[] { "audio-add", audioUrl };
 
     /// <summary>
-    /// 加载命令。start 必须作为 loadfile 的第 4 个参数(options)传, 不能写成全局属性 ——
-    /// 全局 start 会残留到下一个视频。options 参数自 mpv 0.38 起支持, 本项目内置 v0.42。
-    /// ★ 2026-12: 外部音轨不再塞进 loadfile options —— 实测带查询串/逗号的 URL 会让
-    ///   options 解析器报 "Expected '=' and a value"，整条 loadfile 失败。改回 FILE_LOADED
-    ///   后的 audio-add（见 MpvPlayer.AttachExternalAudio）。
+    /// 加载命令。
+    /// ★ 不加 `start=` 起播参数: 续播目标要先按真实流长夹取/校验, 而那是文件加载后才知道的
+    ///   (见 `PlayerWindow` 的 `_resumeAfterSwitchMs` 与 ResumePolicy)。全局 `start` 还会残留到
+    ///   下一个视频, 所以一并不用。
+    /// ★ 外部音轨不塞进 loadfile options —— 实测带查询串/逗号的 URL 会让
+    ///   options 解析器报 "Expected '=' and a value"，整条 loadfile 失败。
+    ///   改回 FILE_LOADED 后的 audio-add（见 MpvPlayer.AttachExternalAudio）。
     /// </summary>
-    public static string[] BuildLoadFileCommand(string url, long startMs)
-    {
-        if (startMs <= 0)
-            return new[] { "loadfile", url, "replace" };
-
-        var start = (startMs / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
-        return new[] { "loadfile", url, "replace", "-1", "start=" + start };
-    }
+    public static string[] BuildLoadFileCommand(string url) => new[] { "loadfile", url, "replace" };
 
     /// <summary>
     /// 绝对精确 seek 的命令参数。

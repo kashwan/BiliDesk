@@ -240,6 +240,11 @@ public static class CoverLoader
             // 极端情况下两个线程同时走到这里, 后者会覆盖前者 —— 两者结果等价(都会写同一个缓存键),
             // 唯一的代价是可能多下载一次, 不影响正确性。
             InFlight[cacheKey] = task;
+            // ★★★ 已经跑完的 task 绝不能再留在表里: LoadCoreAsync 在"磁盘缓存命中 + abandoned()"
+            //   那条分支上一次 await 都没有, 会在本行之前就把 finally 里的 InFlight.Remove 跑完。
+            //   如果这里再登记进去, 就留下一个**已完成的 null 任务** —— 之后每次 LoadAsync 都命中它
+            //   (永久返回 null), 该封面在本进程内再也加载不出来(后面还有 30s FailedAt 冷却)。
+            if (task.IsCompleted) InFlight.Remove(cacheKey);
         }
         return task;
     }
