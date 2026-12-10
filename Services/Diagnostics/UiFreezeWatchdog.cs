@@ -110,10 +110,30 @@ public sealed class UiFreezeWatchdog
     private void ProbeLoop()
     {
         var lastHeartbeat = Environment.TickCount64;
+        var lastProbe = Environment.TickCount64;
         while (!_stopping)
         {
-            ProbeOnce();
             var now = Environment.TickCount64;
+
+            // ★★ 2026-12-11 修"假冻结"(实机一晚 520+ 条):
+            //   ① 一个可见窗口都没有(最小化到托盘/全关) ⇒ UI 活性没有意义, 不测;
+            //   ② 距上一轮的间隔远大于探测间隔 ⇒ 进程被系统挂起(睡眠/Modern Standby),
+            //      空操作回来得晚是因为系统没跑, 不是 UI 线程被占。
+            //   两种情形都把基线重置: 否则"冻结"会一直挂着, 等下次窗口出现才收尾。
+            var suspendGap = UiLivenessGate.LooksLikeSuspend(now - lastProbe, ProbeIntervalMs);
+            if (!UiLivenessGate.HasVisibleWindow() || suspendGap)
+            {
+                _policy.OnResponsive();
+                _duration.Reset();
+                lastProbe = now;
+            }
+            else
+            {
+                ProbeOnce();
+                lastProbe = Environment.TickCount64;
+            }
+
+            now = Environment.TickCount64;
             if (now - lastHeartbeat >= HeartbeatMs)
             {
                 lastHeartbeat = now;
@@ -142,7 +162,8 @@ public sealed class UiFreezeWatchdog
             PlayerLog.Write(
                 $"[心跳] 线程={proc.Threads.Count} 句柄={proc.HandleCount} " +
                 $"工作集={proc.WorkingSet64 / (1024 * 1024)}MB 私有={proc.PrivateMemorySize64 / (1024 * 1024)}MB " +
-                $"托管={GC.GetTotalMemory(forceFullCollection: false) / (1024 * 1024)}MB UI={op}\n");
+                $"托管={GC.GetTotalMemory(forceFullCollection: false) / (1024 * 1024)}MB " +
+                $"前台={(UiLivenessGate.HasVisibleWindow() ? "是" : "否")} UI={op}\n");
         }
         catch
         {

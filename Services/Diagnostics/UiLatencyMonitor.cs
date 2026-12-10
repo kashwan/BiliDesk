@@ -68,6 +68,12 @@ public sealed class UiLatencyMonitor
     /// <summary>累计采样次数(诊断用)。</summary>
     private long _sampleCount;
 
+    /// <summary>
+    /// 上一次 tick 的 <see cref="Environment.TickCount64"/>。它与 Stopwatch 不同, **包含系统睡眠**,
+    /// 所以专门用来识别"进程被挂起"(睡眠/Modern Standby) —— 那种迟到不是 UI 卡顿。
+    /// </summary>
+    private long _lastTickCount;
+
     /// <summary>累计观测到的最大延迟(毫秒, 跨汇报周期保留)。</summary>
     private int _worstMs;
 
@@ -117,6 +123,21 @@ public sealed class UiLatencyMonitor
     {
         var now = Stopwatch.GetTimestamp();
         var freq = (double)Stopwatch.Frequency;
+        var tickNow = Environment.TickCount64;
+
+        // ★★ 2026-12-11 修"假卡顿": 应用在后台/托盘、机器睡眠时, 计时器会一次迟到几十秒,
+        //   被当成"UI 延迟 5000ms"写满日志(实机一晚 500+ 条)。两条判据:
+        //   · 没有可见窗口 ⇒ 不采样(UI 活性没有意义);
+        //   · 距上拍的时间跳变超过 3 倍间隔 ⇒ 进程被挂起, 不是 UI 线程被占。
+        var suspendGap = UiLivenessGate.LooksLikeSuspend(tickNow - _lastTickCount, SampleIntervalMs);
+        _lastTickCount = tickNow;
+        if (!UiLivenessGate.HasVisibleWindow() || suspendGap)
+        {
+            _expectedTimestamp = now;
+            _lastReportTimestamp = now;
+            lock (_gate) _stats.Reset();
+            return;
+        }
 
         // ---- 1. 量这一次的滞后 ----
         if (_expectedTimestamp != 0)

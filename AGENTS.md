@@ -98,6 +98,7 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
 | `%LocalAppData%\BiliDesk\errors.txt` | 应用错误。**所有写入必须走 `App.AppendWithRotation`**（>1MB 轮转，历史 >4MB 时只保留最后 1MB），否则会像 2026-12 那样涨到 16MB |
 | `%TEMP%\player-debug.txt` | 播放器调试日志（`PlayerLog` 异步批量落盘） |
 | 设置 → 关于 → 导出诊断 | 汇总引擎状态、设置快照、最近事件 |
+| 冻结/延迟统计 | 只在有可见窗口时采样；系统睡眠/待机造成的迟到**不计入**（见 `Services/Diagnostics/UiLivenessGate`） |
 
 调试开关（环境变量）：
 
