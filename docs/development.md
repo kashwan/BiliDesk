@@ -85,6 +85,9 @@ dotnet run --project BiliDesk.csproj
 | `BILIDESK_COMMENT_RELEASE_SCROLLING=1` | 视为"一直空闲"（≈旧行为：滚动中也按满额释放；默认是滚动中小配额 + 停手 ≥600ms 满额排空） |
 | `BILIDESK_TEXT_DISPLAY=1` | 评论正文用 `TextFormattingMode=Display`（字形按设备像素对齐），用于判断"发虚"是字形定位还是运动期重采样 |
 
+一键对照：[`tools/comment-ab.bat`](../tools/comment-ab.bat)（`1`~`7` 对应上面各开关，双击可出交互菜单；
+它会先清掉上一次的开关，并在 BiliDesk 已在托盘运行时询问是否结束旧进程——环境变量只对新进程生效）。
+
 ## 5. 实机验证清单
 
 CI 不加载 libmpv，下列项目只能在真机上看：

@@ -8,6 +8,12 @@
 #   显式声明 eol=lf 之后, 行尾由本文件说了算, 不再取决于每台机器的全局设置。
 * text=auto eol=lf
 
+# ---- Windows 批处理必须是 CRLF ----
+# cmd.exe 解析批处理时, 标签(goto/call)在 LF 分行下并不可靠(实测会"找不到标签")。
+# 这里给 .bat/.cmd 单独覆盖仓库的 eol=lf 策略。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
 # ---- 二进制: 禁止行尾转换, 也别让 git 试图对它们做文本 diff ----
 # (text=auto 已能自动识别, 这里显式列出是双保险: 识别错了的后果是二进制被"清洗")
 *.png binary
