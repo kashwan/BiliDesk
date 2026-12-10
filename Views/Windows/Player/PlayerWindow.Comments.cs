@@ -399,6 +399,20 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>停手多久后允许“放开手”释放离屏评论内容(毫秒)。</summary>
     private const int CommentReleaseIdleMs = 600;
 
+    /// <summary>
+    /// 卡片必须在释放带外**连续**待这么久才真的换模板/重建(毫秒) —— 迟滞。
+    /// ★ 来回滚动时卡片会在 ±2 屏边界反复穿越, 每穿一次就是一次模板换装 + FlowDocument 重建
+    ///   (实测单条正文在 50 秒内被重建 10 次)。加 2~3 拍确认后, 边界抖动不再换装;
+    ///   停手后一直在带外的卡片照样会被放掉。
+    /// </summary>
+    private const int CommentReleaseDebounceMs = 300;
+
+    /// <summary>仍在滚动(距上次滚动小于这个毫秒数)时, 预取每轮的张数上限降到 <see cref="PrefetchBurstScrolling"/>。</summary>
+    private const int ScrollingPrefetchWindowMs = 200;
+
+    /// <summary>滚动中预取每轮的硬上限(空闲档是 <see cref="CommentWindow.PrefetchBurst"/>=4)。</summary>
+    private const int PrefetchBurstScrolling = 2;
+
     /// <summary>连续滚动期间累计多少轮“有释放”就强制回收一次内存(后台 GC, 不停 UI)。</summary>
     private const int CommentReleasesPerTrim = 60;
 
@@ -441,6 +455,9 @@ public partial class PlayerWindow : FluentWindow
         public CommentText[] Texts = Array.Empty<CommentText>();
         public Border[] Covers = Array.Empty<Border>();
         public bool Released;
+
+        /// <summary>第一次被判定“在释放带外”的时间戳(0 = 当前不在带外)。见 CommentReleaseDebounceMs。</summary>
+        public long OutsideSince;
 
         /// <summary>离屏时被换下来的原模板(换模板 = 销毁整棵卡片视觉树, 比只清文档更省内存)</summary>
         public DataTemplate? OriginalTemplate;
@@ -1331,6 +1348,11 @@ public partial class PlayerWindow : FluentWindow
         var count = CommentList.Items.Count;
         var first = FindFirstCommentIndexAt(sv, bandTop);
         var restored = 0;
+        // ★ 滚动中把预取上限降到 2: 每张卡 = 1 条正文 + 最多 3 条楼中楼预览(全是 FlowDocument),
+        //   运动中多建一张就是多一次几毫秒的排版; 停手后仍按 4 张/6ms 补齐。
+        var burst = Environment.TickCount64 - _lastCommentScrollAt < ScrollingPrefetchWindowMs
+            ? PrefetchBurstScrolling
+            : CommentWindow.PrefetchBurst;
 
         // 先往回扫: first 前面那几张可能已经压到带上沿
         for (var i = Math.Min(first, count) - 1; i >= 0; i--)
@@ -1338,7 +1360,7 @@ public partial class PlayerWindow : FluentWindow
             if (!TryGetCommentCardBounds(i, sv, out var card, out _, out var bottom)) break;
             if (bottom < bandTop) break;
             if (TryRestoreCommentCard(card)) restored++;
-            if (restored >= CommentWindow.PrefetchBurst ||
+            if (restored >= burst ||
                 sw.Elapsed.TotalMilliseconds >= CommentWindow.PrefetchBudgetMs)
                 return BandMayHaveReleasedCards(bandTop, bandBottom);
         }
@@ -1348,7 +1370,7 @@ public partial class PlayerWindow : FluentWindow
             if (!TryGetCommentCardBounds(i, sv, out var card, out var top, out _)) break;
             if (top > bandBottom) break;
             if (TryRestoreCommentCard(card)) restored++;
-            if (restored >= CommentWindow.PrefetchBurst ||
+            if (restored >= burst ||
                 sw.Elapsed.TotalMilliseconds >= CommentWindow.PrefetchBudgetMs)
                 return BandMayHaveReleasedCards(bandTop, bandBottom);
         }
@@ -1397,7 +1419,11 @@ public partial class PlayerWindow : FluentWindow
     {
         using var uiOp = DiagnosticsState.BeginUiOperation("评论离屏释放");
         if (CommentList == null) return (false, false);
+        var now = Environment.TickCount64;
         var releasedAny = false;
+        // 有卡片在等"带外计时"跑完: 也算"还有活没干完", 让 120ms 定时器继续复检 ——
+        // 否则停手后最后一拍正好落在迟滞窗口里, 就再也没有下一拍去放它了。
+        var debouncePending = false;
         for (var i = Math.Max(0, from); i < Math.Min(to, CommentList.Items.Count); i++)
         {
             if (remaining <= 0 || budget.Elapsed.TotalMilliseconds >= CommentWindow.PrefetchBudgetMs)
@@ -1412,7 +1438,20 @@ public partial class PlayerWindow : FluentWindow
             }
             if (parts.Released) continue;
             if (!TryGetCommentCardBounds(card, sv, out var top, out var bottom)) continue;
-            if (!CommentWindow.ShouldRelease(top, bottom, viewport)) continue;
+            if (!CommentWindow.ShouldRelease(top, bottom, viewport))
+            {
+                // 回到释放带内: 取消“带外计时”, 下次出去重新计。
+                parts.OutsideSince = 0;
+                continue;
+            }
+            // ★ 迟滞: 必须在带外连续待够 CommentReleaseDebounceMs 才释放。
+            if (parts.OutsideSince == 0) parts.OutsideSince = now;
+            if (now - parts.OutsideSince < CommentReleaseDebounceMs)
+            {
+                debouncePending = true;
+                continue;
+            }
+            parts.OutsideSince = 0;
             ReleaseCommentCard(card, parts);
             if (parts.Released)
             {
@@ -1420,7 +1459,7 @@ public partial class PlayerWindow : FluentWindow
                 remaining--;
             }
         }
-        return (releasedAny, false);
+        return (releasedAny, debouncePending);
     }
 
     /// <summary>
@@ -1653,6 +1692,8 @@ public partial class PlayerWindow : FluentWindow
     private void RestoreCommentCard(ContentPresenter card, CommentCardParts parts)
     {
         if (!parts.Released) return;
+        // 恢复后重新开始"带外计时": 下一次要在带外连续待够 300ms 才会再被放掉。
+        parts.OutsideSince = 0;
 
         if (parts.TemplateSwapped)
         {
