@@ -58,6 +58,13 @@ public class CommentText : RichTextBox
     internal static readonly Thickness DocumentPagePadding = new(5, 0, 5, 0);
 
     /// <summary>
+    /// 实验开关(默认关): <c>BILIDESK_TEXT_DISPLAY=1</c> 时评论正文用 TextFormattingMode.Display。
+    /// ★ 与仓库其它开关一致, 一次性读环境变量(不要在每次构建控件时反复读)。
+    /// </summary>
+    private static readonly bool UseDisplayTextFormatting =
+        Environment.GetEnvironmentVariable("BILIDESK_TEXT_DISPLAY") == "1";
+
+    /// <summary>
     /// 正文内容是否已被"离屏释放"。
     ///
     /// ★ 为什么需要: 评论区是无限加载的, 但没有虚拟化(容器不会销毁)。每条评论的
@@ -157,6 +164,16 @@ public class CommentText : RichTextBox
             // 别让 FlowDocument 自作主张加列宽(窄栏里的文字会提前换行)
             ColumnWidth = double.PositiveInfinity
         };
+
+        // ★ 实验开关(2026-12-11, 实机“评论滚动时字发虚、停下就清楚”):
+        //   开启后评论正文改用 TextFormattingMode.Display —— WPF 会把字形位置对齐到整设备像素;
+        //   代价是字宽/断行略变(卡片高度可能差一两像素)。默认保持仓库全局的 Ideal,
+        //   开关只用于实机 A/B: BILIDESK_TEXT_DISPLAY=1。
+        if (UseDisplayTextFormatting)
+        {
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            Document.SetValue(TextOptions.TextFormattingModeProperty, TextFormattingMode.Display);
+        }
 
         // ★ 只读富文本框不该自己滚(滚动条是 Disabled), 折叠被 MaxHeight 压住时
         //   内部滚动区会抢走滚轮 —— 统一交给外层页面, 见 RichTextWheel。

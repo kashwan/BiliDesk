@@ -396,6 +396,13 @@ public partial class PlayerWindow : FluentWindow
         //   必须走 RequestRestoreVisibleCommentCards(排到 DataBind, 且带合并闸)。
         if (e.VerticalChange > 0) _commentScrollDirection = 1;
         else if (e.VerticalChange < 0) _commentScrollDirection = -1;
+        // ★ 带时间戳: 离屏释放默认只在停手之后做(见 CommentReleaseIdleMs 的说明)。
+        //   只在评论面板可见时记 —— 滚简介/相关视频不应把评论区的释放一直往后推。
+        //   ★ 必须是**真实纵向位移**: 评论分帧追加会让 extent 变、VerticalChange 仍为 0,
+        //     那种 ScrollChanged 不该刷新停手时间(否则停在无限加载底部时永远判不出“停手”)。
+        if (e.VerticalChange != 0 &&
+            CommentsPanel != null && CommentsPanel.Visibility == Visibility.Visible)
+            _lastCommentScrollAt = Environment.TickCount64;
         RequestRestoreVisibleCommentCards();
         QueueCommentContentWindow();
 

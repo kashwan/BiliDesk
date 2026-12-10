@@ -67,7 +67,8 @@
   对齐到整设备像素（比例 = 系统 DPI × 软件缩放，用 `PointToScreen` 量、并与 `DpiScaleY × UiScale.Factor`
   交叉校验；**不能只用 `DpiScale`**，否则软件缩放 125% 时网格错 25%）。量化只作用于写入值，
   两级低通的轨迹不变；「滚到底」类路径（直播弹幕、私信、收藏夹选择器）用向下对齐，否则底部长期发虚。
-  不选 `TextFormattingMode=Display` 是因为那会改字宽/断行，且图片、边框在小数偏移下仍会糊。
+  不选 `TextFormattingMode=Display` 是因为那会改字宽/断行，且图片、边框在小数偏移下仍会糊
+  （2026-12-11 又加了个仅评论正文的 `BILIDESK_TEXT_DISPLAY=1` 实验开关，用于 A/B 验证这条判断）。
 
 - **数值解析单点收口**：`GetInt`/`GetLong` 改成"先按整型取、取不到再按 double 截断"，并删掉重复的
   `GetIntSafe`/`GetLongSafe`（33 处调用点统一；`GetLongLoose` 与多处 `GetInt64()` 直取一并收口）。服务端把整数字段下发成小数时不再抛
@@ -83,6 +84,19 @@
   `StopMiniWindowDrag`（旧写法在 `StopAllTimers` 之后因字段非 null 而永远不会走到 `timeEndPeriod`）。
 - 推荐流："加载更多"在跑时点刷新不再被入口哨兵静默吞掉，登记 `_recommendReloadPending`，
   由在跑的那次结束后补拉（与来源切换同一套机制）。
+
+### 评论滚动发虚 / 崩溃（2026-12-11 实机反馈）
+
+- **评论离屏释放改成"停手后做"**：`UpdateCommentContentWindow` 原来在持续滚动时也每 120ms 收一次离屏内容，
+  而评论卡是 `RichTextBox + FlowDocument` —— 每次释放/恢复都要换 `ContentTemplate` 或 `Blocks.Clear/Add` 重建文档。
+  重建侧的 churn 会让 PTS 反复重排段落，与诊断报告里 `TextParaClient.RenderSimpleLines` 的
+  `Line length is out of sync` FailFast 同族；发虚是否也来自这里**尚未证实**（上一版把滚动偏移对齐到整设备像素，
+  实测在全部 DPI/缩放组合下都无效）。
+  现在默认滚动中只释放一个小配额（每 120ms 合计 ≤4 张），停手 ≥600ms 后按满额排空（仍按 6ms 预算切片）；`BILIDESK_COMMENT_RELEASE_SCROLLING=1` 视为"一直空闲"（≈旧行为）。
+- 诊断开关：`BILIDESK_COMMENT_DEBUG=1` 把每轮内容窗口的恢复/预取/释放结果写进 player-debug；
+  `BILIDESK_NO_COMMENT_RELEASE=1` 完全关闭释放，用来判定崩溃是否来自这条链。
+- 评论正文 `TextFormattingMode=Display` 实验开关 `BILIDESK_TEXT_DISPLAY=1`（默认仍为 Ideal），
+  用于 A/B 判断"发虚"是字形亚像素定位还是滚动偏移。
 
 ## 1.9.3 · 2026-12-08
 

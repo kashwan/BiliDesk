@@ -106,6 +106,10 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
 - `BILIDESK_DEV_STALL_AT=<秒>` —— 到点强制走一次画面冻结自愈（仅 Debug）
 - `BILIDESK_FORCE_SOFTWARE_RENDER=1` —— WPF 强制软件渲染
 - `BILIDESK_SCROLL_PROBE=1` —— 滚动帧率探针（默认零开销）
+- `BILIDESK_COMMENT_DEBUG=1` —— 评论内容窗口（恢复/预取/释放）每轮写一行到 `player-debug.txt`
+- `BILIDESK_NO_COMMENT_RELEASE=1` —— 关闭评论卡离屏释放（A/B：崩溃/发虚是否来自这条链）
+- `BILIDESK_COMMENT_RELEASE_SCROLLING=1` —— 视为"一直空闲"（≈旧行为：滚动中也按满额释放 + 允许回收；A/B 用）
+- `BILIDESK_TEXT_DISPLAY=1` —— 评论正文改用 `TextFormattingMode=Display`（A/B：发虚是否来自字形定位）
 
 ## 提交与发布
 

@@ -76,6 +76,15 @@ dotnet run --project BiliDesk.csproj
 4. `[AudioPts]` / `[VideoStall]` / `[Stall]` —— 三套自愈分别有没有触发
 5. `curl` 相关 —— 网络层（HTTP/1.1 + 32MiB Range 是 2026-12 的针对性调整）
 
+评论/滚动相关的 A/B 开关（2026-12-11 起，排查"评论区滚动发虚、卡住、崩溃"）：
+
+| 变量 | 作用 |
+| --- | --- |
+| `BILIDESK_COMMENT_DEBUG=1` | 每轮评论内容窗口（恢复/预取/释放）写一行 `[CommentWindow]` 到 `player-debug.txt`（开时另有 `[CommentRelease]` 逐卡记录） |
+| `BILIDESK_NO_COMMENT_RELEASE=1` | 完全关闭离屏释放，用来判定崩溃/内存问题是否来自"释放-恢复"这条链 |
+| `BILIDESK_COMMENT_RELEASE_SCROLLING=1` | 视为"一直空闲"（≈旧行为：滚动中也按满额释放；默认是滚动中小配额 + 停手 ≥600ms 满额排空） |
+| `BILIDESK_TEXT_DISPLAY=1` | 评论正文用 `TextFormattingMode=Display`（字形按设备像素对齐），用于判断"发虚"是字形定位还是运动期重采样 |
+
 ## 5. 实机验证清单
 
 CI 不加载 libmpv，下列项目只能在真机上看：

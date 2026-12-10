@@ -381,6 +381,55 @@ public partial class PlayerWindow : FluentWindow
     private int _commentScrollDirection;
 
     /// <summary>
+    /// 最近一次评论区滚动的时间戳。
+    /// ★ 2026-12-11: 离屏释放默认只在滚动停手之后才做 —— 滚动中反复换模板/重建 FlowDocument
+    ///   会让 PTS 每 120ms 重排一批段落, 既是“滚动时字一直发虚、停手才清楚”的节拍来源,
+    ///   也是 TextParaClient “Line length is out of sync” FailFast 的成因。
+    /// </summary>
+    private long _lastCommentScrollAt;
+
+    /// <summary>
+    /// 本滚动会话里被推迟的“释放+内存回收”: 等停手后再做(见 <see cref="CommentReleaseIdleMs"/>)。
+    /// </summary>
+    private bool _commentReleaseDeferred;
+
+    /// <summary>自上次内存回收以来“有释放”的轮数(连续滚动时的兜底, 见 CommentReleasesPerTrim)。</summary>
+    private int _commentReleasesSinceTrim;
+
+    /// <summary>停手多久后允许“放开手”释放离屏评论内容(毫秒)。</summary>
+    private const int CommentReleaseIdleMs = 600;
+
+    /// <summary>连续滚动期间累计多少轮“有释放”就强制回收一次内存(后台 GC, 不停 UI)。</summary>
+    private const int CommentReleasesPerTrim = 60;
+
+    /// <summary>滚动中每轮释放的硬上限(张)。给长评论区一个下限收敛速度, 同时把滚动期重建量压住。</summary>
+    private const int CommentReleaseScrollMaxCards = 4;
+
+    /// <summary>停手后每轮释放的硬上限(张)。仍受 <see cref="CommentWindow.PrefetchBudgetMs"/> 预算切片, 超出排下一拍。</summary>
+    private const int CommentReleaseIdleMaxCards = 24;
+
+    /// <summary>
+    /// 是否允许**滚动中**就释放离屏内容。默认关(旧行为), 环境变量
+    /// <c>BILIDESK_COMMENT_RELEASE_SCROLLING=1</c> 可恢复 —— 给实机 A/B 用。
+    /// </summary>
+    private static readonly bool ReleaseCommentWhileScrolling =
+        Environment.GetEnvironmentVariable("BILIDESK_COMMENT_RELEASE_SCROLLING") == "1";
+
+    /// <summary>
+    /// 诊断开关(默认关): <c>BILIDESK_COMMENT_DEBUG=1</c> 时把每轮内容窗口的
+    /// 恢复/预取/释放结果写进 player-debug, 排查“卡住/崩溃前它在干什么”。
+    /// </summary>
+    private static readonly bool CommentWindowDebugLog =
+        Environment.GetEnvironmentVariable("BILIDESK_COMMENT_DEBUG") == "1";
+
+    /// <summary>
+    /// A/B 开关(默认关): <c>BILIDESK_NO_COMMENT_RELEASE=1</c> 完全不做离屏内容释放。
+    /// 用来判定崩溃/发虚是否来自释放-恢复这条链。
+    /// </summary>
+    private static readonly bool NoCommentRelease =
+        Environment.GetEnvironmentVariable("BILIDESK_NO_COMMENT_RELEASE") == "1";
+
+    /// <summary>
     /// 上一轮预取因时间预算用尽被截断: 不等 120ms 定时器, 立刻排下一帧继续补。
     /// ★ 用独立标志合并调度, 连续截断也只排一个回调。
     /// </summary>
@@ -984,11 +1033,25 @@ public partial class PlayerWindow : FluentWindow
                 // 截断(预算用尽还有活): 排下一帧继续, 不等下一次滚动事件 ——
                 // 用户可能刚好停滚, 剩余预取不补完, 再起步时又要视口内同步重建。
                 if (UpdateCommentContentWindow()) ScheduleCommentPrefetchContinue();
+                RestartCommentWindowIfDeferred();
             };
         }
-        // ★ 节流而不是防抖: 持续滚动时也要每 120ms 收一次离屏内容,
-        //   否则"一路滚到底"的整段时间里内存都堆着(与封面窗口同一个教训)。
+        // ★ 节流而不是防抖: 持续滚动时也要每 120ms 过一轮窗口 —— 但 2026-12-11 起
+        //   滚动中只释放一个小配额(见 CommentReleaseScrollMaxCards), 大额释放与内存回收
+        //   留到停手后, 否则滚动期反复重建 FlowDocument 会让 PTS 一直重排段落。
         if (_commentContentWindowTimer.IsEnabled) return;
+        _commentContentWindowTimer.Start();
+    }
+
+    /// <summary>
+    /// 释放被"滚动中"推迟、且当前没有定时器在跑时, 自己续一拍(120ms)继续排空。
+    /// ★ 停手之后不再有 ScrollChanged, 预取续排那条链也不会启动定时器 —— 两个入口
+    ///   (Tick 与 ScheduleCommentPrefetchContinue 的回调)都要调这里, 否则积压排不空。
+    /// </summary>
+    private void RestartCommentWindowIfDeferred()
+    {
+        if (_closing || _commentContentWindowTimer == null) return;
+        if (!_commentReleaseDeferred || _commentContentWindowTimer.IsEnabled) return;
         _commentContentWindowTimer.Start();
     }
 
@@ -1009,6 +1072,9 @@ public partial class PlayerWindow : FluentWindow
             //   空转时不再续排, 后续活交给定时器/下一次滚动事件, 否则 Background 队列
             //   会被"续排 → 空转 → 续排"占满。
             if (UpdateCommentContentWindow()) ScheduleCommentPrefetchContinue();
+            // ★ 预取被预算截断时上面不会重启定时器, 而"释放被推迟"同样需要续排 ——
+            //   停手后不再有 ScrollChanged, 漏了这一步积压就永远排不空(两处入口都要调)。
+            RestartCommentWindowIfDeferred();
         }), DispatcherPriority.Background);
     }
 
@@ -1136,21 +1202,37 @@ public partial class PlayerWindow : FluentWindow
     /// 规则(区间见 <see cref="CommentWindow"/>):
     ///   · 视口 + 一小截余量: 同步恢复(见 <see cref="RestoreVisibleCommentCardsNow"/>);
     ///   · 视口外预取: 按滚动方向偏置(前方 1.25 屏 / 后方 0.25 屏), 每轮按时间预算切片;
-    ///   · 超出 ±2 屏: 释放(二分定位边界, 只扫边界外侧), 常驻窗口约 5 屏。
+    ///   · 超出 ±2 屏: 释放(二分定位边界, 只扫边界外侧; 滚动中限量、停手后放宽)。
     /// ★ 只释放**内容**, 容器保留并把高度冻结 —— 如果把容器删掉, 列表会重排、
     ///   用户正在看的位置会跳; 只清 Document 则版式和滚动条都不动。
+    /// ★★★ 2026-12-11 起**不再“持续滚动也每 120ms 收一批”**: 滚动中只给小配额(4 张)并把
+    ///   内存回收推迟到停手后, 停手 ≥600ms 才把积压排完。原因见 ③ 的注释(滚动期重建
+    ///   造成的 PTS 重排, 与实机崩溃/发虚同族)。
     /// </summary>
     private bool UpdateCommentContentWindow()
     {
         if (_closing || _commentWindowUpdating || CommentList == null || !_commentsLoaded) return false;
-        if (CommentsPanel == null || CommentsPanel.Visibility != Visibility.Visible || IsCommentDetailOpen) return false;
+        if (CommentsPanel == null || CommentsPanel.Visibility != Visibility.Visible || IsCommentDetailOpen)
+        {
+            // ★ 早退时必须清 deferred: 否则定时器会每 120ms 重启一次空转(切 tab/进详情/最小化),
+            //   直到下一次滚动重新置位。丢掉这一轮释放是安全代价。
+            _commentReleaseDeferred = false;
+            return false;
+        }
         var sv = InfoScroll;
-        if (sv == null || sv.ViewportHeight <= 0) return false;
+        if (sv == null || sv.ViewportHeight <= 0)
+        {
+            _commentReleaseDeferred = false;
+            return false;
+        }
 
         _commentWindowUpdating = true;
+        // ★ 5s 冻结归因用: 之前这里没有标记, 冻结报告只能写“未标记”。
+        using var uiOp = DiagnosticsState.BeginUiOperation("评论内容窗口");
         try
         {
             var viewport = sv.ViewportHeight;
+            var now = Environment.TickCount64;
 
             // ① 视口内: 定时器兜底(例如切回评论 tab 时没有滚动事件, 但内容被释放过)
             RestoreCommentBand(CommentWindow.RestoreNowTop(viewport),
@@ -1167,15 +1249,60 @@ public partial class PlayerWindow : FluentWindow
             //   ★★ 2026-11-17: 不再从第 0 条扫到最后一条(几百上千条时每 120ms 全量
             //   走一遍 ContainerFromIndex 是实打实的卡顿源) —— 卡片纵向单调排列,
             //   二分定位 ±ReleaseScreens 边界, 只扫边界外侧。
-            var releasedAny = false;
-            var firstKept = FindFirstCommentIndexAt(sv, CommentWindow.ReleaseTop(viewport));
-            var firstBelow = FindFirstCommentIndexAt(sv, CommentWindow.ReleaseBottom(viewport));
-            releasedAny |= ReleaseCommentRange(0, firstKept, sv, viewport);
-            releasedAny |= ReleaseCommentRange(firstBelow, CommentList.Items.Count, sv, viewport);
+            //   ★★★ 2026-12-11(实机崩溃 + 滚动发虚同批): 默认**只在停手后**释放。
+            //     滚动中每 120ms 换一批 ContentTemplate / 重建 FlowDocument, 会让 PTS
+            //     反复重排段落 —— 既是“滚动时字发虚、停手才清楚”的节拍, 也是
+            //     TextParaClient “Line length is out of sync” FailFast 的温床。
+            //     滚动中仍保留一个**小配额**的释放(防长评论区一路滚下去时内存不收敛),
+            //     并用与预取同一套时间预算切片; 大额释放与内存回收推迟到停手后。
+            var idleMs = now - _lastCommentScrollAt;
+            // ★ A/B 开关: BILIDESK_COMMENT_RELEASE_SCROLLING=1 时认定“一直空闲” ⇒ 恢复旧行为
+            //   (滚动中也按 idle 档释放 + 允许内存回收)。
+            var idle = ReleaseCommentWhileScrolling || idleMs >= CommentReleaseIdleMs;
 
-            // 释放了一批视觉树/位图后请求一次温和回收: 光靠 GC 自己不会马上把工作集交给系统,
-            // 任务管理器里的数字就一直是"只涨不落"。(内部有 96MB 闸门 + 800ms 合并, 不会频繁 GC)
-            if (releasedAny) MemoryTrim.RequestTrim();
+            var releasedAny = false;
+            var releaseTruncated = false;
+            if (NoCommentRelease)
+            {
+                _commentReleaseDeferred = false;
+            }
+            else
+            {
+                // ★ 两个区间**共享**同一个张数配额与时间预算(否则每拍实际是 2 倍, 且
+                //   后一个区间会被前一个吃光预算后立刻返回 truncated, 白白多跑一拍)。
+                var remaining = idle
+                    ? CommentReleaseIdleMaxCards       // 停手后放开: 把积压按预算切片排空
+                    : CommentReleaseScrollMaxCards;    // 滚动中限量: 压低滚动期的重建/重排
+                var budget = Stopwatch.StartNew();
+                var firstKept = FindFirstCommentIndexAt(sv, CommentWindow.ReleaseTop(viewport));
+                var firstBelow = FindFirstCommentIndexAt(sv, CommentWindow.ReleaseBottom(viewport));
+                var r1 = ReleaseCommentRange(0, firstKept, sv, viewport, budget, ref remaining);
+                var r2 = ReleaseCommentRange(firstBelow, CommentList.Items.Count, sv, viewport, budget, ref remaining);
+                releasedAny = r1.releasedAny || r2.releasedAny;
+                releaseTruncated = r1.truncated || r2.truncated;
+                _commentReleaseDeferred = releaseTruncated;
+
+                // 内存回收: 优先停手后做(滚动期后台 GC 会与 UI 抢 CPU/带宽, 也干扰“停手后很快变清晰”);
+                // 但一直滚个不停时也要有个兜底, 否则 Task Manager 里的内存只涨不落。
+                if (releasedAny)
+                {
+                    _commentReleasesSinceTrim +=
+                        (r1.releasedAny ? 1 : 0) + (r2.releasedAny ? 1 : 0);
+                    if (idle || _commentReleasesSinceTrim >= CommentReleasesPerTrim)
+                    {
+                        MemoryTrim.RequestTrim();
+                        _commentReleasesSinceTrim = 0;
+                    }
+                }
+            }
+
+            if (CommentWindowDebugLog)
+            {
+                PlayerLog.Write(
+                    $"[CommentWindow] items={CommentList.Items.Count} vp={viewport:0.#} " +
+                    $"dir={_commentScrollDirection} idle={idleMs}ms idleRelease={idle} " +
+                    $"released={releasedAny} truncated={releaseTruncated} deferred={_commentReleaseDeferred}\n");
+            }
 
             // 预取被预算截断: 不等 120ms 定时器, 下一帧接着补
             return truncated;
@@ -1257,12 +1384,25 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 二分给出的边界是"按旧坐标"的近似 —— 每张仍用 ShouldRelease 按当前坐标核实,
     ///   坐标量不到/还在带内的跳过, 不会误放视口附近的卡。
     /// </summary>
-    private bool ReleaseCommentRange(int from, int to, ScrollViewer sv, double viewport)
+    /// <summary>
+    /// 释放 [from, to) 区间里符合条件的评论卡; 返回“释放了没有”与“是否因预算/上限被截断”。
+    /// ★ <paramref name="remaining"/> 是两个区间**共享**的张数配额。
+    ///
+    /// ★★ 2026-12-11: 加了**张数上限 + 时间预算**。此前这里是无预算的整段 for —— 把释放
+    ///   改成“停手后做”之后, 一次要排的积压可能是几百张(每张换模板/建文档), 不切片就是
+    ///   “用户刚停手反而卡一下”。截断时调用方保留 `_commentReleaseDeferred`, 下一拍继续。
+    /// </summary>
+    private (bool releasedAny, bool truncated) ReleaseCommentRange(
+        int from, int to, ScrollViewer sv, double viewport, Stopwatch budget, ref int remaining)
     {
-        if (CommentList == null) return false;
+        using var uiOp = DiagnosticsState.BeginUiOperation("评论离屏释放");
+        if (CommentList == null) return (false, false);
         var releasedAny = false;
         for (var i = Math.Max(0, from); i < Math.Min(to, CommentList.Items.Count); i++)
         {
+            if (remaining <= 0 || budget.Elapsed.TotalMilliseconds >= CommentWindow.PrefetchBudgetMs)
+                return (releasedAny, true);
+
             if (CommentList.ItemContainerGenerator.ContainerFromIndex(i) is not ContentPresenter card) continue;
             if (!_commentCardParts.TryGetValue(card, out var parts))
             {
@@ -1274,9 +1414,13 @@ public partial class PlayerWindow : FluentWindow
             if (!TryGetCommentCardBounds(card, sv, out var top, out var bottom)) continue;
             if (!CommentWindow.ShouldRelease(top, bottom, viewport)) continue;
             ReleaseCommentCard(card, parts);
-            if (parts.Released) releasedAny = true;
+            if (parts.Released)
+            {
+                releasedAny = true;
+                remaining--;
+            }
         }
-        return releasedAny;
+        return (releasedAny, false);
     }
 
     /// <summary>
@@ -1470,8 +1614,17 @@ public partial class PlayerWindow : FluentWindow
     private void ReleaseCommentCard(ContentPresenter card, CommentCardParts parts)
     {
         if (parts.Released) return;
+        // ★ A/B 开关: 完全禁用离屏内容释放(用来判定崩溃/发虚是否来自这条链)。
+        if (NoCommentRelease) return;
         var h = card.ActualHeight;
         if (h <= 0) return;
+
+        if (CommentWindowDebugLog)
+        {
+            var rpid = (card.DataContext as CommentItem)?.Rpid ?? 0;
+            PlayerLog.Write(
+                $"[CommentRelease] rpid={rpid} h={h:0.#} templateSwap={CommentPlaceholderTemplate != null}\n");
+        }
 
         var placeholder = CommentPlaceholderTemplate;
         var original = card.ContentTemplate;

@@ -110,6 +110,11 @@ public partial class PlayerWindow : FluentWindow
         _commentHasMore = false;
         _commentLoadingMore = false;
         _commentLoadMoreFailed = false;
+        // 评论离屏释放的节流状态(2026-12-11): 时间戳与“推迟释放”标记都属于"这一片" ——
+        // 不清的话新片首屏会把上一片的停手时间当成本片的, 或把一个永远不会兑现的推迟带过去。
+        _lastCommentScrollAt = 0;
+        _commentReleaseDeferred = false;
+        _commentReleasesSinceTrim = 0;
         ResetCommentCardParts();
         // 工具列的"滚动自动收起"状态(issue #89)同属"这一片"的评论区: 换片先把它放回来。
         // ★ 这里必须**先**复位字段再交给 SetCommentFabBarHidden: 该方法在 CommentFabBar
@@ -491,6 +496,9 @@ public partial class PlayerWindow : FluentWindow
         // 评论翻页(2026-11-08, issue #55): 游标/是否还有下一页/在途闸/失败标记都属于"这一片"
         nameof(_commentNext), nameof(_commentHasMore),
         nameof(_commentLoadingMore), nameof(_commentLoadMoreFailed),
+        // 评论离屏释放的停手节流(2026-12-11): 时间戳与推迟标记同属"这一片"
+        nameof(_lastCommentScrollAt), nameof(_commentReleaseDeferred),
+        nameof(_commentReleasesSinceTrim),
         nameof(_effectiveCommentSort),
         nameof(_suppressSingleClick), nameof(_controlsHidden), nameof(_isFullscreen),
         // ---- 2026-10-31 补登记(此前 errors.txt 里一直被自检点名) ----
