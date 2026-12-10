@@ -89,9 +89,6 @@ dotnet run --project BiliDesk.csproj
 | `BILIDESK_NO_EMOTE_IMAGES=1` | B 站表情 `[xx]` 当纯文字渲染，不插 `InlineUIContainer` 图片 |
 | `BILIDESK_COMMENT_DUMP=1` | 每条评论把内容特征（长度/表情数/@数/vs16/ZWJ/代理对）写一行 `[CommentShape]` 到 `player-debug.txt` |
 
-一键对照：[`tools/comment-ab.bat`](../tools/comment-ab.bat)（`1`~`7` 对应上面各开关，双击可出交互菜单；
-它会先清掉上一次的开关，并在 BiliDesk 已在托盘运行时询问是否结束旧进程——环境变量只对新进程生效）。
-
 ## 5. 实机验证清单
 
 CI 不加载 libmpv，下列项目只能在真机上看：
