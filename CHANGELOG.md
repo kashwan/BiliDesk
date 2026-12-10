@@ -87,6 +87,19 @@
 
 ### 评论滚动发虚 / 崩溃（2026-12-11 实机反馈）
 
+**第二轮实机结论（01:03–01:06，预发布 -3）**：7 次 FailFast 全部发生在**硬件渲染**下，且都在
+`[Comments] start aid=…` 后 **5~6 秒**；伴随的那次"UI 冻结"其实就是这次致命排版本身，不是独立卡顿。
+`BILIDESK_NO_COMMENT_RELEASE=1`（完全不释放离屏评论）**仍然崩溃** ⇒ 离屏释放这条链可以排除。
+跑过一次软件渲染（`BILIDESK_FORCE_SOFTWARE_RENDER=1`，仅对该进程生效）之后，同一视频的
+**硬件渲染**运行也不再崩 —— 说明"软件渲染"不是修复：更可能是图片/表情缓存暖起来后**时序**变了。
+新的怀疑对象是**内联表情图片（`InlineUIContainer` + 异步 `Image`）与 emoji 字体回退**
+（本仓 2026-11-04 就有一次 emoji + 变体选择符触发的 PTS FailFast）。
+
+为此新增三个 A/B 开关（默认全部保持现状）：
+`BILIDESK_EMOJI_MODE=strip|joined`（剥修饰符 / 不切分，整段一个 Run）、
+`BILIDESK_NO_EMOTE_IMAGES=1`（B 站表情当纯文字）、
+`BILIDESK_COMMENT_DUMP=1`（每条评论把长度/表情数/@数/vs16/ZWJ/代理对写进 player-debug）。
+
 - **评论离屏释放改成"停手后做"**：`UpdateCommentContentWindow` 原来在持续滚动时也每 120ms 收一次离屏内容，
   而评论卡是 `RichTextBox + FlowDocument` —— 每次释放/恢复都要换 `ContentTemplate` 或 `Blocks.Clear/Add` 重建文档。
   重建侧的 churn 会让 PTS 反复重排段落，与诊断报告里 `TextParaClient.RenderSimpleLines` 的

@@ -39,6 +39,10 @@ if /I "%MODE%"=="4" goto m_4
 if /I "%MODE%"=="5" goto m_5
 if /I "%MODE%"=="6" goto m_6
 if /I "%MODE%"=="7" goto m_7
+if /I "%MODE%"=="8" goto m_8
+if /I "%MODE%"=="9" goto m_9
+if /I "%MODE%"=="10" goto m_10
+if /I "%MODE%"=="11" goto m_11
 if /I "%MODE%"=="logs" goto logs
 echo 未知模式：%MODE%
 goto menu
@@ -49,6 +53,10 @@ set "BILIDESK_COMMENT_DEBUG="
 set "BILIDESK_NO_COMMENT_RELEASE="
 set "BILIDESK_COMMENT_RELEASE_SCROLLING="
 set "BILIDESK_TEXT_DISPLAY="
+set "BILIDESK_EMOJI_MODE="
+set "BILIDESK_NO_EMOTE_IMAGES="
+set "BILIDESK_COMMENT_DUMP="
+
 set "BILIDESK_FORCE_SOFTWARE_RENDER="
 set "BILIDESK_SCROLL_PROBE="
 set "BILIDESK_MPV_DEBUG="
@@ -102,6 +110,31 @@ goto launch
 call :clear
 set "BILIDESK_MPV_DEBUG=1"
 set "NOTE=7 播放器侧全量 mpv 日志（会让 player-debug.txt 很快变大，只在排查播放问题时用）"
+goto launch
+
+rem ---- 2026-12-11 第二批：emoji / 内容特征 ----
+:m_8
+call :clear
+set "BILIDESK_EMOJI_MODE=strip"
+set "NOTE=8 emoji 去修饰符(UFEOF/ZWJ/肤色)后整段一个 Run：验 WPF 字体回退是否崩溃源"
+goto launch
+
+:m_9
+call :clear
+set "BILIDESK_EMOJI_MODE=joined"
+set "NOTE=9 emoji 不切分(整段一个 Run)：验“按 cluster 切分+指定 Symbol 字体”是否是崩溃源"
+goto launch
+
+:m_10
+call :clear
+set "BILIDESK_NO_EMOTE_IMAGES=1"
+set "NOTE=10 B 站表情当纯文字(不插 InlineUIContainer 图片)：验内联异步图片是否是崩溃源"
+goto launch
+
+:m_11
+call :clear
+set "BILIDESK_COMMENT_DUMP=1"
+set "NOTE=11 把每条评论的内容特征(长度/表情数/@数/vs16/ZWJ)写进 player-debug"
 goto launch
 
 rem ---- 启动 -------------------------------------------------------------
@@ -173,6 +206,10 @@ echo   4  正文 Display 模式   TEXT_DISPLAY=1
 echo   5  软件渲染           FORCE_SOFTWARE_RENDER=1
 echo   6  滚动帧率探针       SCROLL_PROBE=1
 echo   7  mpv 全量日志        MPV_DEBUG=1
+echo   8  emoji 去修饰符       EMOJI_MODE=strip
+echo   9  emoji 不切分         EMOJI_MODE=joined
+echo  10  表情当纯文字         NO_EMOTE_IMAGES=1
+echo  11  评论内容特征日志     COMMENT_DUMP=1
 echo   0  不带开关启动
 echo   L  打开日志目录
 echo   Q  退出

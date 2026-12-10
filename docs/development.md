@@ -85,6 +85,10 @@ dotnet run --project BiliDesk.csproj
 | `BILIDESK_COMMENT_RELEASE_SCROLLING=1` | 视为"一直空闲"（≈旧行为：滚动中也按满额释放；默认是滚动中小配额 + 停手 ≥600ms 满额排空） |
 | `BILIDESK_TEXT_DISPLAY=1` | 评论正文用 `TextFormattingMode=Display`（字形按设备像素对齐），用于判断"发虚"是字形定位还是运动期重采样 |
 
+| `BILIDESK_EMOJI_MODE=strip` / `joined` | emoji 处理方式：`strip` = 剥掉变体选择符/ZWJ/肤色修饰符后整段一个 Run；`joined` = 不切分整段一个 Run（默认是"按 cluster 切分 + emoji 段用 Segoe UI Symbol"） |
+| `BILIDESK_NO_EMOTE_IMAGES=1` | B 站表情 `[xx]` 当纯文字渲染，不插 `InlineUIContainer` 图片 |
+| `BILIDESK_COMMENT_DUMP=1` | 每条评论把内容特征（长度/表情数/@数/vs16/ZWJ/代理对）写一行 `[CommentShape]` 到 `player-debug.txt` |
+
 一键对照：[`tools/comment-ab.bat`](../tools/comment-ab.bat)（`1`~`7` 对应上面各开关，双击可出交互菜单；
 它会先清掉上一次的开关，并在 BiliDesk 已在托盘运行时询问是否结束旧进程——环境变量只对新进程生效）。
 

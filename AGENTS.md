@@ -110,6 +110,9 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
 - `BILIDESK_NO_COMMENT_RELEASE=1` —— 关闭评论卡离屏释放（A/B：崩溃/发虚是否来自这条链）
 - `BILIDESK_COMMENT_RELEASE_SCROLLING=1` —— 视为"一直空闲"（≈旧行为：滚动中也按满额释放 + 允许回收；A/B 用）
 - `BILIDESK_TEXT_DISPLAY=1` —— 评论正文改用 `TextFormattingMode=Display`（A/B：发虚是否来自字形定位）
+- `BILIDESK_EMOJI_MODE=strip|joined` —— emoji 处理方式（A/B：崩溃是否来自 emoji 字体回退/切分）
+- `BILIDESK_NO_EMOTE_IMAGES=1` —— B 站表情当纯文字，不插内联图片（A/B）
+- `BILIDESK_COMMENT_DUMP=1` —— 每条评论的内容特征写进 `player-debug.txt`
 
 ## 提交与发布
 

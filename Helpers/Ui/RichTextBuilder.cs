@@ -25,6 +25,17 @@ public static class RichTextBuilder
     /// <summary>emoji 字形专用字体(见 <see cref="AppendText"/> 里的崩溃说明)。</summary>
     private static readonly FontFamily EmojiFont = new("Segoe UI Symbol");
 
+    /// <summary>
+    /// 实机 A/B 开关（2026-12-11，排查 `TextParaClient.RenderSimpleLines` 的
+    /// "Line length is out of sync"）：emoji 的处理方式。
+    ///   · 默认（split）：现行做法 —— 按 grapheme cluster 切分，emoji 段显式用 Segoe UI Symbol；
+    ///   · `BILIDESK_EMOJI_MODE=joined`：整段一个 Run（不切分），验证"切分本身"是否是崩溃源；
+    ///   · `BILIDESK_EMOJI_MODE=strip`：先剥掉变体选择符(U+FE0F/U+FE0E)/ZWJ/肤色修饰符，
+    ///     再整段一个 Run —— 这正是 WPF 字体回退最容易出错的那两个字符。
+    /// </summary>
+    private static readonly string EmojiMode =
+        (System.Environment.GetEnvironmentVariable("BILIDESK_EMOJI_MODE") ?? "").Trim().ToLowerInvariant();
+
     /// <summary>链接的默认颜色资源键(主题换肤时 DynamicResource 会自动跟随)。</summary>
     public const string LinkBrushKey = "AccentTextBrush";
 
@@ -56,6 +67,18 @@ public static class RichTextBuilder
         Brush? foreground = null, FontWeight? weight = null)
     {
         if (text.Length == 0) return;
+
+        // A/B: strip / joined 都走"整段一个 Run"; strip 还会先剥掉隐形修饰符。
+        if (EmojiMode == "strip") text = StripEmojiModifiers(text);
+        if (text.Length == 0) return;
+        if (EmojiMode is "strip" or "joined")
+        {
+            var whole = new Run(text);
+            if (foreground != null) whole.Foreground = foreground;
+            if (weight.HasValue) whole.FontWeight = weight.Value;
+            inlines.Add(whole);
+            return;
+        }
 
         // 快路径: 绝大多数评论没有 unicode emoji, 不切分、不建额外 Run, 保持原来的排版开销。
         if (!ContainsEmoji(text))
@@ -194,6 +217,26 @@ public static class RichTextBuilder
     /// 这段文本里有没有需要单独指定 emoji 字体的字符。
     /// 供调用方判断"要不要走切分路径"(评论区的快路径就是这么用的)。
     /// </summary>
+    /// <summary>
+    /// 剥掉不可见的 emoji 修饰符：变体选择符(U+FE0F/U+FE0E)、ZWJ(U+200D)、肤色修饰符(U+1F3FB..U+1F3FF)。
+    /// ★ 这些字符本身没有字形、全靠字体回退合成；PTS 在 FormatLine 时对它们的行长度处理
+    ///   与服务端算出的行长度不一致时就会 FailFast（见本类顶部的历史修复）。
+    /// </summary>
+    internal static string StripEmojiModifiers(string text)
+    {
+        var sb = new System.Text.StringBuilder(text.Length);
+        foreach (var ch in text)
+        {
+            if (ch is '\uFE0E' or '\uFE0F' or '\u200D') continue;
+            sb.Append(ch);
+        }
+        var stripped = sb.ToString();
+        // 肤色修饰符是代理对(U+1F3FB..U+1F3FF)，string.Replace 最直接。
+        foreach (var skin in new[] { "\uD83C\uDFFB", "\uD83C\uDFFC", "\uD83C\uDFFD", "\uD83C\uDFFE", "\uD83C\uDFFF" })
+            stripped = stripped.Replace(skin, string.Empty);
+        return stripped;
+    }
+
     public static bool ContainsEmoji(string text)
     {
         foreach (var rune in text.EnumerateRunes())

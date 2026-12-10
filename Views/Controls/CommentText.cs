@@ -65,6 +65,17 @@ public class CommentText : RichTextBox
         Environment.GetEnvironmentVariable("BILIDESK_TEXT_DISPLAY") == "1";
 
     /// <summary>
+    /// A/B 开关（2026-12-11）：把 B 站表情图 `[xx]` 当纯文字渲染、不插内联图片。
+    /// 用来判定崩溃/发虚是否来自 `InlineUIContainer + 异步 Image` 这条链。
+    /// </summary>
+    private static readonly bool NoEmoteImages =
+        System.Environment.GetEnvironmentVariable("BILIDESK_NO_EMOTE_IMAGES") == "1";
+
+    /// <summary>诊断开关：<c>BILIDESK_COMMENT_DUMP=1</c> 时把每条评论的内容特征写一行 player-debug。</summary>
+    private static readonly bool DumpCommentShape =
+        System.Environment.GetEnvironmentVariable("BILIDESK_COMMENT_DUMP") == "1";
+
+    /// <summary>
     /// 正文内容是否已被"离屏释放"。
     ///
     /// ★ 为什么需要: 评论区是无限加载的, 但没有虚拟化(容器不会销毁)。每条评论的
@@ -365,8 +376,23 @@ public class CommentText : RichTextBox
         if (text.Length == 0) return;
 
         var emotes = item?.Emotes ?? (IReadOnlyDictionary<string, CommentEmote>)new Dictionary<string, CommentEmote>();
+        if (DumpCommentShape && item != null)
+        {
+            var vs16 = 0; var zwj = 0; var surrogate = 0;
+            foreach (var ch in text)
+            {
+                if (ch == '\uFE0F' || ch == '\uFE0E') vs16++;
+                else if (ch == '\u200D') zwj++;
+                else if (char.IsSurrogate(ch)) surrogate++;
+            }
+            PlayerLog.Write(
+                $"[CommentShape] rpid={item.Rpid} len={text.Length} emotes={emotes.Count} " +
+                $"mentions={item.MentionMids.Count} replies={item.ReplyCount} vs16={vs16} zwj={zwj} " +
+                $"surrogates={surrogate}\n");
+        }
+
         var mentionBrush = MentionForeground;
-        var hasEmotes = emotes.Count > 0;
+        var hasEmotes = emotes.Count > 0 && !NoEmoteImages;
         // ★ @ 高亮只在"传了颜色"且"正文里确实有 @"时才做 —— 没传颜色就别扫,
         //   扫了也白扫(而且 Split 会多跑一遍)。
         var hasMentions = mentionBrush != null && text.Contains('@');
