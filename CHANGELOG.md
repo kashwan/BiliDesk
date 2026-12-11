@@ -4,7 +4,7 @@
 按主题组织而不是按 commit 罗列——重点写**为什么改**，因为这些都是踩过坑之后的结论。
 逐条 commit 历史见 `git log`。
 
-## 1.9.6 · 2026-12-12（预发布 v1.9.6-mpv-pre-20261212-1）
+## 1.9.6 · 2026-12-12（预发布 v1.9.6-mpv-pre-20261212-1 → -2）
 
 本轮是重构轮：消除重复实现、修补已知缺陷，并把播放内核的命令通路改成异步。
 与上一轮一样先以预发布交付实机验证，确认后再与 12-11 那批一起收口成 1.9.6 正式版。
@@ -71,6 +71,52 @@
   不再重挂）——订阅/退订收进 `Loaded`/`Unloaded`，幂等重订。
 - `VideoListSelectionViewModel` 的 `Clear()` 抛的是 `Reset`（`OldItems` 为 null），原来只处理
   `OldItems`，等于旧条目上的 `PropertyChanged` 永远不解绑——而 `Clear` 是翻页常态路径。
+
+### 预发布 -2 追加（拿到第一份实机诊断报告之后）
+
+第一份报告确认了异步命令那条改造是干净的（冻结 0 次、9 次 seek 全部落地、8 次换流的
+END_FILE 只被丢弃在真实换流那一拍），于是把剩下的问题按"有触发条件"和"纯组织性"分开做完。
+
+**会真出问题的八处**
+- `MpvEngineHost.OnSurfaceReady` 里的起播不再 `_ = Play(pending)`：引擎初始化失败的异常
+  会从 UI 线程直接触发的 `SurfaceReady` 里逃出去，返回值也被丢掉。现在就地兜住并报错。
+- `SponsorSegmentService` 的在飞查询不再绑第一个调用方的 `CancellationToken`：第二个调用方
+  只是 await 同一个 task，前者一取消（换片/关窗）它就作废 —— "同一部片子第二次永远拿不到片段"，
+  空降助手静默失效。共享查询改用 `None`（HTTP 自带 8s 超时），各自 token 只等自己那一段。
+- `PlaybackProgressService.GetLocal` 返回副本（原来把字典里那份可变实体直接交出去）。
+- `AsyncFileWriter` 第一次落盘失败上报：磁盘满/目录只读时设置与播放进度会永久写不进去，
+  `errors.txt` 里一个字都没有。
+- 搜索风控页判定不再读单例上的 `_lastNonJsonBody`：后台动态轮询与用户搜索是并发的，
+  先失败的那次会读到后一次留下的 body —— 真风控页被当成解析失败（降级链不走）。
+  顺带修掉判定本身的洞：`TrimStart()` 修不掉 BOM（`char.IsWhiteSpace('\uFEFF') == false`），
+  带 BOM 回页面的服务端会让降级链彻底失效。
+- 短代码扫描上限统一到 `MsgContentParser.MaxShortcodeLength`：评论那处写的是 `<= 40`
+  （允许 41 字符），私信/动态是 `< 40` —— 同一个方括号在这里当表情、在别处当文字。
+- `UiFont` 导入目录名改用 `FileNameUtil.Sanitize(…, maxLength: 60)`：原来自己实现一遍 60 字硬截，
+  漏了"别把 emoji 代理对切成两半"和 Windows 保留设备名。
+- `DanmakuParser` 的 length 检查改 long 相加：`_pos + len` 在 int 里溢出成负数会绕过越界检查，
+  再被外层 catch 当成"数据损坏"吞掉 —— 弹幕安静地少一段。
+
+**二进制路径**
+- MP4 盒子遍历**字节层与文件层各三份**合一到 `Helpers/Mp4Io`。合并不只是消重复：
+  三份对 `largesize` 的口径互相矛盾（一个停下、一个 `checked(...)` 抛 `OverflowException`、
+  一个静默截断），而调用方全在读用户磁盘上的 mp4。现在口径统一成"遇到不一致就停、不抛"。
+  文件层保留 long 偏移（下载产物可能超 2GB），所以不与字节层合并成同一份。
+- 顺带修掉一个真 bug：`Mp4ChapterWriter` 的顶层读取器把 `Header` 丢了，largesize 盒会被当成
+  8 字节头，`PatchBoxes` 于是把子盒起点算在盒头中间。
+- `DashRemuxer` 不再丢掉 `tfhd.base_data_offset`（ISO 优先级）、补样本起点下界校验、
+  临时文件改唯一名（固定 `.tmp` 会让同一部片子的两次并发合流互踩）。
+
+**测试**：三条产出二进制的路径从零测试变成 **+40 条用例**（合流 / 章节读写失败分支 /
+弹幕 protobuf 越界 / MP4 盒子枚举 / 风控页判定）。夹具是 ffmpeg 造的两份真实分片 MP4
+（21KB，刻意做成两种 tfhd 形状，生成命令写在 `BiliDesk.Tests/fixtures/README.md`），
+断言用测试侧自己写的 box 读取器，不复用产品实现。
+
+**纯组织性**
+- `PlayerWindow.Comments.cs`（2263 行）按职责拆成 5 个分部，
+  `PlayerWindow.Playback.cs`（1783 行）拆成 5 个分部；逐行核对过类体重拼后完全一致。
+- `DeferredFill`（6 个页面在用、`DeferredFillBatch` 还有单测）从 `Views/Pages/HomePage.*`
+  挪到 `Helpers/Ui/`。
 
 ### 实机验证重点
 
