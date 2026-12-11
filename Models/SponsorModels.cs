@@ -46,6 +46,12 @@ public sealed class SponsorSegment
 }
 
 /// <summary>
+/// 设置页「测试连接」的结果: 能不能连上 + 给用户看的一句话。
+/// ★ 只承载展示, 不进设置/缓存 —— 上一次测通不代表下次还通。
+/// </summary>
+public sealed record SponsorServerCheckResult(bool Reachable, string Message);
+
+/// <summary>
 /// 空降助手的类别表。
 ///
 /// id 是**服务端原值, 不能改**(改一个字母就查不到数据); 中文名只用于界面。

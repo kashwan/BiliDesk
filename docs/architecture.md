@@ -120,6 +120,8 @@ playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓�
 距片段尾巴 <1.2s 不跳、处理过的片段不重跳），数据源在 `Services/SponsorSegmentService.cs`。
 跳过动作**复用用户拖进度条那条路**（`MarkSeekIssued` + 设 `Time`），不另写 seek；
 查询与取流并行、**不挡起播**，任何失败都降级成"这个视频没有片段"。
+设置页的「测试连接」另走 `GET /api/status/uptime`，只探测节点可达性，
+不发 BV 号、不写缓存、与跳过开关无关。
 
 第三条是 2026-12 修的：mpv 在 |Δpts| ≥ 5s 时 `reset_playback_state()`，它把**视频解码器一起重置**
 却不重新定位解复用器，于是 HEVC 从 GOP 中间开始解码、连报缺参考帧。重建治标不治本

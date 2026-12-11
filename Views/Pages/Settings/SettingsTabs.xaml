@@ -637,10 +637,13 @@
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
-                    <!-- 自定义服务器。LostFocus 才落盘: 逐字符写盘会把配置写成半截地址。 -->
+                    <!-- 自定义服务器。LostFocus 才落盘: 逐字符写盘会把配置写成半截地址。
+                         ★ 「测试连接」打 GET /api/status/uptime, 只验证节点可达性:
+                           不带 BV 号、不写缓存、与是否开启跳过无关。 -->
                     <Grid Style="{StaticResource SettingsRowStyle}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
@@ -648,11 +651,18 @@
                             <TextBlock Text="{Binding SponsorBlockServerHint, Mode=OneWay}"
                                        Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap"
                                        LineHeight="{DynamicResource Lh190}" />
+                            <TextBlock Text="{Binding SponsorServerTestText, Mode=OneWay}"
+                                       Style="{StaticResource SettingsRowDescStyle}"
+                                       Visibility="{Binding SponsorServerTestText, Converter={StaticResource StrToVis}}" />
                         </StackPanel>
-                        <TextBox Grid.Column="1" Width="260" VerticalAlignment="Center"
+                        <TextBox Grid.Column="1" Width="220" VerticalAlignment="Center"
                                  Style="{StaticResource FluentTextBoxStyle}"
                                  ToolTip="留空 = 用内置节点。只接受 https 地址; 自建服务端见 BilibiliSponsorBlock/server"
                                  Text="{Binding SponsorBlockServerUrl, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                        <Button Grid.Column="2" Content="测试连接" Style="{StaticResource SubtleButtonStyle}"
+                                Margin="10,0,0,0" VerticalAlignment="Center"
+                                ToolTip="检查该节点是否可达（GET /api/status/uptime, 不发送 BV 号）"
+                                Command="{Binding TestSponsorServerCommand}" />
                     </Grid>
                 </StackPanel>
             </Border>

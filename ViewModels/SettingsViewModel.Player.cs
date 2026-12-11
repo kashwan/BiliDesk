@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
 using BiliDesk.Helpers;
@@ -549,12 +550,20 @@ public partial class SettingsViewModel : ObservableObject
         set
         {
             var raw = (value ?? "").Trim();
-            if (raw == Svc.Settings.SponsorBlockServerUrl) return;
+            if (raw == Svc.Settings.SponsorBlockServerUrl)
+            {
+                // 输回空/原值时把上一次的否决标记和测试结论一起清掉 ——
+                // 否则地址改回内置节点后, 测试按钮还会拿着上一次的失败提示。
+                _sponsorServerRejected = false;
+                SponsorServerTestText = "";
+                return;
+            }
             Svc.Settings.SetSponsorBlock(Svc.Settings.SponsorBlockEnabled,
                 Svc.Settings.SponsorBlockCategories, raw);
             // 输了个不合法地址时, 设置层会归一化成空串 —— 光把输入框拉回空的话,
             // 用户只会看到自己刚输的内容消失, 完全不知道为什么。这里记一笔让提示文案说清楚。
             _sponsorServerRejected = raw.Length > 0 && Svc.Settings.SponsorBlockServerUrl.Length == 0;
+            SponsorServerTestText = ""; // 结论只对测试时的地址有效, 换地址必须重测
             OnPropertyChanged();
             OnPropertyChanged(nameof(SponsorBlockServerHint));
         }
@@ -575,6 +584,43 @@ public partial class SettingsViewModel : ObservableObject
             return custom.Length > 0
                 ? $"当前使用自定义服务器 {custom}（老协议明文查询: BV 号与分 P 编号会发给它）"
                 : $"留空用内置节点 {SponsorSegmentService.PrimaryServer}（隐私哈希: 只发 BV 号 SHA-256 的前 4 位, 不含 BV 本身）";
+        }
+    }
+
+    /// <summary>最近一次「测试连接」的结论。空 = 还没测过(或地址改过了)。</summary>
+    private string _sponsorServerTestText = "";
+    public string SponsorServerTestText
+    {
+        get => _sponsorServerTestText;
+        private set => SetProperty(ref _sponsorServerTestText, value);
+    }
+
+    public ICommand TestSponsorServerCommand { get; }
+
+    /// <summary>
+    /// 测试当前生效的标注服务器。用 AsyncRelayCommand 而不是 RelayCommand:
+    /// 它会在请求期间自动把按钮置灰, 不用再自己维护一个 _testing 布尔量。
+    /// </summary>
+    private async Task TestSponsorServerAsync()
+    {
+        if (_sponsorServerRejected)
+        {
+            SponsorServerTestText = "地址无效（必须是 https:// 开头的完整地址）";
+            return;
+        }
+
+        SponsorServerTestText = "正在测试…";
+        try
+        {
+            var result = await SponsorSegmentService.Instance.CheckServerAsync(
+                Svc.Settings.SponsorBlockServerUrl);
+            SponsorServerTestText = result.Message;
+        }
+        catch (Exception ex)
+        {
+            // 网络异常已在服务层降级成"无法连接", 走到这里属于真意外: 记日志不打断界面。
+            App.ReportError(ex);
+            SponsorServerTestText = "测试失败, 请稍后再试";
         }
     }
 

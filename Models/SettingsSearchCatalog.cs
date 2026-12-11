@@ -138,7 +138,7 @@ public static class SettingsSearchCatalog
             new(TabPlayback, TabTitles[TabPlayback], "跳过赞助片段", "跳过的类别",
                 "类别 片段类型 开场 结尾 自我推广 预告 离题"),
             new(TabPlayback, TabTitles[TabPlayback], "跳过赞助片段", "自定义标注服务器",
-                "服务器 节点 镜像 自建 地址 数据源"),
+                "服务器 节点 镜像 自建 地址 数据源 测试 连通性 检查连接"),
             new(TabPlayback, TabTitles[TabPlayback], "画质", "记住播放器窗口大小和位置",
                 "播放器 窗口 大小 位置 记忆 尺寸"),
             new(TabPlayback, TabTitles[TabPlayback], "画质", "记住主界面窗口大小和位置",

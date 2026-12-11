@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
@@ -53,6 +54,9 @@ public sealed class SponsorSegmentService
     ///   `HttpClient.Timeout = 0` 抛 ArgumentOutOfRangeException、整个类型初始化失败的坑。
     /// </summary>
     private const int QueryTimeoutMs = 8000;
+
+    /// <summary>设置页「测试连接」的硬超时。比查询短 —— 点按钮的人是在等即时反馈。</summary>
+    private const int CheckTimeoutMs = 5000;
 
     /// <summary>单次响应体上限: 正常一段视频的标注是几 KB, 512KB 只用来挡住跑飞的响应</summary>
     private const int MaxBodyBytes = 512 * 1024;
@@ -179,6 +183,62 @@ public sealed class SponsorSegmentService
     }
 
     /// <summary>
+    /// 设置页「测试连接」: 只探测节点可达性, 不发 BV 号、不写缓存、不改播放状态。
+    ///
+    /// ★ 与取片段共用同一个独立 HttpClient(不带 Cookie), 但走的是 <c>/api/status/uptime</c>
+    ///   而非哈希端点 —— 这里没有视频可查, 也不该凭空造一个 BV 号发过去。
+    /// ★ 留空(用内置节点)时会把主站和镜像都测一遍再合并: 主站挂了但镜像还活着,
+    ///   实际播放仍然可用, 只报主站失败会误导用户。
+    /// </summary>
+    public async Task<SponsorServerCheckResult> CheckServerAsync(
+        string? serverUrl, CancellationToken ct = default)
+    {
+        var raw = serverUrl?.Trim() ?? "";
+        if (raw.Length == 0) return await CheckBuiltInAsync(ct).ConfigureAwait(false);
+        if (TryNormalizeServer(raw) is not { } custom)
+            return new SponsorServerCheckResult(false, "地址无效（必须是 https:// 开头的完整地址）");
+        return await CheckNodeAsync(custom, ct).ConfigureAwait(false);
+    }
+
+    private async Task<SponsorServerCheckResult> CheckBuiltInAsync(CancellationToken ct)
+    {
+        var primary = await CheckNodeAsync(PrimaryServer, ct).ConfigureAwait(false);
+        if (primary.Reachable || ct.IsCancellationRequested) return primary;
+
+        var backup = await CheckNodeAsync(BackupServer, ct).ConfigureAwait(false);
+        return backup.Reachable
+            ? new SponsorServerCheckResult(true, $"主站不可用（{primary.Message}），备用节点正常")
+            : new SponsorServerCheckResult(false, $"主站：{primary.Message}；备用节点：{backup.Message}");
+    }
+
+    private async Task<SponsorServerCheckResult> CheckNodeAsync(string server, CancellationToken ct)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(CheckTimeoutMs);
+            using var resp = await _http.GetAsync(BuildStatusUrl(server),
+                HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            return CheckResultFromStatus((int)resp.StatusCode);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw; // 调用方取消 ≠ 节点不可用, 交回给上层处理
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException or IOException)
+        {
+            // 超时(上面那个 CTS) / DNS / TLS / 连接重置都算"连不上", 不把异常甩给界面。
+            return new SponsorServerCheckResult(false, "无法连接");
+        }
+    }
+
+    /// <summary>HTTP 状态 → 展示文案。纯函数, 单测钉住 2xx 才算正常。</summary>
+    internal static SponsorServerCheckResult CheckResultFromStatus(int statusCode)
+        => statusCode is >= 200 and < 300
+            ? new SponsorServerCheckResult(true, "服务正常")
+            : new SponsorServerCheckResult(false, $"HTTP {statusCode}");
+
+    /// <summary>
     /// 自定义服务器地址归一化。空串/非法一律返回 null(= 用内置节点)。
     /// ★ 只接受 https: 明文 http 会把 BV 号裸露在链路上, 与"内置节点走哈希端点"自相矛盾。
     ///   自建节点要能用就得配 HTTPS —— 这与社区目录对节点的要求一致。
@@ -202,15 +262,23 @@ public sealed class SponsorSegmentService
         return Convert.ToHexString(bytes)[..4].ToLowerInvariant();
     }
 
+    /// <summary>片段端点与健康端点共用的 /api 前缀(用户填了 /api 就不重复拼)</summary>
+    private static string ApiRoot(string server)
+        => server.EndsWith("/api", StringComparison.OrdinalIgnoreCase) ? server : server + "/api";
+
     /// <summary>拼出片段查询 URL(不含域名时是绝对地址)</summary>
     internal static string BuildUrl(string server, bool hashMode, string bvid, long cid)
     {
-        var api = server.EndsWith("/api", StringComparison.OrdinalIgnoreCase) ? server : server + "/api";
+        var api = ApiRoot(server);
         return hashMode
             ? api + "/skipSegments/" + HashPrefix(bvid)
             : api + "/skipSegments?videoID=" + Uri.EscapeDataString(bvid) +
               "&cid=" + cid.ToString(CultureInfo.InvariantCulture);
     }
+
+    /// <summary>测试连接用的健康检查端点。与片段查询共用同一套 /api 前缀规则。</summary>
+    internal static string BuildStatusUrl(string server)
+        => ApiRoot(server) + "/status/uptime";
 
     private async Task<IReadOnlyList<SponsorSegment>?> QueryWithFailoverAsync(
         string bvid, long cid, string? custom, CancellationToken ct)
