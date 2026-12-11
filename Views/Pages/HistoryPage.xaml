@@ -204,7 +204,7 @@
                     <Border x:Name="StickyTabBar" Grid.Column="0"
                             VerticalAlignment="Top" HorizontalAlignment="Left"
                             Background="Transparent"
-                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
+                            BorderBrush="{DynamicResource TabCapsuleBorderBrush}" BorderThickness="{DynamicResource HairlineThickness}"
                             CornerRadius="22" Padding="5">
                         <StackPanel Orientation="Horizontal">
                             <RadioButton GroupName="HistoryKind" Style="{StaticResource SettingsTabStyle}"

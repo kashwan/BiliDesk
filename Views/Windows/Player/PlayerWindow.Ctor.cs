@@ -36,6 +36,12 @@ public partial class PlayerWindow : FluentWindow
         using var _ctorScope = DiagnosticsState.BeginUiOperation("打开播放器窗口");
 
         InitializeComponent();
+        // ★ 软件缩放(issue #161): 信息栏列宽与窗口下限都要先按当前倍率落一次,
+        //   而且必须在 ApplyRememberedPlayerWindowPlacement **之前** —— 否则 150% 缩放下
+        //   XAML 的 MinWidth=840 会先把记忆尺寸夹在 840, 面板 600 + 视频 320 放不下,
+        //   面板右侧会被窗口边缘切掉。OnLoaded 里的 ApplyInfoPanelState 会再同步一次。
+        RightColumn.Width = new GridLength(InfoPanelColumnWidth);
+        MinWidth = NormalWindowMinWidth;
         // 窗口大小/位置记忆(2026-11-03 新增大小, 2026-11-07 增加位置): 必须在 Show() 之前套用,
         // 否则会先按 XAML 的 1280×760 闪一下再跳成记忆尺寸。SizeChanged/LocationChanged 用来
         // 持续记录"最后一次常规状态"的几何(全屏/最大化/铺满期间不记), 关闭时统一落盘

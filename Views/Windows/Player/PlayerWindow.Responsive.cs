@@ -52,13 +52,13 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>拖窄到常规下限即收栏。+4 是给 WM_GETMINMAXINFO 的物理像素取整留的余量。</summary>
-    private const double InfoAutoCollapseDragWidth = NormalWindowMinWidth + 4;
+    private static double InfoAutoCollapseDragWidth => NormalWindowMinWidth + 4;
 
     /// <summary>宽度回到这里才恢复信息栏(80 DIP 迟滞, 避免在触发点附近反复收放)。</summary>
-    private const double InfoAutoCollapseRestoreWidth = NormalWindowMinWidth + 80;
+    private static double InfoAutoCollapseRestoreWidth => NormalWindowMinWidth + 80;
 
-    /// <summary>非拖拽路径的收栏阈值: 严格低于 840, 不含 840 本身。</summary>
-    private const double InfoAutoCollapseIdleWidth = NormalWindowMinWidth - 4;
+    /// <summary>非拖拽路径的收栏阈值: 严格低于常规下限, 不含下限本身。</summary>
+    private static double InfoAutoCollapseIdleWidth => NormalWindowMinWidth - 4;
 
     // ------------------------------------------------------------ 拖边缘时临时放低窗口下限
 

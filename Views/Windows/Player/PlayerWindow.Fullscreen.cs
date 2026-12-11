@@ -316,8 +316,13 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private const double InfoExpandVideoColumnWidth = 1;
 
-    /// <summary>详情栏展开时窗口的最小尺寸(此时窗口里只剩详情栏, 840×600 的下限没有意义)。</summary>
-    private const double InfoExpandMinWindowWidth = 480;
+    /// <summary>
+    /// 详情栏展开时窗口的最小尺寸(此时窗口里只剩详情栏, 840×600 的下限没有意义)。
+    /// 宽度随软件缩放变宽(见 PlayerInfoPanelWidth.InfoExpandMinWindowWidth):
+    /// 展开态信息栏铺满整窗, 写死 480 会在 125%/150% 缩放下把面板压回
+    /// 384/320 逻辑宽, 回到 issue #161 的裁切。
+    /// </summary>
+    private static double InfoExpandMinWindowWidth => Helpers.PlayerInfoPanelWidth.InfoExpandMinWindowWidth(UiScale.Percent);
     private const double InfoExpandMinWindowHeight = 400;
 
     /// <summary>
@@ -457,15 +462,35 @@ public partial class PlayerWindow : FluentWindow
         UpdateFillWindowButton();
     }
 
-    /// <summary>常规模式(信息栏展开)的窗口最小尺寸 —— 与 XAML 里的 MinWidth/MinHeight 保持一致</summary>
-    private const double NormalWindowMinWidth = 840;
+    /// <summary>
+    /// 信息栏的**列宽**(DIP) = 400 × 软件缩放倍率。
+    ///
+    /// ★★★ 为什么不能写死 400(issue #161): InfoPanel 套着 LayoutTransform 做软件缩放,
+    ///   LayoutTransform 参与测量 —— 列宽固定 400 时, 125% 缩放下面板只有
+    ///   400/1.25 = 320 逻辑宽, 150% 只剩 266.7; 而字号缩放放大的是**逻辑字号**,
+    ///   于是文字相对面板越来越宽, 最宽的「稍后再看」和「N人正在看」被横向裁掉。
+    ///   让列宽跟着倍率一起长, 面板逻辑宽就恒为 400, 内部版式与 100% 时逐像素一致。
+    ///   ★ 代价: 缩放 >100% 时视频区相应变窄 —— 这是"右侧信息栏参与缩放"的既有设计
+    ///     (见 PlayerWindow.Fields.cs 的 ScaleRoot 说明), 视频画面本身不缩放。
+    /// </summary>
+    private static double InfoPanelColumnWidth => Helpers.PlayerInfoPanelWidth.ForScale(UiScale.Percent);
+
+    /// <summary>
+    /// 常规模式(信息栏可见)的窗口最小宽度 —— 随信息栏列宽一起长。
+    /// ★ 缩放 ≤125% 时仍是 840(320+500=820 < 840); 150% 这类档位才抬到 920。
+    ///   下限的基线 840 与 XAML 里的 MinWidth 一致, 详见 PlayerInfoPanelWidth 的说明。
+    /// </summary>
+    private static double NormalWindowMinWidth => Helpers.PlayerInfoPanelWidth.NormalMinWindowWidth(UiScale.Percent);
+
+    /// <summary>常规模式(信息栏展开)的窗口最小高度 —— 与 XAML 里的 MinHeight 保持一致</summary>
     private const double NormalWindowMinHeight = 600;
 
     /// <summary>
     /// 视频列在常规模式下的最小宽度(与 XAML 的 MinWidth 一致); 信息栏收起后放开到 0。
-    /// ★ 480 → 320(2026-11-03, issue #31): 竖屏副屏 864 DIP 要能同时放下"视频 + 400 信息栏"。
+    /// ★ 480 → 320(2026-11-03, issue #31): 竖屏副屏 864 DIP 要能同时放下"视频 + 信息栏"。
+    ///   与 PlayerInfoPanelWidth.VideoColumnMinWidth 是同一个值(那边算窗口下限要用)。
     /// </summary>
-    private const double VideoColumnNormalMinWidth = 320;
+    private const double VideoColumnNormalMinWidth = Helpers.PlayerInfoPanelWidth.VideoColumnMinWidth;
 
     /// <summary>
     /// 铺满窗口/全屏(信息栏收起)时允许缩到的最小尺寸 —— 此时窗口里只剩视频,
@@ -514,7 +539,7 @@ public partial class PlayerWindow : FluentWindow
         //   面板会量成 0 宽(用户看到的是"信息栏没回来")。
         if (RightColumn != null)
             RightColumn.Width = expand ? new GridLength(1, GridUnitType.Star)
-                            : new GridLength(hide ? 0 : 400);
+                            : new GridLength(hide ? 0 : InfoPanelColumnWidth);
         // ★★ 展开态视频列给 1px(不能 0: mpv 对 0 宽 WM_SIZE 直接忽略, 0-size swapchain 会崩),
         //   HwndHost 由上面 VideoView.Visibility=Collapsed 隐藏, 因此 1px 视觉上不可见。
         if (VideoColumn != null)
@@ -583,6 +608,38 @@ public partial class PlayerWindow : FluentWindow
             RequestRestoreVisibleCommentCards(forceLayout: true);
             QueueCommentContentWindow();
         }));
+    }
+
+    /// <summary>
+    /// 全局「软件缩放」变化时, 重新给信息栏一列正确的宽度(issue #161)。
+    ///
+    /// ★ 为什么播放器要单独处理: FluentWindow 只负责把 LayoutTransform
+    ///   重新施加到 InfoPanel(= 缩放内容), 而**列宽**是 PlayerWindow 自己算的
+    ///   (见 InfoPanelColumnWidth)。列宽不跟着倍率重算, 面板逻辑宽度就会被压缩,
+    ///   字号缩放一叠加就把「稍后再看」「N人正在看」挤出面板(裁切)。
+    ///
+    /// ★ 顺序(进入本方法时 FluentWindow 的 OnLayoutChanged 已经跑过, 变换已就位):
+    ///   ① 先把窗口下限/自动收栏阈值按新倍率重算 —— 窗口若已窄于新下限, 先收栏比
+    ///      "被 MinWidth 顶回 920 再夹一次"平稳得多;
+    ///   ② 再走 ApplyInfoPanelState 落地列宽与 MinWidth;
+    ///   ③ 常规态下窗口确实比新下限还窄时, 把它撑到下限(缩放调大 = 面板变宽,
+    ///      窗口不跟着长就会把视频列压到 320 以下)。
+    /// ★ 最后排一次布局刷新: 面板宽度真变了, 简介折叠阈值 / tab 下划线 / 评论内容窗口
+    ///   都要按新宽度重算(与 ApplyInfoPanelState 里那段同一个理由)。
+    /// </summary>
+    private void OnLayoutChangedForInfoPanel()
+    {
+        if (_closing || !IsLoaded) return;
+        RefreshInfoPanelAutoCollapse(ActualWidth, widthShrinking: false);
+        ApplyInfoPanelState();
+        if (!_isFullscreen && !_isFillWindow && !_isMiniWindow
+            && !_isInfoExpand && !_isInfoAutoCollapsed
+            && WindowState == WindowState.Normal
+            && ActualWidth < MinWidth)
+        {
+            Width = MinWidth;
+        }
+        QueueInfoPanelLayoutRefresh();
     }
 
     // ------------------------------------------------------------ 播放器窗口大小/位置记忆

@@ -53,9 +53,10 @@ public partial class PlayerWindow : FluentWindow
     ///   195×186px(还正好差一个系统 DPI 的 1/1.25): `.probes/bd-probe-uiscale-player`。
     ///   视频 HWND 本身其实是**跟得上**变换的(实测 0px 偏差), 出问题的只有 WPF 层 ——
     ///   但控制栏/弹幕层在那里, 错位不可接受。
-    /// ★ 所以缩放的落点是 <see cref="InfoPanel"/>: 右侧那 400px 一列(标题/UP 主卡/操作栏/
+    /// ★ 所以缩放的落点是 <see cref="InfoPanel"/>: 右侧信息栏一列(标题/UP 主卡/操作栏/
     ///   简介与评论 Tab/评论列表, 以及盖在它上面的合集面板与 Toast)全在它里面。
-    ///   宽度仍是父容器给的 400(固定), LayoutTransform 只把内部按 1/倍率 排版再放大 ⇒
+    ///   列宽 = 400 × 软件缩放倍率(见 PlayerInfoPanelWidth / PlayerWindow.InfoPanelColumnWidth),
+    ///   LayoutTransform 只把内部按 1/倍率 排版再放大 ⇒ 面板逻辑宽恒为 400,
     ///   字与控件变大、可见内容变少, 视频区尺寸一点不受影响。
     /// </summary>
     protected override FrameworkElement? ScaleRoot => InfoPanel;

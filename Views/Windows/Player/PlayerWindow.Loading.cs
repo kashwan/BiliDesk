@@ -154,6 +154,13 @@ public partial class PlayerWindow : FluentWindow
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
+        // ★ 软件缩放(issue #161): 倍率一变, 信息栏列宽与窗口下限都要跟着重算。
+        //   订阅放在这里(而不是构造函数)才能保证**晚于**基类的订阅: 基类 FluentWindow 在
+        //   SourceInitialized 里订阅同一事件、只负责重施 LayoutTransform; 先变换、后列宽,
+        //   中间那一拍不会用"新列宽 + 旧变换"排出错误布局。
+        //   ★ 先 -= 再 +=: 防御性写法, 窗口若被复用再次触发 Loaded 也不会重复订阅。
+        Svc.Settings.LayoutChanged -= OnLayoutChangedForInfoPanel;
+        Svc.Settings.LayoutChanged += OnLayoutChangedForInfoPanel;
         // ★ 2026-12-06: 别无条件抢回「简介」—— 打开视频时按设置默认选中评论的路径
         //   会在 LoadVideoAsync 里把 TabComments 选中, 这里再点一下简介就等于把设置废了。
         if (TabIntro != null && TabComments?.IsChecked != true) TabIntro.IsChecked = true;
@@ -741,7 +748,7 @@ public partial class PlayerWindow : FluentWindow
         // ★ 换片 ⇒ 折叠态必须复位: 否则在 A 片点开简介, 换到 B 片时它是展开的,
         //   而 B 片简介很短 —— 展开按钮又不显示, 用户会以为"按钮坏了"。
         _descExpanded = false;
-        // 宽度可能还没变(信息栏固定 400px), SizeChanged 这次不会触发, 得主动判一次
+        // 宽度可能还没变(信息栏列宽随软件缩放变), SizeChanged 这次不会触发, 得主动判一次
         UpdateDescFold();
 
         // 相关视频: 与详情一起取, 走后台, 不挡起播(见 LoadRelatedAsync 的代次闸门)
@@ -786,7 +793,13 @@ public partial class PlayerWindow : FluentWindow
         // ★ 先清掉上一条视频的头像位图: 新片没有头像(url 为空)或加载失败时,
         //   播完页会继续贴上一张 —— 那是**别人**的脸(与"换片残留"同一类 bug)。
         _upAvatarBitmap = null;
-        if (string.IsNullOrEmpty(url)) return;
+        if (string.IsNullOrEmpty(url))
+        {
+            // ★ 新片没有头像时回到默认占位, 不能留着上一张(与 LocalFile/Live 两处同款)。
+            UpAvatarBox.Background = (Brush)FindResource("AccentSoftFillBrush");
+            UpAvatarFallback.Visibility = Visibility.Visible;
+            return;
+        }
         // ★ 归属闸: 换片后上一条的头像可能才刚解码完回来, 它会盖掉新片的(甚至把
         //   _upAvatarBitmap 写回旧图)。
         //   ★ 判据必须是 bvid 而不是 _mediaEpoch: 本方法在 PlayMedia(= 换代次)之前调用,
