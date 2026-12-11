@@ -214,7 +214,8 @@
                         <TextBlock Text="{Binding FontHint}"
                                    Style="{StaticResource SettingsRowDescStyle}" />
                         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                            <ComboBox Style="{StaticResource SettingsComboStyle}"
+                            <ComboBox x:Name="FontCombo"
+                                      Style="{StaticResource SettingsComboStyle}"
                                       Width="240" VerticalAlignment="Center"
                                       ItemsSource="{Binding FontOptions}"
                                       SelectedItem="{Binding FontSelected, Mode=TwoWay}"

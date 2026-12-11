@@ -31,6 +31,8 @@ public partial class SettingsPage : UserControl
 
     /// <summary>当前挂在「通用」Tab 模板里的软件缩放滑杆(切 Tab 会换实例, 需重新挂)</summary>
     private Slider? _uiScaleSlider;
+    /// <summary>当前挂在「通用」Tab 模板里的字体下拉(切 Tab 会换实例, 需重新挂)</summary>
+    private ComboBox? _fontCombo;
     /// <summary>缩放滑杆是否正在被拖动(拖动中只更新文字, 松手才提交)</summary>
     private bool _uiScaleDragging;
     // 委托实例存成字段: AddHandler/RemoveHandler 必须拿到同一个委托才能可靠摘除。
@@ -73,6 +75,7 @@ public partial class SettingsPage : UserControl
         _ = LoadAvatarAsync(_vm.UserFace);
         HookPalette();
         HookUiScaleSlider();
+        HookFontCombo();
         // 吸顶行: 等布局落定后量一次它的自然位置(见 StickyPin.Sync)
         _sticky.SyncDeferred();
     }
@@ -374,6 +377,23 @@ public partial class SettingsPage : UserControl
         _uiScaleSlider = null;
     }
 
+    /// <summary>字体下拉展开: 这时才需要全表(见 SettingsViewModel.EnsureAllFontOptions)。</summary>
+    private void OnFontComboDropDownOpened(object? sender, EventArgs e) => _vm?.EnsureAllFontOptions();
+
+    /// <summary>
+    /// 找「通用」Tab 模板里的字体下拉并挂上 DropDownOpened。
+    /// ★ 全表枚举推迟到展开时(见 SettingsViewModel.EnsureAllFontOptions): 打开设置页
+    ///   不再付"枚举全部系统字体"的上百毫秒; 模板切换会换实例, 与滑杆一样每次重新挂。
+    /// </summary>
+    private void HookFontCombo()
+    {
+        var combo = FindDescendantByName(TabContent, "FontCombo") as ComboBox;
+        if (ReferenceEquals(combo, _fontCombo)) return;
+        if (_fontCombo != null) _fontCombo.DropDownOpened -= OnFontComboDropDownOpened;
+        _fontCombo = combo;
+        if (combo != null) combo.DropDownOpened += OnFontComboDropDownOpened;
+    }
+
     /// <summary>按下并开始拖动滑块: 通知 VM 进入"只预览文字"状态。</summary>
     private void OnUiScaleDragStarted(object sender, DragStartedEventArgs e)
     {
@@ -439,6 +459,7 @@ public partial class SettingsPage : UserControl
                 {
                     HookPalette();
                     HookUiScaleSlider();
+                    HookFontCombo();
                     if (_vm != null) _ = LoadAvatarAsync(_vm.UserFace);
                 }));
         }
