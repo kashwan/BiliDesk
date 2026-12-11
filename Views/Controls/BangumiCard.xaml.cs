@@ -61,10 +61,18 @@ public partial class BangumiCard : UserControl
         }
         if (DataContext is BangumiItem item2) _seenItems.Add(item2, null);
 
-        Opacity = 0;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
+        // ★ 2026-12-12: 与 VideoCard 同一道开关(见 EntryEffects.FadeIn)。
+        if (EntryEffects.FadeIn)
+        {
+            Opacity = 0;
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            BeginAnimation(OpacityProperty,
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
+        }
+        else
+        {
+            Opacity = 1;
+        }
         _trans.Y = 0;
     }
 

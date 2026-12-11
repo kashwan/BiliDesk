@@ -323,10 +323,20 @@ public partial class VideoCard : UserControl
         // 一次生成几十上百张卡同时播, 合成器一帧要混合几十个动画层 —— 用户报的"闪几下 / 第一秒卡顿"
         // 有一半来自这里。砍到 160ms 纯淡入: 观感仍是"柔和出现", 但动画负担降到原来的 1/4 以下
         // (时长减半 + 去掉位移那条动画通道)。
-        Opacity = 0;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        BeginAnimation(OpacityProperty,
-            new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
+        // ★ 2026-12-12: 受 EntryEffects.FadeIn 控制(默认开)。淡入会把整张卡放进离屏图层,
+        //   卡片里的标题字号小、图层被非整数设备像素重采样, 用户看到的就是"刷新推荐流后文字发虚
+        //   零点几秒"。关掉后卡片直接不透明出现, 用于实机 A/B 取证。
+        if (EntryEffects.FadeIn)
+        {
+            Opacity = 0;
+            var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            BeginAnimation(OpacityProperty,
+                new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)) { EasingFunction = ease });
+        }
+        else
+        {
+            Opacity = 1;
+        }
         _trans.Y = 0;
     }
 

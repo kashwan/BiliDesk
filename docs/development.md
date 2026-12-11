@@ -89,6 +89,13 @@ dotnet run --project BiliDesk.csproj
 | `BILIDESK_NO_EMOTE_IMAGES=1` | B 站表情 `[xx]` 当纯文字渲染，不插 `InlineUIContainer` 图片 |
 | `BILIDESK_COMMENT_DUMP=1` | 每条评论把内容特征（长度/表情数/@数/vs16/ZWJ/代理对）写一行 `[CommentShape]` 到 `player-debug.txt` |
 
+入场动画的 A/B 开关（2026-12-12 起，排查“切页 / 刷新推荐流后文字发虚零点几秒”）：
+
+| 变量 | 作用 |
+| --- | --- |
+| `BILIDESK_NO_ENTRY_FADE=1` | 入场不做透明度动画（切页与视频卡/番剧卡共用）。淡入会把整棵子树放进离屏图层，图层又随 8px 上浮被重采样——关掉后若发虚消失，主因就是透明度图层 |
+| `BILIDESK_ENTRY_SNAP=0` | 关掉入场位移的「整设备像素量化」（默认开）。关掉后若发虚回来，主因是运动的中间帧落在小数设备像素上 |
+
 ## 5. 实机验证清单
 
 CI 不加载 libmpv，下列项目只能在真机上看：
