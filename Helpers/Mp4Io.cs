@@ -9,6 +9,9 @@ namespace BiliDesk.Helpers;
 /// <summary>一个已定位的 MP4 盒子(偏移与本都是**数组内**下标)。</summary>
 internal readonly record struct Mp4Box(string Type, int Offset, int Size, int Header);
 
+/// <summary>文件里的一个顶层盒子。偏移用 long: 下载产物可能超过 2GB。</summary>
+internal readonly record struct Mp4FileBox(string Type, long Offset, long Size, int Header);
+
 /// <summary>MP4 读写共用的底层 IO: 定点读文件 / 大端整数 / **盒子枚举**。</summary>
 internal static class Mp4Io
 {
@@ -81,5 +84,68 @@ internal static class Mp4Io
             p += (int)size;
         }
         return result;
+    }
+
+    /// <summary>
+    /// 从**文件**枚举顶层盒子。与 <see cref="EnumerateBoxes"/> 同一套口径
+    /// (任何不一致都停止、不抛), 区别只有偏移/长度用 long。
+    ///
+    /// ★ 这个循环原来也是三份: `DashRemuxer.TopLevelBoxes`、`Mp4ChapterReader.ReadTopLevel`、
+    ///   `Mp4ChapterWriter.ReadTopLevel`。后两份都用 `checked((long)ReadU64(...))`,
+    ///   头部声明超过 long.MaxValue 时会抛 OverflowException —— 而它俩的调用方
+    ///   (章节读/写) 处理的是用户磁盘上的任意 mp4。
+    /// ★ `Mp4ChapterWriter` 那份还漏报了 Header(largesize 盒会被当成 8 字节头),
+    ///   于是 PatchBoxes 会把子盒起点算在盒头中间 —— 合并后顺带修上。
+    /// </summary>
+    public static List<Mp4FileBox> EnumerateTopLevelBoxes(FileStream fs)
+    {
+        var result = new List<Mp4FileBox>();
+        var len = fs.Length;
+        var hdr = new byte[16];
+        long p = 0;
+        while (p + 8 <= len)
+        {
+            fs.Position = p;
+            if (!ReadExactly(fs, hdr, 0, 8)) break;
+            long size = ReadU32(hdr, 0);
+            var type = Encoding.ASCII.GetString(hdr, 4, 4);
+            var header = 8;
+            if (size == 1)
+            {
+                if (!ReadExactly(fs, hdr, 8, 8)) break;
+                var large = ReadU64(hdr, 8);
+                if (large > long.MaxValue) break;      // 单盒超过 long: 表达不了, 停在它之前
+                size = (long)large;
+                header = 16;
+            }
+            else if (size == 0)
+            {
+                size = len - p;
+            }
+            if (size < header || p + size > len) break;
+            result.Add(new Mp4FileBox(type, p, size, header));
+            p += size;
+        }
+        return result;
+    }
+
+    /// <summary>从路径枚举顶层盒子(自己开自己关)。</summary>
+    public static List<Mp4FileBox> EnumerateTopLevelBoxes(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.Read, 64 * 1024, FileOptions.SequentialScan);
+        return EnumerateTopLevelBoxes(fs);
+    }
+
+    private static bool ReadExactly(FileStream fs, byte[] buf, int offset, int count)
+    {
+        var got = 0;
+        while (got < count)
+        {
+            var n = fs.Read(buf, offset + got, count - got);
+            if (n <= 0) return false;
+            got += n;
+        }
+        return true;
     }
 }

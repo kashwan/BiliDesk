@@ -425,7 +425,7 @@ public static class DashRemuxer
 
         /// <summary>把一(单 traf、单 trun 的)分片展开成样本列表</summary>
         private static Frag? ParseFragment(SourceTrack t, byte[] moof, long moofStart,
-            Box mdat, out string error)
+            Mp4FileBox mdat, out string error)
         {
             error = "";
             var frag = new Frag { Track = t };
@@ -810,46 +810,12 @@ public static class DashRemuxer
 
     // ------------------------------------------------------------------ box 基础操作
 
-    private sealed class Box
-    {
-        public string Type = "";
-        public long Offset;
-        public long Size;
-        public int Header;
-    }
-
     private static FileStream OpenRead(string path) =>
         new(path, FileMode.Open, FileAccess.Read, FileShare.Read, CopyBufSize, false);
 
-    private static List<Box> TopLevelBoxes(FileStream fs)
-    {
-        var list = new List<Box>();
-        var len = fs.Length;
-        var hdr = new byte[16];
-        long pos = 0;
-        while (pos + 8 <= len)
-        {
-            fs.Position = pos;
-            if (!ReadExactly(fs, hdr, 0, 8)) break;
-            long size = ReadU32(hdr, 0);
-            var type = Encoding.ASCII.GetString(hdr, 4, 4);
-            var header = 8;
-            if (size == 1)
-            {
-                if (!ReadExactly(fs, hdr, 8, 8)) break;
-                size = (long)ReadU64(hdr, 8);
-                header = 16;
-            }
-            else if (size == 0)
-            {
-                size = len - pos;
-            }
-            if (size < header || pos + size > len) break;
-            list.Add(new Box { Type = type, Offset = pos, Size = size, Header = header });
-            pos += size;
-        }
-        return list;
-    }
+    /// <summary>顶层盒子枚举。口径统一在 <see cref="Mp4Io.EnumerateTopLevelBoxes"/>（尾部/超界一律停）。</summary>
+    private static List<Mp4FileBox> TopLevelBoxes(FileStream fs)
+        => Mp4Io.EnumerateTopLevelBoxes(fs);
 
     private static byte[] ReadBox(FileStream fs, long offset, long size)
     {

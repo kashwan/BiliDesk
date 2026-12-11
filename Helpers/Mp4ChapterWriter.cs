@@ -293,38 +293,11 @@ public static class Mp4ChapterWriter
     private static bool IsContainer(string type) => type is
         "moov" or "trak" or "mdia" or "minf" or "stbl" or "edts" or "dinf" or "udta";
 
+    /// <summary>顶层盒子枚举。口径统一在 <see cref="Mp4Io.EnumerateTopLevelBoxes"/>（尾部/超界一律停）。
+    /// ★ Header 必须传下去: 以前这里丢了它, largesize 盒会被当成 8 字节头, PatchBoxes 算子盒起点会偏。</summary>
     private static List<BoxInfo> ReadTopLevel(string path)
-    {
-        var result = new List<BoxInfo>();
-        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read,
-            FileShare.Read, 64 * 1024, FileOptions.SequentialScan);
-        var len = fs.Length;
-        long p = 0;
-        while (p + 8 <= len)
-        {
-            fs.Position = p;
-            var h = new byte[8];
-            if (fs.Read(h, 0, h.Length) != 8) break;
-            long size = BinaryPrimitives.ReadUInt32BigEndian(h);
-            var type = Encoding.ASCII.GetString(h, 4, 4);
-            var header = 8L;
-            if (size == 1)
-            {
-                var ext = new byte[8];
-                if (fs.Read(ext, 0, ext.Length) != 8) break;
-                size = checked((long)BinaryPrimitives.ReadUInt64BigEndian(ext));
-                header = 16;
-            }
-            else if (size == 0)
-            {
-                size = len - p;
-            }
-            if (size < header || p + size > len) break;
-            result.Add(new BoxInfo(type, p, (long)size));
-            p += (long)size;
-        }
-        return result;
-    }
+        => Mp4Io.EnumerateTopLevelBoxes(path)
+            .Select(b => new BoxInfo(b.Type, b.Offset, b.Size, b.Header)).ToList();
 
     /// <summary>同级盒子枚举。口径统一在 <see cref="Mp4Io.EnumerateBoxes"/>（尾部/超界一律停）。</summary>
     private static List<BoxInfo> ParseBoxes(byte[] data, int start, int length)
