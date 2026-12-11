@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -62,6 +63,9 @@ public sealed class AsyncFileWriter
 
     /// <summary>累计失败次数(诊断/单测用)。</summary>
     public int FailureCount { get { lock (_gate) return _failures; } }
+
+    /// <summary>是否已经上报过第一次失败(见 <see cref="WriteOnce"/>)。</summary>
+    private bool _failureReported;
 
     /// <summary>
     /// 排一次写入(异步)。连续调用会合并成"最终只落最后一次"。
@@ -151,6 +155,8 @@ public sealed class AsyncFileWriter
     }
 
     /// <summary>真写一次(异常吞掉并计数: 落盘失败不该影响功能)。</summary>
+    /// ★ 但**第一次**失败必须留痕: 磁盘满/目录只读时设置与播放进度会永久写不进去,
+    ///   以前这里什么都不留, errors.txt 与诊断导出都是零线索。同类失败不重复上报, 避免刷屏。
     private void WriteOnce(string contents)
     {
         try
@@ -158,9 +164,17 @@ public sealed class AsyncFileWriter
             AtomicFile.WriteAllText(_path, contents);
             lock (_gate) _writes++;
         }
-        catch
+        catch (Exception ex)
         {
-            lock (_gate) _failures++;
+            bool first;
+            lock (_gate)
+            {
+                _failures++;
+                first = !_failureReported;
+                _failureReported = true;
+            }
+            if (first)
+                App.ReportError(new IOException($"写盘失败(后续同类失败不再重复上报): {_path}", ex));
         }
     }
 

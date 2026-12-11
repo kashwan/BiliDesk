@@ -105,11 +105,10 @@ public static class UiFont
         var dot = name.LastIndexOf('.');
         // dot >= 0: ".ttf" 这种整体当扩展名的名字去完就是空串(与 GetFileNameWithoutExtension 一致)
         if (dot >= 0) name = name[..dot];
-        var invalid = Path.GetInvalidFileNameChars();
-        name = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
-        name = name.Trim().Trim('.', ' ');
-        if (name.Length > 60) name = name[..60];
-        return name.Length == 0 ? "font" : name;
+        // ★ 统一走 FileNameUtil: 非法字符/结尾点与空格/Windows 保留设备名/代理对截断
+        //   只在那一处定义。以前这里自己实现一遍(60 字硬截), 于是漏了后两项 ——
+        //   字体名里带 emoji 时截断会把代理对切开, Win32 直接拒绝建目录。
+        return FileNameUtil.Sanitize(name, "font", maxLength: 60);
     }
 
     // ------------------------------------------------------------ 当前生效值

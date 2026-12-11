@@ -105,7 +105,10 @@ public ref struct ProtoReader
     {
         if (wireType != 2) { Skip(wireType); return default; }
         var len = (int)ReadRawVarint();
-        if (len < 0 || _pos + len > _buf.Length)
+        // ★ 用 long 相加: 单个 length 字段可大到 2^31-1, `_pos + len` 在 int 里会溢出成负数
+        //   绕过越界检查, 然后由 Slice 抛出去、被外层 catch 当成"数据损坏"吞掉 ——
+        //   表现是"弹幕安静地少一段", 没有任何报错。
+        if (len < 0 || (long)_pos + len > _buf.Length)
             throw new InvalidOperationException("protobuf: length-delimited 越界");
         var slice = _buf.Slice(_pos, len);
         _pos += len;
@@ -120,7 +123,7 @@ public ref struct ProtoReader
 
     private void Advance(int n)
     {
-        if (n < 0 || _pos + n > _buf.Length)
+        if (n < 0 || (long)_pos + n > _buf.Length)
             throw new InvalidOperationException("protobuf: 越界");
         _pos += n;
     }

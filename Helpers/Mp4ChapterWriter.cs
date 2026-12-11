@@ -249,7 +249,8 @@ public static class Mp4ChapterWriter
             if (b.Type == "stco") PatchStco(data, b, delta, moovEnd);
             else if (b.Type == "co64") PatchCo64(data, b, delta, moovEnd);
             else if (IsContainer(b.Type))
-                PatchBoxes(data, checked((int)(b.Offset + 8)),
+                // 子盒起点 = 盒头之后: largesize 盒头是 16 字节, 写死 8 会让子盒偏移算到盒头中间。
+                PatchBoxes(data, checked((int)(b.Offset + b.Header)),
                     checked((int)(b.Offset + b.Size)), delta, moovEnd);
         }
     }

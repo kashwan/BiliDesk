@@ -133,7 +133,11 @@ public sealed class SponsorSegmentService
             }
             else
             {
-                task = QueryWithFailoverAsync(bvid, cid, custom, ct);
+                // ★ 在飞查询**不能**绑到第一个调用方的 token: 第二个调用方只会 await 这个 task,
+                //   而前者一取消(换片/关窗)它就跟着作废 —— 结果就是"同一部片子第二次要片段
+                //   永远拿不到", 空降助手静默失效。共享的那一次用 None(HTTP 自己有 8s 超时),
+                //   各自的 token 只用来等自己那一段(见下面的 WaitAsync)。
+                task = QueryWithFailoverAsync(bvid, cid, custom, CancellationToken.None);
                 _inflight[key] = task;
                 owner = true;
             }
@@ -142,7 +146,8 @@ public sealed class SponsorSegmentService
         IReadOnlyList<SponsorSegment>? list;
         try
         {
-            list = await task.ConfigureAwait(false);
+            // 只对自己这一段等: 调方取消时立刻返回, 共享查询继续跑完给别的调用方用。
+            list = await task.WaitAsync(ct).ConfigureAwait(false);
         }
         catch
         {

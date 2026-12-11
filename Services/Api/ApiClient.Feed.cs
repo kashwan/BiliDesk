@@ -630,7 +630,7 @@ public partial class ApiClient
     {
         total = 0;
         if (data.TryGetProperty("total", out var t) && t.ValueKind == JsonValueKind.Number)
-            total = t.GetInt32();
+            total = ToInt32(t);
 
         var users = new List<FollowUser>();
         if (data.TryGetProperty("list", out var arr) && arr.ValueKind == JsonValueKind.Array)

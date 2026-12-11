@@ -101,7 +101,7 @@ public partial class ApiClient
                 {
                     AppendSearchItems(result, list, kind);
                     var numResults = data.Value.TryGetProperty("numResults", out var nr) &&
-                                     nr.ValueKind == JsonValueKind.Number ? nr.GetInt32() : 0;
+                                     nr.ValueKind == JsonValueKind.Number ? ToInt32(nr) : 0;
                     // ★ 一页的条数是**固定的**(视频 20 / 直播 40), 所以"下一页还有没有"必须拿
                     //   **页大小**去比, 不能拿**本页条数**去比 —— 本页不满时按本页条数乘会把
                     //   偏移算小(明明到底了还说有); 本页 0 条时更是退化成"永远有下一页",
@@ -228,7 +228,7 @@ public partial class ApiClient
                     result.Ok = got > 0;
                     // 与主路径同规则: 页大小固定, 拿本页条数与它比(裸端点也回 numResults)
                     var fbNum = fbData.Value.TryGetProperty("numResults", out var fbNr) &&
-                                fbNr.ValueKind == JsonValueKind.Number ? fbNr.GetInt32() : 0;
+                                fbNr.ValueKind == JsonValueKind.Number ? ToInt32(fbNr) : 0;
                     result.HasMore = got > 0 &&
                                      (fbNum <= 0 ? got >= pageSize : page * pageSize < fbNum);
                     if (got == 0)

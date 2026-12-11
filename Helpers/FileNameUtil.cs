@@ -37,7 +37,7 @@ public static class FileNameUtil
     /// 避开 Windows 保留设备名。清完变成空串时(标题全是非法字符的极端情况)用
     /// <paramref name="fallback"/> 兜底。
     /// </summary>
-    public static string Sanitize(string name, string fallback)
+    public static string Sanitize(string name, string fallback, int maxLength = MaxBaseNameLength)
     {
         var invalid = Path.GetInvalidFileNameChars();
         var sb = new StringBuilder(name.Length);
@@ -49,12 +49,12 @@ public static class FileNameUtil
         //   "绝不覆盖"的承诺在这类标题上就失效了(而且尾点还会让部分 API 直接失败)。这里先裁掉。
         s = s.TrimEnd('.', ' ');
 
-        if (s.Length > MaxBaseNameLength)
+        if (s.Length > maxLength)
         {
             // ★ 别把 emoji 的代理对切成两半: 半个代理对是非法文件名(Win32 直接拒绝),
             //   表现为"这条视频怎么都存不下来"。
-            var cut = MaxBaseNameLength;
-            if (char.IsHighSurrogate(s[cut - 1])) cut--;
+            var cut = maxLength;
+            if (cut > 0 && char.IsHighSurrogate(s[cut - 1])) cut--;
             s = s[..cut].TrimEnd('.', ' ');
         }
 

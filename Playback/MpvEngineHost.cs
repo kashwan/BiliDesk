@@ -118,6 +118,11 @@ public sealed class MpvEngineHost : IDisposable
     }
 
 
+    /// <summary>
+    /// 起播。返回值语义是"**被受理**", 不是"已经播起来":
+    /// 宿主句柄还没就绪时这里只把媒体记下来(返回 true), 真正的起播在 SurfaceReady 里发生。
+    /// ★ 调用方(PlayerWindow.PlayMedia)拿它决定要不要留首帧计时器 —— 推迟起播也要留, 所以 true 是对的。
+    /// </summary>
     public bool Play(PlayerMedia media)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -137,7 +142,21 @@ public sealed class MpvEngineHost : IDisposable
         if (_disposed) return;
         var pending = _pendingMedia;
         _pendingMedia = null;
-        if (pending != null) _ = Play(pending);
+        if (pending == null) return;
+        try
+        {
+            if (Play(pending)) return;
+            _log?.Invoke("[mpv] 宿主就绪后起播失败(引擎未创建)\n");
+            EncounteredError?.Invoke(this, new PlayerErrorEventArgs("播放器初始化失败"));
+        }
+        catch (Exception ex)
+        {
+            // ★ 必须在就地里兜住: SurfaceReady 是由 PlayerVideoView 在 UI 线程上直接触发的,
+            //   引擎初始化失败(libmpv 缺失 / 驱动拒绝 / mpv_create 失败)的异常逃出去
+            //   就是一次未捕获异常 —— 用户看到的是"点开视频没反应"或直接崩。
+            _log?.Invoke("[mpv] 宿主就绪后起播异常: " + ex.Message + "\n");
+            EncounteredError?.Invoke(this, new PlayerErrorEventArgs("播放器初始化失败: " + ex.Message));
+        }
     }
 
     /// <summary>继续播放(VLC 的 `_mp.Play()` 无参版本)。</summary>

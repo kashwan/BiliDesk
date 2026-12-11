@@ -110,7 +110,11 @@ public partial class UpdateCheckFailedWindow : FluentWindow
     }
 
     private void OnOpenGithubClick(object sender, RoutedEventArgs e)
-        => LinkLauncher.OpenInSystemBrowser(UpdateChecker.ReleasePageUrl);
+    {
+        // 同 UpdatePromptWindow: 校验不过或没有默认浏览器时不能静默。
+        if (!LinkLauncher.OpenInSystemBrowser(UpdateChecker.ReleasePageUrl))
+            Svc.Toast.Show("打不开浏览器，请手动访问发布页");
+    }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 

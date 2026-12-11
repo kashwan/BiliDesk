@@ -470,7 +470,7 @@ public partial class ApiClient
             // 那只会少翻一页, 比无限翻下去安全。
             var hasNext = data.Value.TryGetProperty("has_next", out var hn)
                 && hn.ValueKind == JsonValueKind.Number
-                ? hn.GetInt32() == 1
+                ? ToInt32(hn) == 1
                 : items.Count >= Math.Clamp(ps, 1, 50);
 
             return (true, null, items, hasNext);
@@ -535,7 +535,7 @@ public partial class ApiClient
             // has_next 缺省时按"这一页是不是读满了"兜底(与番剧推荐同一套判据)
             var hasNext = data.Value.TryGetProperty("has_next", out var hn)
                 && hn.ValueKind == JsonValueKind.Number
-                ? hn.GetInt32() == 1
+                ? ToInt32(hn) == 1
                 : items.Count >= limit;
 
             return (true, null, items, hasNext);

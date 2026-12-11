@@ -107,13 +107,17 @@ public sealed class PlaybackProgressService
 
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
-    /// <summary>取本机记录; 没有/不可用返回 null。</summary>
+    /// <summary>取本机记录; 没有/不可用返回 null。
+    /// ★ 返回的是**副本**: 实体属性是可写的, 直接把字典里那份交出去就等于把锁让出去了
+    ///   (改它不会走 _dirty, 也不会触发淘汰)。SessionManager.Current 是同一套写法。</summary>
     public PlaybackProgressEntry? GetLocal(string bvid, long cid)
     {
         if (string.IsNullOrEmpty(bvid) || cid <= 0) return null;
         lock (_gate)
         {
-            return Map.TryGetValue(Key(bvid, cid), out var e) ? e : null;
+            return Map.TryGetValue(Key(bvid, cid), out var e)
+                ? new PlaybackProgressEntry { PosMs = e.PosMs, DurMs = e.DurMs, UpdatedAt = e.UpdatedAt }
+                : null;
         }
     }
 

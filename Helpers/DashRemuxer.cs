@@ -68,7 +68,9 @@ public static class DashRemuxer
     {
         error = null;
         FileStream? vFs = null, aFs = null;
-        var tmp = outPath + ".tmp";
+        // ★ 临时名必须唯一: 写死 `.tmp` 时, 同一部片子的两次并发合流(重试/两种清晰度)
+        //   会互相踩碎对方的输出, 而且下面的 finally 会把对方正在写的文件删掉。
+        var tmp = outPath + ".part-" + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
             vFs = OpenRead(videoPath);
@@ -439,6 +441,7 @@ public static class DashRemuxer
             var sampleCount = 0;
             var firstSampleFlags = -1;
             var haveDur = false; var haveSize = false; var haveFlags = false; var haveCts = false;
+            var baseDataOffset = -1L;
             long[] durs = Array.Empty<long>(), sizes = Array.Empty<long>(), ctss = Array.Empty<long>();
             int[] flags = Array.Empty<int>();
             var trunVersion = 0;
@@ -459,7 +462,7 @@ public static class DashRemuxer
                                 var tid = (int)ReadU32(moof, p); p += 4;
                                 if (t.SrcTrackId == 0) t.SrcTrackId = tid;
                                 else if (tid != t.SrcTrackId) { error = $"tfhd.track_id 前后不一致({tid} != {t.SrcTrackId})"; return null; }
-                                if ((fl & 0x1) != 0) p += 8;                 // base_data_offset
+                                if ((fl & 0x1) != 0) { baseDataOffset = (long)ReadU64(moof, p); p += 8; }   // base_data_offset
                                 if ((fl & 0x2) != 0) p += 4;                 // sample_description_index
                                 if ((fl & 0x8) != 0) { defDur = ReadU32(moof, p); p += 4; }
                                 if ((fl & 0x10) != 0) { defSize = ReadU32(moof, p); p += 4; }
@@ -529,9 +532,21 @@ public static class DashRemuxer
                 if (defSize == 0) defSize = trex.Size;
             }
 
-            // 样本数据起点: tfhd 没给 base_data_offset 时基准就是 moof 起点(本片源带 default-base-is-moof)
-            frag.SrcDataStart = moofStart + dataOffset;
+            // 样本数据起点: trun.data_offset 是**相对 base** 的偏移。ISO 的优先级是
+            //   tfhd.base_data_offset > default-base-is-moof(moof 起点) > 上一个分片的 base。
+            //   ★ 以前这里读完 base_data_offset 就丢掉、一律当 moof 起点 —— B 站片源刚好都是
+            //     default-base-is-moof(值等于 moof 起点), 所以一直没暴露; 换成显式写了
+            //     mdat 基准的 muxer(部分 ffmpeg/自建工具)就会按错偏移拷贝, 且坏偏移落在 mdat
+            //     里时上界校验拦不住, 结果是**静默产出坏 mp4**。
+            frag.SrcDataStart = (baseDataOffset > 0 ? baseDataOffset : moofStart) + dataOffset;
             frag.Seconds = tfdt / (double)t.MdhdTimescale;
+
+            // 下界也要查: 上面只保证没越过 mdat 末尾, 起点跑到文件头去同样是坏数据。
+            if (frag.SrcDataStart < mdat.Offset)
+            {
+                error = "样本数据起点在 mdat 之前";
+                return null;
+            }
 
             long cursor = frag.SrcDataStart;
             long total = 0;

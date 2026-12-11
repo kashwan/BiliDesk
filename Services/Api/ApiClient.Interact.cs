@@ -276,7 +276,7 @@ public partial class ApiClient
                 new Dictionary<string, string> { ["aid"] = aid.ToString() });
             if (code != 0 || data == null) return (false, msg ?? $"查询点赞状态失败 (code {code})", false);
             // data: 1 已赞 / 0 未赞
-            return (true, null, data.Value.ValueKind == JsonValueKind.Number && data.Value.GetInt32() == 1);
+            return (true, null, data.Value.ValueKind == JsonValueKind.Number && ToInt32(data.Value) == 1);
         }
         catch (Exception ex)
         {
@@ -313,7 +313,7 @@ public partial class ApiClient
             // data.multiply: 本人已投枚数(实测 0/1)
             if (data.Value.ValueKind == JsonValueKind.Object &&
                 data.Value.TryGetProperty("multiply", out var m) && m.ValueKind == JsonValueKind.Number)
-                return (true, null, m.GetInt32());
+                return (true, null, ToInt32(m));
             // 字段缺失时按"没投过"处理, 不能让按钮卡在"已投"上 —— 那会让用户再也投不了
             return (true, null, 0);
         }
@@ -403,7 +403,7 @@ public partial class ApiClient
             return (true, null,
                 data.Value.TryGetProperty("attribute", out var a)
                 && a.ValueKind == JsonValueKind.Number
-                && a.GetInt32() is 2 or 3 or 6);
+                && ToInt32(a) is 2 or 3 or 6);
         }
         catch (Exception ex)
         {
@@ -451,7 +451,7 @@ public partial class ApiClient
                     if (p.Value.ValueKind != JsonValueKind.Object) continue;
                     if (!p.Value.TryGetProperty("attribute", out var attr) ||
                         attr.ValueKind != JsonValueKind.Number) continue;
-                    var value = attr.GetInt32();
+                    var value = ToInt32(attr);
                     if (value > 0 && value != 128 && long.TryParse(p.Name, out var mid))
                         followed.Add(mid);
                 }

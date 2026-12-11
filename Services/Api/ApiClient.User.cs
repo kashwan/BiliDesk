@@ -228,7 +228,7 @@ public partial class ApiClient
                 }
 
                 if (data.Value.TryGetProperty("total", out var t) && t.ValueKind == JsonValueKind.Number)
-                    total = t.GetInt32();
+                    total = ToInt32(t);
 
                 if (!data.Value.TryGetProperty("list", out var list) || list.ValueKind != JsonValueKind.Array)
                     break;

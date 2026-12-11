@@ -777,21 +777,35 @@ public class MessagesViewModel : ObservableObject
     /// ★★ 2026-12-04 改成分帧补: 每条消息补完表情都会让它的气泡重建(FlowDocument),
     ///   一次性补几十条会在 UI 线程上排一大摞, 表现就是"刚进私信页卡一下"。
     ///   这里每补一条就 Background 让一帧, 把重建摊到多帧里。
+    /// ★ 重入闸: 面板的 Changed 会连发(加载完成 / 换会话 / 退出登录清空), 两条补全循环并行推进会
+    ///   重复重建同一批气泡(每条都是 FlowDocument), 而 async void 的异常只能落到全局处理器。
     /// </summary>
     private async void FillMissingEmotes()
     {
+        if (_fillingEmotes) return;
         if (Svc.CommentEmotes.Packages.Count == 0) return;
-        // 快照: 补的过程中用户可能发消息/切会话改了集合
-        var snapshot = Messages.ToList();
-        foreach (var item in snapshot)
+        _fillingEmotes = true;
+        try
         {
-            if (item.IsSystem || item.Text.Length == 0) continue;
-            if (!AttachEmotes(item)) continue;
-            if (System.Windows.Application.Current?.Dispatcher != null)
-                await System.Windows.Threading.Dispatcher.Yield(
-                    System.Windows.Threading.DispatcherPriority.Background);
+            // 快照: 补的过程中用户可能发消息/切会话改了集合
+            var snapshot = Messages.ToList();
+            foreach (var item in snapshot)
+            {
+                if (item.IsSystem || item.Text.Length == 0) continue;
+                if (!AttachEmotes(item)) continue;
+                if (System.Windows.Application.Current?.Dispatcher != null)
+                    await System.Windows.Threading.Dispatcher.Yield(
+                        System.Windows.Threading.DispatcherPriority.Background);
+            }
+        }
+        finally
+        {
+            _fillingEmotes = false;
         }
     }
+
+    /// <summary>补全循环是否在跑(见 <see cref="FillMissingEmotes"/> 的重入闸)。UI 线程专用。</summary>
+    private bool _fillingEmotes;
 
     /// <summary>表情面板数据变化(加载完成 / 退出登录清空)时刷新面板三态, 并补全缺失的表情。</summary>
     private void OnEmoteServiceChanged()

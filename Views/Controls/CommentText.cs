@@ -512,8 +512,10 @@ public class CommentText : RichTextBox
             if (text[i] == '[')
             {
                 var end = text.IndexOf(']', i + 1);
-                // 短代码最短也是 "[x]" 三位; 太长的不可能是表情, 免得为一堆 "[" 反复 IndexOf
-                if (end > i && end - i <= 40)
+                // 短代码最短也是 "[x]" 三位; 太长的不可能是表情, 免得为一堆 "[" 反复 IndexOf。
+                // ★ 上限必须与 MsgContentParser 用同一个常量: 以前这里是 <= 40(允许 41 个字符),
+                //   而私信/动态那两处是 < 40 —— 同一个 40 字符的方括号在这里当表情、在别处当文字。
+                if (end > i && end - i < MsgContentParser.MaxShortcodeLength)
                 {
                     var sign = text.Substring(i, end - i + 1);
                     if (emotes.TryGetValue(sign, out var emote))

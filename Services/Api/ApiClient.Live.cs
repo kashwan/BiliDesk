@@ -450,7 +450,7 @@ public partial class ApiClient
 
             // live_status: 0 未开播 / 1 直播中 / 2 轮播。没开播的话后面拿不到流, 直接说清楚。
             if (data.Value.TryGetProperty("live_status", out var ls) &&
-                ls.ValueKind == JsonValueKind.Number && ls.GetInt32() == 0)
+                ls.ValueKind == JsonValueKind.Number && ToInt32(ls) == 0)
                 return (false, "主播还没有开播", null, 0, new List<(int, string)>(), new List<string>());
 
             var (url, actualQn, qualities, urls) = PickLiveUrl(data.Value);

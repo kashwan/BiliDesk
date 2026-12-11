@@ -62,5 +62,10 @@ public partial class UpdatePromptWindow : FluentWindow
     private void OnLaterClick(object sender, RoutedEventArgs e) => Close();
 
     private void OnGithubClick(object sender, RoutedEventArgs e)
-        => LinkLauncher.OpenInSystemBrowser(_info.ReleaseUrl);
+    {
+        // 返回值不能丢: 地址会被校验(http/https), 也可能没有默认浏览器 ——
+        // 两种情况都是"点了没反应", 得说一句。
+        if (!LinkLauncher.OpenInSystemBrowser(_info.ReleaseUrl))
+            Svc.Toast.Show("打不开浏览器，请手动访问发布页");
+    }
 }

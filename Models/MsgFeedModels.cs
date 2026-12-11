@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BiliDesk.Helpers;
 using BiliDesk.Services;
 
 namespace BiliDesk.Models;
@@ -206,8 +207,9 @@ public class MsgFeedItem
             if (text[i] == '[')
             {
                 var end = text.IndexOf(']', i + 1);
-                // 短代码最长也就几十个字符, 避免为一堆孤立的 '[' 反复 IndexOf
-                if (end > i && end - i <= 40)
+                // 短代码最长也就几十个字符, 避免为一堆孤立的 '[' 反复 IndexOf。
+                // ★ 上限与 MsgContentParser/CommentText 同一个常量(以前这里写 <= 40, 多认一位)。
+                if (end > i && end - i < MsgContentParser.MaxShortcodeLength)
                 {
                     var code = text.Substring(i, end - i + 1);
                     if (!item.Emotes.ContainsKey(code)

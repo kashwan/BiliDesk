@@ -83,7 +83,7 @@ public partial class ApiClient
                 ? ub.GetString() : null;
             var updateNum = d.TryGetProperty("update_num", out var un) &&
                             un.ValueKind == JsonValueKind.Number
-                ? un.GetInt32() : 0;
+                ? ToInt32(un) : 0;
 
             if (d.TryGetProperty("items", out var list) && list.ValueKind == JsonValueKind.Array)
             {
@@ -139,7 +139,7 @@ public partial class ApiClient
             var typeText = GetStr(e, "type");
             if (typeText.Length > 0) int.TryParse(typeText, out flatType);
             else if (e.TryGetProperty("type", out var tv) && tv.ValueKind == JsonValueKind.Number)
-                flatType = tv.GetInt32();
+                flatType = ToInt32(tv);
 
             var bvid = flatType == 8 ? DynamicParser.ExtractBvidFromJumpUrl(GetStr(e, "jump_url")) : "";
             if (bvid.Length == 0) bvid = GetStr(e, "bvid");
@@ -660,7 +660,7 @@ public partial class ApiClient
             {
                 foreach (var q in aq.EnumerateArray())
                     if (q.ValueKind == JsonValueKind.Number)
-                        qualities.Add((q.GetInt32(), QnToLabel(q.GetInt32())));
+                        qualities.Add((ToInt32(q), QnToLabel(ToInt32(q))));
             }
             if (qualities.Count == 0 && actualQn > 0)
                 qualities.Add((actualQn, QnToLabel(actualQn)));
