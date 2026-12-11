@@ -22,7 +22,7 @@
 #   libmpv\win-x64\libmpv-provenance.json; 本脚本只**读**那份记录校验 DLL 与生成 Release 附件。
 #   只有离线/自制构建才用 -SkipLibMpvFetch 跳过(此时没有 provenance, 会告警)。
 param(
-    [string]$Version = "1.9.5",
+    [string]$Version = "1.9.6",
     [switch]$FixIntegrity,
     [switch]$SkipLibMpvFetch
 )
