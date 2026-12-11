@@ -1,4 +1,4 @@
-# 架构
+﻿# 架构
 
 改播放相关代码前先读完这篇。这里只写**看代码不容易一眼看出来**的结构与约束；
 具体实现细节去读对应文件的注释（本仓库的注释密度很高，且记录了大量"为什么不能这样写"）。
@@ -17,8 +17,10 @@ Services/* ───────────────────── 业�
    │                            崩溃转储 / 诊断报告 / UI 冻结看门狗）、
    │                            SettingsStore.*、PlayerService、BufferPolicy、缓存
    │
-Views/Windows/Player/PlayerWindow.* ─ 播放器窗口（38 个分部：Playback / Recovery / Loading /
-   │                            Danmaku / Subtitle / Chapters / MiniWindow / …）
+Views/Windows/Player/PlayerWindow.* ─ 播放器窗口（42 个分部：Playback / Recovery / Loading /
+   │                            Danmaku / Subtitle / Chapters / MiniWindow / …；评论区按职责分成
+   │                            Comments / CommentToolbar / CommentContentWindow / CommentThrottle /
+   │                            CommentDetail，一个文件一件事）
    │
 Playback/MpvEngineHost ───────── 宿主边界：延迟创建、HWND 绑定、事件转发、幂等 Dispose
    │
