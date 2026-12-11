@@ -523,6 +523,8 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private bool PlayMedia(PlayerMedia media)
     {
+        // ★ 冻结看门狗靠这个标记判断"卡在哪": 起播是用户点得最频繁的入口, 不能永远是"(未标记)"
+        using var _op = DiagnosticsState.BeginUiOperation("起播");
         try
         {
             // ★ 2026-11-19(issue #88): 每次起一条新 input 都换代次。

@@ -390,21 +390,12 @@ public partial class ApiClient
 
             using var resp = await _http.SendAsync(req);
             var text = await resp.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(text);
-            var code = doc.RootElement.TryGetProperty("code", out var c) ? c.GetInt32() : -999;
-            if (code != 0)
-            {
-                var errMsg = "code " + code;
-                if (doc.RootElement.TryGetProperty("message", out var m) &&
-                    m.ValueKind == JsonValueKind.String)
-                    errMsg = m.GetString() ?? errMsg;
-                return (code, errMsg);
-            }
-            return (0, null);
+            var (code, msg, _) = ParseEnvelope(text, "data");
+            return code == 0 ? (0, null) : (code, msg ?? "code " + code);
         }
         catch (Exception ex)
         {
-            return (-999, ex.Message);
+            return ClassifyFailure(ex, CancellationToken.None);
         }
     }
 }

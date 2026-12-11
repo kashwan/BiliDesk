@@ -53,15 +53,11 @@ public partial class UserCenterPage : UserControl, IRefreshable
     {
         InitializeComponent();
 
-        // ★ 列表纳入全局屏蔽(与首页/动态/收藏/历史同一套条件)。
-        //   FollowUser 不在屏蔽谓词的认识范围内, 会被原样放行 —— 符合语义。
-        FilterService.Instance.Changed += OnFilterApplied;
+        HookFilter();
 
-        // ★★★ 必须退订: 这个页面是**每次打开时新建**的(不是 MainWindow 缓存的那种),
-        //   而 FilterService 是单例、持有强引用。不退订的话每打开一次「我的空间」
+        // ★★★ 必须退订: FilterService 是单例、持有强引用。不退订的话每打开一次「我的空间」
         //   就多挂一个死页面的处理器 —— 打开几十次就把这些页面全钉在内存里。
-        //   (FollowPage 那种常驻页不用操心这个, 它是唯一实例。)
-        Unloaded += (_, _) => FilterService.Instance.Changed -= OnFilterApplied;
+        Unloaded += (_, _) => UnhookFilter();
 
         HookTabIndicator();
 
@@ -69,10 +65,30 @@ public partial class UserCenterPage : UserControl, IRefreshable
         // 否则"页面初始停在关注"而按钮亮的是"动态", 两边对不上。
         DataContextChanged += (_, e) => AttachVm(e.NewValue as UserCenterViewModel);
 
-        // ★ 页面第一次上屏时也要同步一次: 构造参数那路已经同步过了,
-        //   但 XAML 里直接 new + 赋 DataContext 的用法(探针/测试)走的是这条。
-        Loaded += (_, _) => AttachVm(Vm);
+        // ★ 页面**每次上屏**都要补一次: 构造参数那路已经同步过了, 但 XAML 里直接 new + 赋
+        //   DataContext 的用法(探针/测试)走的是这条; 而页面被返回栈复用后再上屏时,
+        //   Unloaded 已经退订过 FilterService —— 只补 AttachVm 会让"屏蔽后自动补页"永久失效。
+        Loaded += (_, _) =>
+        {
+            AttachVm(Vm);
+            HookFilter();
+        };
     }
+
+    /// <summary>
+    /// 列表纳入全局屏蔽(与首页/动态/收藏/历史同一套条件)。
+    /// FollowUser 不在屏蔽谓词的认识范围内, 会被原样放行 —— 符合语义。
+    ///
+    /// ★ 幂等: 页面会被 MainWindow 的返回栈反复复用, Loaded 会多次进来,
+    ///   先退再订比"加一个 bool"更短也更难写错。
+    /// </summary>
+    private void HookFilter()
+    {
+        FilterService.Instance.Changed -= OnFilterApplied;
+        FilterService.Instance.Changed += OnFilterApplied;
+    }
+
+    private void UnhookFilter() => FilterService.Instance.Changed -= OnFilterApplied;
 
     /// <summary>订阅/退订 VM 的 Tab 变化事件。</summary>
     private void AttachVm(UserCenterViewModel? vm)
@@ -93,9 +109,10 @@ public partial class UserCenterPage : UserControl, IRefreshable
                           UserCenterTab tab = UserCenterTab.Dynamics)
     {
         InitializeComponent();
-        FilterService.Instance.Changed += OnFilterApplied;
-        // ★ 同上: 每次打开都新建页面, 必须退订单例上的强引用(见无参构造里的说明)。
-        Unloaded += (_, _) => FilterService.Instance.Changed -= OnFilterApplied;
+        HookFilter();
+        // ★ 同无参构造: 页面会被返回栈复用, 退订/重订都放在 Loaded/Unloaded 这一对里。
+        Unloaded += (_, _) => UnhookFilter();
+        Loaded += (_, _) => HookFilter();
 
         var vm = new UserCenterViewModel();
         DataContext = vm;
@@ -145,9 +162,6 @@ public partial class UserCenterPage : UserControl, IRefreshable
 
     // ------------------------------------------------------------ Tab 下划线
 
-    /// <summary>下划线滑动的时长(ms)。与首页 Tab 行同一个节奏: 起步快、收尾缓。</summary>
-    private const int TabIndicatorMs = 220;
-
     /// <summary>
     /// 下划线是否已经完成过首次摆放。
     /// ★ 首次必须**直接落位**: 否则一上屏就能看到线从最左边滑过来, 像页面还在初始化。
@@ -178,59 +192,12 @@ public partial class UserCenterPage : UserControl, IRefreshable
     };
 
     /// <summary>
-    /// 把下划线移到指定 Tab 下面。
-    ///
-    /// ★ 位置与宽度都**实测**(TranslatePoint / ActualWidth): 标签文字长短会变, 推不出来。
-    /// ★★ 顺序: **先读当前值 → 清动画 → 设基准值(终点) → 起动画**。
-    ///   先清动画再读的话, X/Width 会立刻回落到上一次动画开始前的本地值, 新动画就从那里
-    ///   起步 —— 表现是"线先跳回旧位置再滑过来"(见 HomePage.MoveTabIndicator 的同款经验)。
-    /// ★★★ 动画用 FillBehavior.Stop, 而基准值直接设成终点 ⇒ 动画一结束属性自然回落到终点,
-    ///   不需要 Completed 回调; 连点 Tab 时上一段动画的收尾也就没机会把位置改回去。
+    /// 把下划线移到指定 Tab 下面。位置与宽度都**实测**(TranslatePoint / ActualWidth):
+    /// 标签文字长短会变, 推不出来。具体顺序/清动画/收尾的坑见 <see cref="TabIndicatorMotion"/>。
     /// </summary>
     private void MoveTabIndicator(UserCenterTab tab, bool animate)
-    {
-        var target = TabButtonOf(tab);
-        if (target == null || TabStrip.ActualWidth <= 0 || target.ActualWidth <= 0) return;
-
-        var left = target.TranslatePoint(new Point(0, 0), TabStrip).X;
-        var width = target.ActualWidth;
-
-        // 当前画面上的值: 动画进行中读到的就是当前帧, 正是下一段的连续起点
-        var wasPlaced = _tabIndicatorPlaced;
-        var fromLeft = TabIndicatorShift.X;
-        var fromWidth = TabIndicator.ActualWidth > 0 ? TabIndicator.ActualWidth : width;
-
-        ClearIndicatorAnimations();
-        TabIndicator.Width = width;
-        TabIndicatorShift.X = left;
-        _tabIndicatorPlaced = true;
-
-        // 首次摆放 / 本就没动(点在当前 Tab 上时不会走 Checked, 这里只是兜底)
-        if (!animate || !wasPlaced || (fromLeft == left && fromWidth == width)) return;
-
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var duration = TimeSpan.FromMilliseconds(TabIndicatorMs);
-
-        TabIndicator.BeginAnimation(WidthProperty,
-            new DoubleAnimation(fromWidth, width, duration)
-            {
-                EasingFunction = ease,
-                FillBehavior = FillBehavior.Stop,
-            });
-        TabIndicatorShift.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(fromLeft, left, duration)
-            {
-                EasingFunction = ease,
-                FillBehavior = FillBehavior.Stop,
-            });
-    }
-
-    /// <summary>清掉下划线上残留的动画(清完会回落到本地值, 调用方负责重设)。</summary>
-    private void ClearIndicatorAnimations()
-    {
-        TabIndicator.BeginAnimation(WidthProperty, null);
-        TabIndicatorShift.BeginAnimation(TranslateTransform.XProperty, null);
-    }
+        => TabIndicatorMotion.Move(TabStrip, TabIndicator, TabIndicatorShift,
+            TabButtonOf(tab), animate, ref _tabIndicatorPlaced);
 
     private void OnTabDynamicsChecked(object sender, RoutedEventArgs e)
     {

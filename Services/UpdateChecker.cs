@@ -457,13 +457,4 @@ public static class UpdateChecker
             App.ReportError(uiEx);
         }
     }
-
-    /// <summary>用系统浏览器打开链接(弹窗按钮的落点都是网页, 程序内不传大文件)</summary>
-    public static void OpenInBrowser(string url)
-    {
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url)
-        {
-            UseShellExecute = true
-        });
-    }
 }

@@ -141,9 +141,6 @@ public partial class UserSpacePage : UserControl
     // 切 Tab 时把它的 X 与 Width 一起缓动到新标签 —— 而不是每个按钮各画一条、
     // 由 Tag 驱动瞬间换位(那样是硬切, 没有"滑过去"的观感)。
 
-    /// <summary>下划线滑动时长: 与首页 / 播放器一致。</summary>
-    private const int TabIndicatorMs = 220;
-
     /// <summary>下划线还没有按真实布局摆过位。</summary>
     private bool _tabIndicatorPlaced;
 
@@ -178,43 +175,16 @@ public partial class UserSpacePage : UserControl
     }
 
     /// <summary>
-    /// 把共享下划线挪到当前 Tab 下面。
-    /// ★ 位置取标签的实测坐标(TransformPoint): 三个标签文字长短不同, 靠固定间距推不出来。
-    /// ★ 左右各内缩 6px, 与原来模板里的 Margin="6,2,6,0" 对齐, 静止时观感不变。
+    /// 把共享下划线挪到当前 Tab 下面。坐标取标签实测值, 左右各内缩 6px 与模板里
+    /// Margin="6,2,6,0" 对齐; 具体坑见 <see cref="TabIndicatorMotion"/>。
     /// </summary>
     private void MoveTabIndicator(bool animate)
     {
         var target = TabCollections.Tag as string == "on" ? TabCollections
                    : TabImages.Tag as string == "on" ? TabImages
                    : TabVideos;
-        if (target == null || target.ActualWidth <= 0 || TabRow.ActualWidth <= 0)
-        {
-            _tabIndicatorPlaced = false;
-            return;
-        }
-
-        const double inset = 6;
-        var to = target.TranslatePoint(new Point(0, 0), TabRow).X + inset;
-        var width = Math.Max(0, target.ActualWidth - inset * 2);
-
-        if (!animate || !_tabIndicatorPlaced)
-        {
-            // 先清动画再写基础值: 残留的 HoldEnd 动画会让直接赋值不生效
-            TabIndicatorShift.BeginAnimation(TranslateTransform.XProperty, null);
-            TabIndicator.BeginAnimation(WidthProperty, null);
-            TabIndicatorShift.X = to;
-            TabIndicator.Width = width;
-            _tabIndicatorPlaced = true;
-            return;
-        }
-
-        // 起点取横条**当前**值: 动画没跑完就连点另一项时, 从半路接着滑, 不会先跳回旧位置。
-        var duration = new Duration(TimeSpan.FromMilliseconds(TabIndicatorMs));
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        TabIndicatorShift.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(TabIndicatorShift.X, to, duration) { EasingFunction = ease });
-        TabIndicator.BeginAnimation(WidthProperty,
-            new DoubleAnimation(TabIndicator.ActualWidth, width, duration) { EasingFunction = ease });
+        TabIndicatorMotion.Move(TabRow, TabIndicator, TabIndicatorShift,
+            target, animate, ref _tabIndicatorPlaced, inset: 6);
     }
 
     private void OnVideosTabClick(object sender, RoutedEventArgs e)

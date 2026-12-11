@@ -4,6 +4,84 @@
 按主题组织而不是按 commit 罗列——重点写**为什么改**，因为这些都是踩过坑之后的结论。
 逐条 commit 历史见 `git log`。
 
+## 1.9.7 · 2026-12-12（预发布 v1.9.7-mpv-pre-20261212-1）
+
+本轮是重构轮：消除重复实现、修补已知缺陷，并把播放内核的命令通路改成异步。
+先以预发布交付，下面最后的「实机验证重点」就是需要确认的几件事。
+
+### 播放内核：命令改走 `mpv_command_async`
+
+`loadfile` / exact seek / `stop` / `audio-add` 原来都走同步 `mpv_command`，而它会阻塞到
+播放内核就绪——在慢 CDN 上能卡几秒到无限长，被阻塞的正是 UI 线程（audio-add 早就为此
+挪去了线程池，主路径却一直没挪）。后果就是"起播时窗口假死""拖进度条一顿一顿"，而且
+冻结报告里只能写"(未标记)"。
+
+改为 `mpv_command_async` + `COMMAND_REPLY` 收尾：命令参数打包成**单块**非托管内存（指针表
++ 连排 UTF8），一直持到回复到达才释放——保守地假设 mpv 可能延后读它，少释放一次只多占
+几十字节，早释放一次就是原生堆损坏。audio-add 因此不必再借线程池，`_audioAddInFlight` /
+`_audioIdle` 那套在途计数整条删除。同时：异步命令的失败码改在回复里落日志（以前只在
+同步返回值里判断，异步化后不记就真的丢了）；事件队列溢出补一条日志（溢出会静默丢
+`time-pos` / `eof-reached`，状态会停在旧值上）。
+
+起播入口补上 `DiagnosticsState.BeginUiOperation("起播")`——冻结看门狗靠这个标记判断卡在哪，
+这是用户点得最频繁的入口，不能永远是"(未标记)"。
+
+### `END_FILE` 归属判定
+
+换片瞬间（切清晰度、自愈重建、自动连播）旧 input 也会发 `END_FILE`，而它到达事件线程的
+时机可能晚于新片的 `START_FILE`。原来一律按当前 input 处理：新片刚起播就被标成"已播完"、
+或弹上一条的错误遮罩、或误触发连播。现在按 load 代次判断，旧 input 的结束事件直接丢弃。
+（`eof-reached` 属性那条路早就有 `_fileLoadedForCurrent` 守卫，这里是同一个坑漏了一处。）
+
+### 设备指纹代次
+
+退出登录清指纹、搜索撞风控换指纹都是同步的，而"领指纹"是一次网络往返。在途的那次回来时
+会把**刚被清掉**的身份又写回内存与磁盘——而清指纹的整个意义就是"别让内存带着磁盘没有的
+指纹"。加一个代次：进闸时记下，落盘前比对，过期即丢。
+
+### 配置/登录态损坏不再静默
+
+`settings.json` 读不懂时改名成 `.corrupt-<时间戳>` 保留并报错。以前只是回落默认值，而下一次
+`Save()` 会经 `AtomicFile` **原子覆盖**同名文件——用户手调的画质、快捷键、下载路径一点都
+救不回来。只有 `JsonException`（确实读不懂）才隔离文件；杀软扫描/占用这类 `IOException`
+只记日志、不动磁盘上的文件。
+
+`session.json` 写盘失败补 `App.ReportError`：同一条链路上另外两道闸门都留痕了，写失败更
+不该静默——"扫码成功、重启仍未登录"必须在 `errors.txt` 里有线索。
+
+### 写接口的错误文案
+
+`POST` 路径原来自己手写一遍 JSON 解析与异常处理，于是超时（`HttpClient.Timeout` 抛的是
+`TaskCanceledException`）把 .NET 的英文原文 `The operation was canceled.` 当业务错误甩给用户，
+而读接口那边专门做了中文归类。抽 `ParseEnvelope` / `ClassifyFailure` 两份共用，顺带把
+`code` 的解析统一到 `ToInt32`（服务端会把整数字段下发成 `12.0`，`GetInt32()` 对浮点直接抛）。
+
+### 重复实现收敛
+
+- `K` / `Keys` / `Fade` 原来在首页与搜索页**逐字复制**两份（连注释都一样）→ `Helpers/Ui/Anim.cs`，
+  删除 `HomePage.Animation.cs`；两个页面只加一行 `using static`，调用点零改动。
+- 三个页面各写一份的 Tab 下划线滑动 → `Helpers/Ui/TabIndicatorMotion.cs`（保留 6px 内缩、首帧
+  不播动画、连点续滑）。
+- `LoginWindow` 三处逐字相同的弹窗 → 统一走已有的 `App.MainVm.OpenLoginWindow()`。
+- 删除单实现的自造接口 `IPageTransitionStrategy` 与全仓零引用的 `PageTransition.StrategyName`。
+- 更新弹窗里两处 `Process.Start(UseShellExecute)` 改走 `LinkLauncher.OpenInSystemBrowser`：
+  地址来自 Release 数据且会经用户可改的镜像前缀，必须复用那道 http/https 校验。
+- `UserCenterPage` 被返回栈复用后"屏蔽后自动补页"永久失效（订阅在构造里挂、`Unloaded` 解掉就
+  不再重挂）——订阅/退订收进 `Loaded`/`Unloaded`，幂等重订。
+- `VideoListSelectionViewModel` 的 `Clear()` 抛的是 `Reset`（`OldItems` 为 null），原来只处理
+  `OldItems`，等于旧条目上的 `PropertyChanged` 永远不解绑——而 `Clear` 是翻页常态路径。
+
+### 实机验证重点
+
+1. **起播、拖进度条是否不再卡 UI**；松手后画面是否只跳一次。异步化之后失去了"同步阻塞"
+   这道天然节流，理论上可能出现 exact seek 积压（若命中，修法是在 `MpvEngine.SeekTo` 做
+   latest-wins）。
+2. 连续快速切清晰度 / 自动连播后，在 `%TEMP%\player-debug.txt` 搜 `上一条 input 的 END_FILE 已丢弃`：
+   换片瞬间出现一次属正常；**同一条视频播放过程中反复出现**即命中缺陷（会丢自动连播/错误提示）。
+3. 退出登录再登录、搜索撞风控后，buvid 的内存与磁盘是否仍一致。
+4. 三处 Tab 下划线：首帧不抖、位置含 6px 内缩、连点从半路续滑。
+5. `errors.txt` 是否出现 `settings.json.corrupt-*`（正常不该出现）。
+
 ## 1.9.6 · 2026-12-11（预发布 v1.9.6-mpv-pre-20261211-3）
 
 本轮从上游 `main` 挑了几项与本分支兼容的修复移植过来，**不含**字幕导出与卡片悬停视频预览

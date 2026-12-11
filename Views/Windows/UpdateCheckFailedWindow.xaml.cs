@@ -110,7 +110,7 @@ public partial class UpdateCheckFailedWindow : FluentWindow
     }
 
     private void OnOpenGithubClick(object sender, RoutedEventArgs e)
-        => UpdateChecker.OpenInBrowser(UpdateChecker.ReleasePageUrl);
+        => LinkLauncher.OpenInSystemBrowser(UpdateChecker.ReleasePageUrl);
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
 

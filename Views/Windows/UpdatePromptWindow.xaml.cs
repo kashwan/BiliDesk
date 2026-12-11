@@ -62,5 +62,5 @@ public partial class UpdatePromptWindow : FluentWindow
     private void OnLaterClick(object sender, RoutedEventArgs e) => Close();
 
     private void OnGithubClick(object sender, RoutedEventArgs e)
-        => UpdateChecker.OpenInBrowser(_info.ReleaseUrl);
+        => LinkLauncher.OpenInSystemBrowser(_info.ReleaseUrl);
 }

@@ -176,6 +176,14 @@ internal static class MpvNative
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int mpv_command(IntPtr ctx, IntPtr args);
 
+    /// <summary>
+    /// 异步命令: 立即返回, 结果以 <see cref="EventCommandReply"/> 事件回报
+    /// (错误码在 <c>mpv_event.Error</c>, 关联键在 <c>mpv_event.ReplyUserData</c>)。
+    /// ★ 这是解决"起播/拖进度条把 UI 线程卡死"的关键入口 —— mpv_command 会阻塞到播放内核就绪。
+    /// </summary>
+    [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
+    public static extern int mpv_command_async(IntPtr ctx, ulong replyUserData, IntPtr args);
+
     [DllImport(LibraryName, CallingConvention = CallingConvention.Cdecl)]
     public static extern int mpv_command_string(IntPtr ctx, [MarshalAs(UnmanagedType.LPUTF8Str)] string args);
 

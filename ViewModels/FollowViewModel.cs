@@ -463,15 +463,9 @@ public class FollowViewModel : ObservableObject
             ApplyNotifyStates();
             OnPropertyChanged(nameof(HasAnyUnread));
         });
-        LoginCommand = new RelayCommand(() =>
-        {
-            var win = new Views.LoginWindow
-            {
-                Owner = System.Windows.Application.Current.MainWindow,
-                WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner
-            };
-            win.ShowDialog();
-        });
+        // 登录窗的弹法统一收在 MainViewModel.OpenLoginWindow 一处
+        // (与 MineViewModel/SubscriptionViewModel 同一入口)。
+        LoginCommand = new RelayCommand(() => App.MainVm.OpenLoginWindow());
         OpenUpCommand = new RelayCommand(p =>
         {
             if (p is FollowUser u)

@@ -173,9 +173,11 @@ public class SessionManager
                 // ★ 原子写统一走 Helpers.AtomicFile(临时名带唯一后缀, 并发写不互踩)。
                 AtomicFile.WriteAllText(FilePath, json);
             }
-            catch
+            catch (Exception ex)
             {
-                // 忽略
+                // 同一条链路上的另外两道闸门都留痕了, 写失败更不应该静默:
+                // "扫码成功、重启仍未登录"在 errors.txt 里必须有线索。
+                App.ReportError(ex);
             }
         }
     }

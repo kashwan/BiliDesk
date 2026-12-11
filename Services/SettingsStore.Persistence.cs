@@ -22,9 +22,16 @@ public partial class SettingsStore
                 if (s != null) ApplySanitized(s);
             }
         }
-        catch
+        catch (JsonException ex)
         {
-            ThemeMode = AppTheme.System;
+            // 只有"内容读不懂"才隔离文件。杀软扫描/共享冲突的 IOException 不代表这份配置坏了,
+            // 改名反而是误伤(用户下次打开发现设置全回默认), 所以它们在下面另走一支。
+            ParkUnreadable(ex);
+        }
+        catch (Exception ex)
+        {
+            // 读不动(权限/占用)或规范化时抛: 记日志后回落默认, **不动磁盘上的文件**。
+            App.ReportError(ex);
         }
 
         // ★ 列数要在 Load 的**最后**同步给 CardWall: 它是个全局静态属性, 卡片墙读的是它而不是设置对象。
@@ -49,6 +56,29 @@ public partial class SettingsStore
         // ★ 同理(第五处): 界面字体也是静态的(UiFont.Current), 窗口构造时直接读它 ——
         //   漏了这一步的表现是"设置里存着自定义字体, 重启后界面又变回默认字体"。
         Helpers.UiFont.SetFromSettings(UiFontFamily);
+    }
+
+    /// <summary>
+    /// 把读不懂的 settings.json 改名留在旁边, 并留痕。
+    ///
+    /// ★ 为什么不能只是"回到默认值": 下一次 Save 会经 AsyncFileWriter → AtomicFile
+    ///   **原子覆盖**同名文件, 用户手调的画质/快捷键/下载路径就一点都救不回来了。
+    ///   改名保留后, 用户(或作者)还能从 .corrupt-* 里把字段捡回来。
+    /// ★ 与 SessionManager.ParkUnreadable 同一套动机与命名。
+    /// </summary>
+    private void ParkUnreadable(Exception cause)
+    {
+        App.ReportError(cause);
+        try
+        {
+            if (!File.Exists(FilePath)) return;
+            var parked = FilePath + ".corrupt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+            File.Move(FilePath, parked, overwrite: true);
+        }
+        catch
+        {
+            // 挪不动也要继续启动: 设置回落到默认值, 应用照常可用
+        }
     }
 
     /// <summary>

@@ -315,6 +315,8 @@ public partial class ApiClient
                 ? b4v.GetString() : null;
             if (!string.IsNullOrEmpty(b3))
             {
+                // 先推代次: 让已进闸、正在领指纹的那次回来时丢弃它自己的结果(见 _buvidGen)
+                Interlocked.Increment(ref _buvidGen);
                 _buvid3 = b3;
                 SessionManager.Instance.ForceSetBuvid3(b3);
             }

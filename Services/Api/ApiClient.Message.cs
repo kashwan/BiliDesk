@@ -477,26 +477,21 @@ public partial class ApiClient
             using var resp = await UploadHttp.SendAsync(req);
             var text = await resp.Content.ReadAsStringAsync();
 
-            using var doc = JsonDocument.Parse(text);
-            var root = doc.RootElement;
-            var code = root.TryGetProperty("code", out var c) ? c.GetInt32() : -999;
+            var (code, msg, data) = ParseEnvelope(text, "data");
             if (code != 0)
-            {
-                var msg = root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String
-                    ? m.GetString() : null;
                 return (false, msg ?? $"上传失败 (code {code})", "", 0, 0);
-            }
-            if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+            if (data is not { ValueKind: JsonValueKind.Object } payload)
                 return (false, "上传返回为空", "", 0, 0);
 
-            var url = UrlUtil.Normalize(GetStr(data, "image_url"));
+            var url = UrlUtil.Normalize(GetStr(payload, "image_url"));
             if (url.Length == 0) return (false, "上传未返回图片地址", "", 0, 0);
 
-            return (true, null, url, GetInt(data, "image_width"), GetInt(data, "image_height"));
+            return (true, null, url, GetInt(payload, "image_width"), GetInt(payload, "image_height"));
         }
         catch (Exception ex)
         {
-            return (false, ex.Message, "", 0, 0);
+            var (_, msg) = ClassifyFailure(ex, CancellationToken.None);
+            return (false, msg, "", 0, 0);
         }
     }
 
@@ -658,10 +653,8 @@ public partial class ApiClient
 
             using var resp = await _http.SendAsync(req);
             var text = await resp.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(text);
-            var root = doc.RootElement;
-            if (root.TryGetProperty("code", out var c) && c.GetInt32() == 0 &&
-                root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object)
+            var (code, _, data) = ParseEnvelope(text, "data");
+            if (code == 0 && data is { } d && d.ValueKind == JsonValueKind.Object)
             {
                 foreach (var key in new[] { "token", "v_token", "f_token" })
                 {

@@ -72,6 +72,16 @@ public partial class ApiClient
     /// </summary>
     private readonly SemaphoreSlim _buvidGate = new(1, 1);
 
+    /// <summary>
+    /// 设备指纹的代次。<see cref="ResetBuvidCache"/>(退出登录)与 <see cref="RotateBuvidAsync"/>
+    /// (搜索风控换身份) 都会 +1。
+    ///
+    /// ★ 领指纹是一次网络往返(慢网几秒), 而清空/换身份是同步的: 没有这个代次,
+    ///   进闸后发出的那次 spi 请求回来时会把**刚被清掉的身份**又写回内存与磁盘 ——
+    ///   而 ResetBuvidCache 的整个存在意义就是"别让内存带着磁盘没有的指纹"。
+    /// </summary>
+    private int _buvidGen;
+
     /// <summary>上一次 GetJsonAsync 解析 JSON 失败时的原始响应体(见 -2 分支)。</summary>
     private string? _lastNonJsonBody;
 
@@ -125,25 +135,7 @@ public partial class ApiClient
 
             using var resp = await _http.SendAsync(req, ct);
             text = await resp.Content.ReadAsStringAsync(ct);
-            int code;
-            string? msg;
-            JsonElement? data;
-            using (var doc = JsonDocument.Parse(text))
-            {
-                var root = doc.RootElement;
-                code = root.TryGetProperty("code", out var c) ? c.GetInt32() : -999;
-                msg = root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String
-                    ? m.GetString() : null;
-                // Clone: 脱离 JsonDocument 生命周期, 否则返回的是悬空引用
-                //
-                // ★ payloadKey: 绝大多数接口把载荷放在根级 "data" 下, 但 **PGC 那套不是** ——
-                //   pgc/view/web/season 直接把内容放在根级 "result" 下, 压根没有 "data"。
-                //   对它照常取 "data" 会拿到 null, 而接口明明返回 code=0 / message=success,
-                //   表现就是"明明调通了却说什么都没拿到", 极难往接口本身头上想。
-                //   调用方按接口的形状传 "result" 即可(见 GetBangumiDetailAsync)。
-                data = root.TryGetProperty(payloadKey, out var d) &&
-                       d.ValueKind != JsonValueKind.Null ? d.Clone() : null;
-            }
+            var (code, msg, data) = ParseEnvelope(text, payloadKey);
 
             // WBI 签名过期(-403)时刷新密钥重试一次
             if (sign && allowRetry && code == -403)
@@ -210,6 +202,49 @@ public partial class ApiClient
             return (-2, "响应解析失败", null);
         }
     }
+
+    /// <summary>
+    /// 把响应体解析成 <c>(code, message, data)</c> 三元组。读接口与写接口共用这一份 ——
+    /// 以前 PostFormDataAsync 那里又手写了一遍，于是两边的 code 解析与异常口径慢慢分叉。
+    ///
+    /// ★ payloadKey: 绝大多数接口把载荷放在根级 "data" 下，但 **PGC 那套不是** ——
+    ///   pgc/view/web/season 直接把内容放在根级 "result" 下，压根没有 "data"。
+    ///   对它照常取 "data" 会拿到 null，而接口明明返回 code=0 / message=success，
+    ///   表现就是"明明调通了却说什么都没拿到"，极难往接口本身头上想。
+    ///   调用方按接口的形状传 "result" 即可(见 GetBangumiDetailAsync)。
+    /// ★ code 走 ToInt32: 服务端会把整数下发成小数(实测 like = 12.0)，
+    ///   GetInt32() 对浮点直接抛，把一次正常请求变成异常。
+    /// ★ data 必须 Clone: 方法返回时 JsonDocument 已释放，不克隆就是悬空引用。
+    /// </summary>
+    private static (int code, string? msg, JsonElement? data) ParseEnvelope(string text, string payloadKey)
+    {
+        using var doc = JsonDocument.Parse(text);
+        var root = doc.RootElement;
+        var code = root.TryGetProperty("code", out var c) ? ToInt32(c) : -999;
+        var msg = root.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String
+            ? m.GetString() : null;
+        JsonElement? data = root.TryGetProperty(payloadKey, out var d) && d.ValueKind != JsonValueKind.Null
+            ? d.Clone() : null;
+        return (code, msg, data);
+    }
+
+    /// <summary>
+    /// 把请求过程中的异常翻译成调用方能直接展示的 <c>(code, msg)</c>。
+    ///
+    /// ★ 超时必须在这里归类: HttpClient.Timeout 抛的是 TaskCanceledException
+    ///   (OperationCanceledException 的派生类)，**不是** HttpRequestException。
+    ///   不归类的话 .NET 的英文 "The operation was canceled." 会原样进
+    ///   点赞/收藏/发评论的错误提示 —— PostFormDataAsync 以前就是这么做的。
+    ///   由 ct 触发的真取消不在此列(调用方自己负责)。
+    /// </summary>
+    private static (int code, string? msg) ClassifyFailure(Exception ex, CancellationToken ct)
+        => ex switch
+        {
+            HttpRequestException => (-1, "网络请求失败: " + ex.Message),
+            OperationCanceledException when !ct.IsCancellationRequested => (-1, "请求超时"),
+            JsonException => (-2, "响应解析失败"),
+            _ => (-1, ex.Message),
+        };
 
     // ---------------------------------------------------------------- WBI 签名
 
@@ -331,6 +366,9 @@ public partial class ApiClient
             // 闸内再判一次: 等锁期间前一个调用可能已经领回来了。
             if (!string.IsNullOrEmpty(_buvid3) && !string.IsNullOrEmpty(_buvid4)) return;
 
+            // 记住当前代次: 落盘前它变了就说明期间发生过 Reset/Rotate(见 _buvidGen)。
+            var gen = Volatile.Read(ref _buvidGen);
+
             // 不全就先把本地存的补进来(buvid3 / buvid4 都可能只缺一个)
             var sess = SessionManager.Instance.Current;
             _buvid3 ??= sess.Buvid3;
@@ -343,7 +381,7 @@ public partial class ApiClient
             {
                 var (code, _, data) = await GetJsonAsync(
                     "https://api.bilibili.com/x/frontend/finger/spi", null);
-                if (code == 0 && data != null)
+                if (code == 0 && data != null && gen == Volatile.Read(ref _buvidGen))
                 {
                     // ★ 只补**缺的那一半**, 已有的绝不覆盖。
                     //   spi 一次给两个, 但已有的那个往往比它给的这个更"旧"、更被服务端认过 ——
@@ -434,6 +472,8 @@ public partial class ApiClient
     /// </summary>
     public void ResetBuvidCache()
     {
+        // 先把代次推上去: 在飞的那次 "领指纹" 回来时会看到代次变了, 不再把旧身份写回内存/磁盘。
+        Interlocked.Increment(ref _buvidGen);
         _buvid3 = null;
         _buvid4 = null;
     }
@@ -545,7 +585,8 @@ public partial class ApiClient
             {
                 ["payload"] = payload
             });
-            await _http.SendAsync(req);
+            // resp 必须释放: 不 using 的话连接要等 GC 才归还连接池
+            using var resp = await _http.SendAsync(req);
         }
         catch
         {

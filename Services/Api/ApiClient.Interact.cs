@@ -72,20 +72,15 @@ public partial class ApiClient
             req.Content = new FormUrlEncodedContent(ps);
             using var resp = await _http.SendAsync(req);
             var text = await resp.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(text);
-            var code = doc.RootElement.TryGetProperty("code", out var c) ? c.GetInt32() : -999;
-            if (code != 0)
-            {
-                var errMsg = "code " + code;
-                if (doc.RootElement.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String)
-                    errMsg = m.GetString() ?? errMsg;
-                return (code, errMsg, null);
-            }
-            // 见方法注释: 必须在文档释放前 Clone
-            var data = doc.RootElement.TryGetProperty("data", out var d) ? d.Clone() : (JsonElement?)null;
-            return (0, null, data);
+            // 解析/异常口径与读接口完全同一份(见 ParseEnvelope / ClassifyFailure)。
+            var (code, msg, data) = ParseEnvelope(text, "data");
+            return code == 0 ? (0, null, data) : (code, msg ?? "code " + code, null);
         }
-        catch (Exception ex) { return (-999, ex.Message, null); }
+        catch (Exception ex)
+        {
+            var (code, msg) = ClassifyFailure(ex, CancellationToken.None);
+            return (code, msg, null);
+        }
     }
 
     /// <summary>

@@ -117,9 +117,6 @@ public partial class SubscriptionPage : UserControl, IRefreshable
     // 做法与首页 / 播放器简介评论 Tab 一致: 整行只有一条共享横条, 切 Tab 时把它的
     // X 与 Width 一起缓动到新标签 —— 不再让每个 Tab 模板各自瞬间点亮一条(那是硬切)。
 
-    /// <summary>下划线滑动时长: 与首页 / 播放器一致。</summary>
-    private const int TabIndicatorMs = 220;
-
     /// <summary>下划线还没有按真实布局摆过位。</summary>
     private bool _tabIndicatorPlaced;
 
@@ -159,33 +156,8 @@ public partial class SubscriptionPage : UserControl, IRefreshable
                    : TabBangumi.IsChecked == true ? TabBangumi
                    : TabTeleplay.IsChecked == true ? TabTeleplay
                    : null;
-        if (target == null || target.ActualWidth <= 0 || TabRow.ActualWidth <= 0)
-        {
-            _tabIndicatorPlaced = false;
-            return;
-        }
-
-        var to = target.TranslatePoint(new Point(0, 0), TabRow).X;
-        var width = target.ActualWidth;
-
-        if (!animate || !_tabIndicatorPlaced)
-        {
-            // 先清动画再写基础值: 残留的 HoldEnd 动画会让直接赋值不生效
-            TabIndicatorShift.BeginAnimation(TranslateTransform.XProperty, null);
-            TabIndicator.BeginAnimation(WidthProperty, null);
-            TabIndicatorShift.X = to;
-            TabIndicator.Width = width;
-            _tabIndicatorPlaced = true;
-            return;
-        }
-
-        // 起点取横条**当前**值: 切到一半又点别的 Tab 时, 从半路接着滑, 不会先跳回旧位置。
-        var duration = new Duration(TimeSpan.FromMilliseconds(TabIndicatorMs));
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        TabIndicatorShift.BeginAnimation(TranslateTransform.XProperty,
-            new DoubleAnimation(TabIndicatorShift.X, to, duration) { EasingFunction = ease });
-        TabIndicator.BeginAnimation(WidthProperty,
-            new DoubleAnimation(TabIndicator.ActualWidth, width, duration) { EasingFunction = ease });
+        TabIndicatorMotion.Move(TabRow, TabIndicator, TabIndicatorShift,
+            target, animate, ref _tabIndicatorPlaced);
     }
 
     private void OnTabBangumiChecked(object sender, RoutedEventArgs e)

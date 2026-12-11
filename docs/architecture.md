@@ -65,10 +65,10 @@ PlayerWindow.BuildMedia ── BufferPolicy.Resolve(kind, url, shortVideo, userM
 MpvEngine.Play(PlayerMedia) → MpvMediaRequest（补 SmoothMotion / 缓存三项）
         ▼
 MpvPlayer.Load(request)
-  ├─ 全局选项：options/<name>（http-header-fields、hr-seek、audio-pitch-correction、缓存三项、网络层）
-  └─ loadfile <url> replace                  ← 不带起播位置，续播在起播后做（见下）
+  ├─ 全局选项：裸选项名（选项名即属性名，无前缀；http-header-fields、hr-seek、audio-pitch-correction、缓存三项、网络层）
+  └─ loadfile <url> replace（mpv_command_async，不阻塞 UI）  ← 不带起播位置，续播在起播后做（见下）
         ▼
-FILE_LOADED ──→ Playing；若是 DASH，线程池 audio-add <audioUrl>（带 load serial 防串片）
+FILE_LOADED ──→ Playing；若是 DASH，紧接 audio-add <audioUrl>（带 load serial 防串片）
         ▼
 playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓冲遮罩收
         ▼

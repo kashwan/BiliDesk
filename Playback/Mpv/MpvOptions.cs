@@ -131,7 +131,7 @@ public static class MpvOptions
     }
 
     /// <summary>
-    /// 单个媒体的流选项(全部走 `options/<name>` 全局属性, 在 loadfile 之前设)。
+    /// 单个媒体的流选项(全部走**全局**属性: 选项名本身就是属性名, 不带任何前缀, 在 loadfile 之前设)。
     /// ★ 2026-12: 不再写 `file-local-options/*` —— mpv 规定无文件在播/加载时写 file-local 会报错,
     ///   旧代码因此全部静默回退成全局。这里如实按全局设置; 真正需要每文件的 start 由
     ///   loadfile 第 4 参传(见 <see cref="BuildLoadFileCommand"/>)。

@@ -85,13 +85,12 @@ public static class EntryMotion
 ///   · 只动画 Opacity 和 TranslateTransform.Y, 不做 Scale / BitmapCache / 整页截图;
 ///   · 整个过渡同时只有一页参与动画, 卡片墙无需逐卡创建动画。
 /// </summary>
-public sealed class ClaudePageTransition : IPageTransitionStrategy
+public sealed class ClaudePageTransition
 {
     public static ClaudePageTransition Instance { get; } = new();
 
     private ClaudePageTransition() { }
 
-    public string Name => "Claude";
     public int DurationMs => PageTransitionProfile.Claude.DurationMs;
 
     public void PrepareIncoming(UIElement page)

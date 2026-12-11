@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace BiliDesk.Mpv;
@@ -89,11 +91,23 @@ public sealed class MpvPlayer : IDisposable
     private int _loadSerial;
 
     /// <summary>
-    /// 在途的 audio-add 数(线程池里的 mpv_command)。Dispose 必须等它归零才能销毁句柄 ——
-    /// mpv_command 在慢 CDN 上会阻塞很久, 与 terminate_destroy 并发就是原生访问违例。
+    /// 当前这条 input 的代次(在 START_FILE 时取**当时最新的** `_loadSerial`)。
+    /// ★ 用途只有一个: 换片瞬间旧 input 也会发 END_FILE(stop/quit), 它不能算到新片头上 ——
+    ///   否则新片刚起播就收到"已播完"或错误遮罩(旧片自然播完 + 立即点头像换集时必现)。
+    /// ★ 特意用 `_loadSerial` 而不是音轨队列里 dequeue 出的 serial: 队列是 1:1 假设, 一旦
+    ///   某次 loadfile 被拒 / mpv 合并了两次 START_FILE, 队列会整体错位一位 —— 那时
+    ///   END_FILE 守卫会把**当前** input 的结束事件全部误丢(自动连播不触发、错误遮罩不弹)。
     /// </summary>
-    private int _audioAddInFlight;
-    private readonly ManualResetEventSlim _audioIdle = new(true);
+    private int _inputSerial;
+
+    /// <summary>
+    /// 已发给 mpv、还没收到 COMMAND_REPLY 的命令参数块(seq → 单块非托管内存)。
+    /// ★ 必须持到 reply 才释放: 保守地假设 mpv 可能延后读这块内存 ——
+    ///   少释放一次只多占几十字节, 早释放一次就是原生堆损坏。
+    /// ★ 事件线程退出后会由 <see cref="FreePendingCommands"/> 扫地。
+    /// </summary>
+    private readonly ConcurrentDictionary<ulong, IntPtr> _pendingArgs = new();
+    private int _cmdSeq;
 
     /// <summary>
     /// mpv 日志去重: HEVC 流被 CDN 断流搞坏时, ffmpeg 会在同一毫秒里连报上百条
@@ -188,7 +202,7 @@ public sealed class MpvPlayer : IDisposable
 
         foreach (var kv in MpvOptions.BuildStreamOptions(request))
         {
-            // 2026-12: 全部走全局 options/<name>。file-local 在 loadfile 之前写会报错,
+            // 2026-12: 全部走**全局选项**(选项名就是属性名, 无前缀)。file-local 在 loadfile 之前写会报错,
             // 旧代码的 fallback 实际上一直走的就是全局; 没有每文件的 start(见 BuildLoadFileCommand)。
             var rc = MpvNative.mpv_set_property_string(_handle, kv.Key, kv.Value);
             if (rc < 0) _log?.Invoke($"[mpv] option {kv.Key}={kv.Value} rejected: {ErrorText(rc)}");
@@ -198,7 +212,7 @@ public sealed class MpvPlayer : IDisposable
         lock (_audioQueueGate) _pendingAudio.Enqueue((request.AudioUrl, serial));
         _logDeduper.Reset();   // 换片: 上一条的刷屏计数不要带到新片
 
-        var loadRc = Command(MpvOptions.BuildLoadFileCommand(request.Url));
+        var loadRc = CommandAsync(MpvOptions.BuildLoadFileCommand(request.Url));
         if (loadRc < 0)
         {
             // loadfile 被拒时别把这条音轨留给下一次成功的加载(否则会挂到别的视频上)。
@@ -210,35 +224,66 @@ public sealed class MpvPlayer : IDisposable
         return loadRc;
     }
 
-    public int Command(params string[] args)
+    /// <summary>
+    /// 发一条**不等待执行**的命令(<c>mpv_command_async</c>), 结果走 COMMAND_REPLY 事件。
+    ///
+    /// ★ 为什么必须异步: <c>mpv_command</c> 会阻塞到播放内核就绪 —— loadfile 与 exact seek
+    ///   在慢 CDN 上能卡几秒到无限长, 而这两条正是用户点得最频繁的路径, 调用它们的是 UI 线程。
+    ///   (audio-add 早就为此挪到线程池了, 主路径却一直没挪 —— 这就是"起播/拖进度条卡住"的来源。)
+    /// ★ 参数块一直保留到 COMMAND_REPLY 才释放(见 <see cref="_pendingArgs"/>)。
+    /// ★ 返回值只表示"命令被受理", 不代表执行成功 —— 真正的错误码在 COMMAND_REPLY 的 ev.Error,
+    ///   由 <see cref="EventLoop"/> 记日志。
+    /// </summary>
+    public int CommandAsync(params string[] args)
     {
         if (_disposed) return -1;
-        var pointers = new IntPtr[args.Length + 1];
-        IntPtr array = IntPtr.Zero;
-        try
+
+        var block = BuildCommandArgs(args);
+        var seq = (ulong)Interlocked.Increment(ref _cmdSeq);
+        // 先入表再发: 回复可能比本线程的下一句还早到, 先发后入表会漏掉那一次释放。
+        _pendingArgs[seq] = block;
+
+        var rc = MpvNative.mpv_command_async(_handle, seq, block);
+        if (rc < 0)
         {
-            for (var i = 0; i < args.Length; i++) pointers[i] = Marshal.StringToCoTaskMemUTF8(args[i]);
-            pointers[args.Length] = IntPtr.Zero;
-            array = Marshal.AllocHGlobal(IntPtr.Size * pointers.Length);
-            Marshal.Copy(pointers, 0, array, pointers.Length);
-            return MpvNative.mpv_command(_handle, array);
+            // 没被受理就不会有 COMMAND_REPLY: 当场释放
+            if (_pendingArgs.TryRemove(seq, out var dropped)) Marshal.FreeHGlobal(dropped);
+            _log?.Invoke($"[mpv] command rejected: {(args.Length > 0 ? args[0] : "")} {ErrorText(rc)}\n");
+            return rc;
         }
-        catch
+        return 0;
+    }
+
+    /// <summary>
+    /// 把命令参数打包成**一块**非托管内存: 前面是 <c>char**</c> 指针表, 后面连排 UTF8 字符串。
+    /// 单块分配 / 单块释放, 不会出现"字符串释放了指针表没释放"这类分叉。
+    /// </summary>
+    private static IntPtr BuildCommandArgs(string[] args)
+    {
+        var tableBytes = IntPtr.Size * (args.Length + 1);
+        var textBytes = 0;
+        foreach (var a in args) textBytes += Encoding.UTF8.GetByteCount(a) + 1;
+
+        var block = Marshal.AllocHGlobal(tableBytes + textBytes);
+        var textCursor = block + tableBytes;
+        var table = new IntPtr[args.Length + 1];
+        for (var i = 0; i < args.Length; i++)
         {
-            return -1;
+            var bytes = Encoding.UTF8.GetBytes(args[i]);
+            Marshal.Copy(bytes, 0, textCursor, bytes.Length);
+            Marshal.WriteByte(textCursor + bytes.Length, 0);
+            table[i] = textCursor;
+            textCursor += bytes.Length + 1;
         }
-        finally
-        {
-            foreach (var p in pointers)
-                if (p != IntPtr.Zero) Marshal.FreeCoTaskMem(p);
-            if (array != IntPtr.Zero) Marshal.FreeHGlobal(array);
-        }
+        table[args.Length] = IntPtr.Zero;
+        Marshal.Copy(table, 0, block, table.Length);
+        return block;
     }
 
     /// <summary>绝对跳转(秒), 精确模式 —— 对应 VLC 的 `Time = x`, 但不需要 start-time 兜底。</summary>
     public int SeekAbsolute(double seconds)
     {
-        var rc = Command(MpvOptions.BuildSeekCommand(seconds));
+        var rc = CommandAsync(MpvOptions.BuildSeekCommand(seconds));
         if (rc < 0)
         {
             _log?.Invoke($"[mpv] seek {seconds.ToString("0.###", CultureInfo.InvariantCulture)} failed: " +
@@ -355,13 +400,15 @@ public sealed class MpvPlayer : IDisposable
                         }
                         _audioForCurrentFile = audio;
                         _audioForCurrentFileSerial = serial;
+                        // 当前 input 的代次: END_FILE 靠它判断"这是不是上一条的尾巴"。
+                        // ★ 取当下最新的 loadSerial, 不跟音轨队列的 serial 绑定(见 _inputSerial)。
+                        _inputSerial = Volatile.Read(ref _loadSerial);
                         break;
                     }
                     case MpvNative.EventFileLoaded:
-                        // ★ 不要占住 mpv 事件线程发同步 audio-add: mpv_command 会阻塞到播放内核
-                        //   就绪(慢 CDN 上可无限长), 若此时 Dispose 在 1.5s 后强拆, 事件线程
-                        //   仍拿着同一 mpv_handle 并发使用 → 原生访问违例。
-                        //   丢到线程池里发, mpv_command 本身是线程安全的。
+                        // ★ 命令改走异步之后, audio-add 不用再丢线程池: mpv_command_async 不阻塞
+                        //   调用线程, 直接在事件线程上发是安全的(以前 mpv_command 会阻塞到播放内核就绪,
+                        //   所以不得不腾一个线程池线程来发)。
                         {
                             var audio = _audioForCurrentFile;
                             var serial = _audioForCurrentFileSerial;
@@ -370,7 +417,7 @@ public sealed class MpvPlayer : IDisposable
                             // 文件自带音轨时不要重复 audio-add; 没有音轨才挂外部 DASH 音轨。
                             var hasAudio = !string.IsNullOrEmpty(GetString("audio-codec-name"));
                             if (!hasAudio && !string.IsNullOrEmpty(audio))
-                                ThreadPool.QueueUserWorkItem(_ => AttachExternalAudio(audio, serial));
+                                AttachExternalAudio(audio, serial);
                         }
                         Raise(FileLoaded);
                         break;
@@ -383,8 +430,31 @@ public sealed class MpvPlayer : IDisposable
                     case MpvNative.EventPropertyChange when ev.Data != IntPtr.Zero:
                         RaiseProperty(ev);
                         break;
+                    case MpvNative.EventCommandReply:
+                    {
+                        // 异步命令的收尾: 释放参数块 + 撤在途计数。
+                        // ★ 失败要落日志 —— 异步命令的错误码只会出现在这里, 不记就真的丢了。
+                        if (_pendingArgs.TryRemove(ev.ReplyUserData, out var args)) Marshal.FreeHGlobal(args);
+                        if (ev.Error < 0) _log?.Invoke($"[mpv] async command failed: {ErrorText(ev.Error)}\n");
+                        break;
+                    }
+                    case MpvNative.EventQueueOverflow:
+                        // ★ 队列溢出时 mpv 会**丢掉**事件: time-pos / eof-reached / paused-for-cache
+                        //   的变更可能就此消失, 状态会停在旧值上(如永远"缓冲中")。必须留痕。
+                        _log?.Invoke("[mpv] 事件队列溢出, 期间的部分属性/结束事件已丢失\n");
+                        break;
                     case MpvNative.EventEndFile when ev.Data != IntPtr.Zero:
                     {
+                        // ★ 旧 input 的 END_FILE 必须丢弃: 换片(含切清晰度/自动连播)时,
+                        //   上一条 input 会先后发 END_FILE(stop/quit), 而它们到达事件线程的时机
+                        //   可能晚于新片的 START_FILE。不判归属的话, 新片刚起播就会被标成
+                        //   "已播完"(或弹出上一条的错误), 甚至触发自动续播。
+                        //   同类的 eof-reached 属性早已有 _fileLoadedForCurrent 守卫, 这里是同一个坑。
+                        if (_inputSerial != 0 && _inputSerial != Volatile.Read(ref _loadSerial))
+                        {
+                            EmitLog("", "上一条 input 的 END_FILE 已丢弃(已经换了片)\n");
+                            break;
+                        }
                         var end = Marshal.PtrToStructure<MpvNative.MpvEventEndFile>(ev.Data);
                         EndFile?.Invoke(this, new MpvEndFileEventArgs(end.Reason, end.Error));
                         break;
@@ -419,28 +489,15 @@ public sealed class MpvPlayer : IDisposable
     /// </summary>
     private void AttachExternalAudio(string? audio, int serial)
     {
-        // ★ 在途计数: mpv_command 会阻塞到播放内核就绪(慢 CDN 上可无限长)。
-        //   Dispose 只 Join 事件线程, 不算上这个线程就会拿同一个句柄与 terminate_destroy 并发。
-        Interlocked.Increment(ref _audioAddInFlight);
-        _audioIdle.Reset();
-        try
+        if (_disposed) return;
+        if (string.IsNullOrEmpty(audio)) return;
+        if (serial != Volatile.Read(ref _loadSerial))
         {
-            if (_disposed) return;
-            if (string.IsNullOrEmpty(audio)) return;
-            if (serial != Volatile.Read(ref _loadSerial))
-            {
-                _log?.Invoke("[mpv] audio-add skipped: stale load\n");
-                return;
-            }
-            var rc = Command(MpvOptions.BuildAudioAddCommand(audio));
-            _log?.Invoke(rc < 0
-                ? $"[mpv] audio-add failed: {ErrorText(rc)}"
-                : "[mpv] audio-add ok");
+            _log?.Invoke("[mpv] audio-add skipped: stale load\n");
+            return;
         }
-        finally
-        {
-            if (Interlocked.Decrement(ref _audioAddInFlight) == 0) _audioIdle.Set();
-        }
+        // 失败码会在 COMMAND_REPLY 里被记一条日志, 这里不再重复判断
+        CommandAsync(MpvOptions.BuildAudioAddCommand(audio));
     }
 
     private void RaiseProperty(MpvNative.MpvEvent ev)
@@ -462,9 +519,12 @@ public sealed class MpvPlayer : IDisposable
         PropertyChanged?.Invoke(this, new MpvPropertyEventArgs(name, value));
     }
 
-    private static void Raise(EventHandler? handler)
+    private void Raise(EventHandler? handler)
     {
-        try { handler?.Invoke(null, EventArgs.Empty); } catch { /* 订阅方自己负责 */ }
+        // ★ 订阅方异常不能吞得无声无息: 以前这里是空 catch, 一旦 MpvEngine 的
+        //   OnFileLoaded 抛了, 状态机就停在旧态而日志里一个字都没有。
+        try { handler?.Invoke(null, EventArgs.Empty); }
+        catch (Exception ex) { _log?.Invoke("[mpv] 事件处理器异常: " + ex.Message + "\n"); }
     }
 
     /// <summary>进程线程数(诊断用; 拿不到返回 -1)。连开连关时用它看原生线程有没有回落。</summary>
@@ -493,36 +553,44 @@ public sealed class MpvPlayer : IDisposable
             eventExited = eventThread!.Join(2_000);
         }
 
-        // ★ 事件线程之外, 线程池里可能还有在途的 audio-add(它的 mpv_command 可能正卡在
-        //   慢 CDN 上)。两者都退出后才能在同一句柄上 terminate_destroy。
-        var audioIdle = false;
+        // ★ 现在没有任何会阻塞的 native 调用在别的线程上跑(mpv_command_async 立即返回,
+        //   audio-add 也不再来线程池), 所以只要事件线程退出就可以直接销毁句柄。
         if (eventExited)
         {
-            audioIdle = _audioIdle.Wait(2_000);
-            if (audioIdle)
-            {
-                try { MpvNative.mpv_terminate_destroy(_handle); } catch { }
-                _log?.Invoke($"[mpv] dispose 完成: eventThread=yes audioIdle=yes 用时={Environment.TickCount64 - disposeStart}ms 进程线程={ProcessThreadCount()}\n");
-                return;
-            }
-        }
-        else
-        {
-            _log?.Invoke($"[mpv] dispose: 事件线程 3.5s 内未退出 (用时={Environment.TickCount64 - disposeStart}ms)\n");
+            FreePendingCommands();
+            try { MpvNative.mpv_terminate_destroy(_handle); } catch { }
+            _log?.Invoke($"[mpv] dispose 完成: 用时={Environment.TickCount64 - disposeStart}ms 进程线程={ProcessThreadCount()}\n");
+            return;
         }
 
-        // 等不到就转后台继续等: 运行期不会持续泄漏句柄, 进程关闭时随进程回收。
+        _log?.Invoke($"[mpv] dispose: 事件线程 3.5s 内未退出 (用时={Environment.TickCount64 - disposeStart}ms)\n");
+
+        // ★ 兜底必须有界: 以前后台任务里是无超时的 Join()/Wait(), 事件线程真卡住时
+        //   每次开关播放器就永久占一个线程池线程 + 一个不释放的句柄。
+        //   再等 5 秒还不退就**放弃销毁**(泄漏一个句柄) —— 总比两个线程并发用同一个句柄强。
+        //   ＊放弃销毁时 _pendingArgs 里的参数块也一起留着: 事件线程还活着, 此刻释放
+        //     反而可能被它读(真正的泄漏面是句柄 + mpv 自己的线程, 随进程回收)。
         var handle = _handle;
-        _log?.Invoke($"[mpv] 事件线程/在途命令未在超时内退出, 转后台等待后再 terminate_destroy (eventExited={eventExited} audioIdle={audioIdle})\n");
         ThreadPool.QueueUserWorkItem(_ =>
         {
             try
             {
-                eventThread?.Join();
-                _audioIdle.Wait();
+                if (!eventThread!.Join(5_000))
+                {
+                    _log?.Invoke("[mpv] 事件线程 8.5s 仍未退出, 放弃 terminate_destroy(句柄随进程回收)\n");
+                    return;
+                }
+                FreePendingCommands();
                 MpvNative.mpv_terminate_destroy(handle);
             }
             catch { }
         });
+    }
+
+    /// <summary>释放所有还在等 COMMAND_REPLY 的参数块(事件线程已退出, 不会再有回复)。</summary>
+    private void FreePendingCommands()
+    {
+        foreach (var seq in _pendingArgs.Keys)
+            if (_pendingArgs.TryRemove(seq, out var block)) Marshal.FreeHGlobal(block);
     }
 }

@@ -15,6 +15,7 @@ using BiliDesk.Helpers;
 using BiliDesk.Models;
 using BiliDesk.Services;
 using BiliDesk.ViewModels;
+using static BiliDesk.Helpers.Anim;
 
 namespace BiliDesk.Views.Pages;
 

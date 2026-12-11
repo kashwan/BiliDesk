@@ -69,6 +69,9 @@ public abstract class VideoListSelectionViewModel : ObservableObject
 
     private List<VideoItem>? _visibleCache;
 
+    /// <summary>已挂上 PropertyChanged 的条目。集合被 Reset/Clear 时靠它逐个退订。</summary>
+    private readonly HashSet<VideoItem> _hookedItems = new();
+
     /// <summary>可见条数(已叠加全局屏蔽与页面自己的搜索)</summary>
     public int TotalCount => VisibleItems().Count;
 
@@ -163,10 +166,24 @@ public abstract class VideoListSelectionViewModel : ObservableObject
     {
         // 逐条挂/退 PropertyChanged: 集合自己不会因为 IsSelected 变化而发通知,
         // 只能靠监听每个 VideoItem 自己发出来的那个。
-        if (e.OldItems != null)
-            foreach (var it in e.OldItems.OfType<VideoItem>()) it.PropertyChanged -= OnItemChanged;
-        if (e.NewItems != null)
-            foreach (var it in e.NewItems.OfType<VideoItem>()) it.PropertyChanged += OnItemChanged;
+        //
+        // ★★ Reset 必须特判: Clear() 报的是 Reset 而不是 Remove, e.OldItems 为 null ——
+        //   只处理 OldItems 的话, 旧条目会永远挂着处理器(而 Clear 是翻页/刷新时的常态路径)。
+        //   订阅一躺在条目上就是一个泄漏, 还会让旧列表的选中变化继续打进新列表。
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            foreach (var it in _hookedItems) it.PropertyChanged -= OnItemChanged;
+            _hookedItems.Clear();
+        }
+        else
+        {
+            if (e.OldItems != null)
+                foreach (var it in e.OldItems.OfType<VideoItem>())
+                    if (_hookedItems.Remove(it)) it.PropertyChanged -= OnItemChanged;
+            if (e.NewItems != null)
+                foreach (var it in e.NewItems.OfType<VideoItem>())
+                    if (_hookedItems.Add(it)) it.PropertyChanged += OnItemChanged;
+        }
 
         OnSourceItemsChanged();
         if (_bulkSource) return;   // 批量灌数据中: 由 RunBulkSourceEdit 结束时统一报一次

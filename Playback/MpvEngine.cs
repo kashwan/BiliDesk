@@ -198,7 +198,7 @@ public sealed class MpvEngine : IDisposable
     public void Stop()
     {
         if (_disposed) return;
-        _player.Command("stop");
+        _player.CommandAsync("stop");
         _state = PlayerState.Idle;
     }
 

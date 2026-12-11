@@ -362,16 +362,8 @@ public partial class SettingsViewModel : ObservableObject
             win.ShowDialog();
         });
 
-        LoginCommand = new RelayCommand(() =>
-        {
-            var owner = System.Windows.Application.Current.MainWindow;
-            var win = new Views.LoginWindow
-            {
-                Owner = owner,
-                WindowStartupLocation = System.Windows.WindowStartupLocation.CenterOwner
-            };
-            win.ShowDialog();
-        });
+        // 与 MineViewModel/SubscriptionViewModel 同一个入口, 别在这里再弹一份。
+        LoginCommand = new RelayCommand(() => App.MainVm.OpenLoginWindow());
 
         LogoutCommand = new AsyncRelayCommand(LogoutAsync);
 
