@@ -8,15 +8,26 @@ B 站第三方 Windows 桌面客户端：WPF + .NET 10 + libmpv（VLC 已完全�
 
 ## 构建与验证（先读这条）
 
-**本项目的构建、测试、打包只能在 Windows 上做。**
+**测试、运行与打包只能在 Windows 上做；编译可以跨平台。**
 
 ```powershell
 dotnet build BiliDesk.sln -c Release
 dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 ```
 
-- 在 Linux/macOS 上 `dotnet build` 会因 `net10.0-windows` + WPF 直接失败，**没有本地替代方案**。
-- 没有 Windows 机器时，**CI 就是第一道真实编译关口**：推到 `mpv-core` 会触发
+- 在 Linux/macOS 上直接 `dotnet build` 会因 `net10.0-windows` + WPF 报 `NETSDK1100`
+  （MSBuild 拒绝跨平台构建面向 Windows 的项目）。加一个属性就能**编译**：
+
+  ```bash
+  dotnet build BiliDesk.sln -c Release -p:EnableWindowsTargeting=true
+  ```
+
+  2026-12-12 实测（SDK 10.0.405，含单元测试工程）：3 个项目、0 error、0 warning。前提是
+  `microsoft.windowsdesktop.app.ref` 在 NuGet 缓存里或能联网拉到。
+- **`dotnet test` 在 Linux 上跑不了**：测试宿主要 `Microsoft.WindowsDesktop.App` 运行时，
+  Linux 只有 `Microsoft.NETCore.App`。所以本地只能拿到"编译通过"，**测试结果必须来自 CI
+  或 Windows 机器**。Inno Setup 打包同理只能在 Windows 上做。
+- 没有 Windows 机器时，**CI 仍是第一道真实关口**：推到 `mpv-core` 会触发
   `.github/workflows/ci.yml`（Build + Test）。历史上的两次"本机没编译就提交"都是靠 CI 才发现的
   （`static class` 有状态、枚举改签名），所以**不要把 CI 当可选步骤**。
 - 单元测试只覆盖纯逻辑类（解析器 / 策略 / 工具类），**不碰 WPF 与 libmpv**。
