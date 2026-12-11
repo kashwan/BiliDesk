@@ -66,6 +66,9 @@ public partial class ApiClient
             // ★ 番剧也要 buvid: 不带 cookie 是 HTML 风控页(见上), 别省这次请求。
             await EnsureBuvidAsync();
 
+            // 这一次搜索自己的"非 JSON 原始响应体"(见 GetJsonAsync 的 onNonJsonBody)
+            string? nonJsonBody = null;
+
             var ps = new Dictionary<string, string>
             {
                 ["search_type"] = searchType,
@@ -85,7 +88,9 @@ public partial class ApiClient
                     ? "https://api.bilibili.com/x/web-interface/search/type"
                     : "https://api.bilibili.com/x/web-interface/wbi/search/type",
                 ps, sign: !isBangumi,
-                referer: isBangumi ? "https://search.bilibili.com/" : null);
+                referer: isBangumi ? "https://search.bilibili.com/" : null,
+                // 非 JSON 的原始 body 按调用携带(以前存在单例字段上, 与后台轮询并发时会读到别人的)
+                onNonJsonBody: body => nonJsonBody = body);
 
             if (code == 0)
             {
@@ -198,7 +203,7 @@ public partial class ApiClient
             // ★ HTML 风控页(2026-10-31): 番剧注释里实测过"无 buvid 时该端点回 HTTP 200 +
             //   <!DOCTYPE HTML 风控页", GetJsonAsync 解析 JSON 失败回 -2「响应解析失败」。
             //   它本质就是被风控了, 和 -352 一样走降级链, 别把解析错误文案甩给用户。
-            if (code == -2 && IsHtmlRiskPage())
+            if (code == -2 && IsHtmlRiskPage(nonJsonBody))
                 code = -352;
 
             if (code is -352 or -412 or -403 or -404)
@@ -251,16 +256,19 @@ public partial class ApiClient
     }
 
     /// <summary>
-    /// 判断刚才那次 -2「响应解析失败」是不是 HTML 风控页。
+    /// 判断那次 -2「响应解析失败」是不是 HTML 风控页。
     ///
-    /// GetJsonAsync 失败时把原始 body 留在 _lastNonJsonBody, 这里只看它长什么样, 不重发请求。
-    /// 实测(番剧搜索): 无 buvid 时该端点回 HTTP 200 + &lt;!DOCTYPE HTML 风控页, 本质就是被风控,
-    /// 调用方应与 -352 同样处理(走降级链)。
+    /// 只看 body 长什么样, 不重发请求。实测(番剧搜索): 无 buvid 时该端点回 HTTP 200 +
+    /// &lt;!DOCTYPE HTML 风控页, 本质就是被风控, 调用方应与 -352 同样处理(走降级链)。
+    /// ★ body 从调用方传进来(不再读单例字段): 同一次搜索或降级请求之间的 body 不能串。
     /// </summary>
-    private bool IsHtmlRiskPage()
+    internal static bool IsHtmlRiskPage(string? body)
     {
-        var head = _lastNonJsonBody?.TrimStart();
-        return head != null &&
+        // ★ 必须连 BOM 一起修掉: 服务端带 BOM 回的 UTF-8 页面里, U+FEFF 在 .NET 里
+        //   **不算空白字符**(char.IsWhiteSpace 为 false), 光 TrimStart() 修不掉它 ——
+        //   带 BOM 的风控页会被当成"接口坏了", 降级链就不过去。
+        var head = body?.TrimStart('\uFEFF', ' ', '\t', '\r', '\n', '\f', '\v');
+        return !string.IsNullOrEmpty(head) &&
                (head.StartsWith("<!DOCTYPE", StringComparison.OrdinalIgnoreCase) ||
                 head.StartsWith("<html", StringComparison.OrdinalIgnoreCase));
     }

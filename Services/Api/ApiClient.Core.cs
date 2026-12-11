@@ -82,9 +82,6 @@ public partial class ApiClient
     /// </summary>
     private int _buvidGen;
 
-    /// <summary>上一次 GetJsonAsync 解析 JSON 失败时的原始响应体(见 -2 分支)。</summary>
-    private string? _lastNonJsonBody;
-
     public ApiClient()
     {
         _http = new HttpClient(new SocketsHttpHandler
@@ -106,7 +103,8 @@ public partial class ApiClient
     private async Task<(int code, string? msg, JsonElement? data)> GetJsonAsync(
         string url, Dictionary<string, string>? ps, bool sign = false, bool allowRetry = true,
         string? referer = null, bool fingerprint = true, string payloadKey = "data",
-        int riskRetries = RiskRetryMax, CancellationToken ct = default)
+        int riskRetries = RiskRetryMax, CancellationToken ct = default,
+        Action<string>? onNonJsonBody = null)
     {
         ps ??= new Dictionary<string, string>();
         if (sign)
@@ -146,7 +144,8 @@ public partial class ApiClient
                 //   不该留下设备痕迹)。它一旦撞上 -403, 重试就会突然**带上**指纹, 把"匿名访问"
                 //   变成"带设备指纹访问", 正好与该调用点的用意相反。参数原样传下去才不会走样。
                 return await GetJsonAsync(url, ps, sign: true, allowRetry: false,
-                    referer: referer, fingerprint: fingerprint, payloadKey: payloadKey, ct: ct);
+                    referer: referer, fingerprint: fingerprint, payloadKey: payloadKey, ct: ct,
+                    onNonJsonBody: onNonJsonBody);
             }
 
             // ★★★ -412「request was banned」= **IP 级限流**, 等一下重试即可(2026-10-17 修)
@@ -171,7 +170,7 @@ public partial class ApiClient
                 await Task.Delay(RiskBackoffMs * riskRetries, ct);
                 return await GetJsonAsync(url, ps, sign: sign, allowRetry: allowRetry,
                     referer: referer, fingerprint: fingerprint, payloadKey: payloadKey,
-                    riskRetries: riskRetries - 1, ct: ct);
+                    riskRetries: riskRetries - 1, ct: ct, onNonJsonBody: onNonJsonBody);
             }
 
             // 退避重试之后**仍然是** -412: 说明限流窗口比我们退避的那一下更长。
@@ -196,9 +195,11 @@ public partial class ApiClient
         }
         catch (JsonException)
         {
-            // ★ 留下原始 body: 偶尔服务端回的不是 JSON 而是 HTML 风控页(HTTP 200),
-            //   调用方需要看它长什么样才能区分"接口坏了"和"被风控了"(见 IsHtmlRiskPage)。
-            _lastNonJsonBody = text;
+            // ★ 把原始 body 交给**这次调用的**调用方: 有时服务端回的不是 JSON 而是 HTML 风控页
+            //   (HTTP 200), 调用方要看它长什么样才能区分"接口坏了"和"被风控了"。
+            //   以前存在单例的 _lastNonJsonBody 字段里 —— 而后台动态轮询与用户搜索是并发的,
+            //   先失败的那次读到的是后一次留下的 body, 降级链会走错。现在按调用带回去。
+            onNonJsonBody?.Invoke(text);
             return (-2, "响应解析失败", null);
         }
     }
