@@ -1,8 +1,5 @@
 # AGENTS.md
 
-给在本仓库工作的开发者 / 编码代理的**项目内约定**。全局偏好见 `~/.config/opencode/AGENTS.md`；
-这里只写"只对本仓库成立、不看就会踩坑"的东西。
-
 ## 项目一句话
 
 B 站第三方 Windows 桌面客户端：WPF + .NET 10 + libmpv（VLC 已完全移除）。
