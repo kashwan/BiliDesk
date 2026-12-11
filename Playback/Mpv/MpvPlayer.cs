@@ -496,8 +496,10 @@ public sealed class MpvPlayer : IDisposable
             _log?.Invoke("[mpv] audio-add skipped: stale load\n");
             return;
         }
-        // 失败码会在 COMMAND_REPLY 里被记一条日志, 这里不再重复判断
+        // 失败码会在 COMMAND_REPLY 里被记一条日志; 这里记"已发" ——
+        // 换档后挂外部音轨是静默的, 没这行就分不清"换档后没声音"是没发还是发失败。
         CommandAsync(MpvOptions.BuildAudioAddCommand(audio));
+        _log?.Invoke("[mpv] audio-add 已发\n");
     }
 
     private void RaiseProperty(MpvNative.MpvEvent ev)
