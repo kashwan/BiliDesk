@@ -80,5 +80,14 @@ public partial class SettingsStore
     /// </summary>
     public event Action? InfoExpandGripChanged;
 
+    /// <summary>
+    /// 「跳过赞助片段」三个设置(开关 / 类别 / 自定义服务器)变更。
+    ///
+    /// ★ 需要广播: 已打开的播放器要**立刻**重算该跳的片段(用手里已有的原始数据重算,
+    ///   不产生新请求), 关掉开关时还要当场收起提示条 ——
+    ///   不广播的话用户改完设置得重开视频才生效。
+    /// </summary>
+    public event Action? SponsorBlockChanged;
+
 
 }

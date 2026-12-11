@@ -220,6 +220,15 @@ public partial class PlayerWindow : FluentWindow
         // 小窗的窗口控件上的按下同理(上边缘拖动带 / 还原 / 关闭各有各的处理,
         // 见 PlayerWindow.MiniWindow.cs)
         if (IsPointerOnMiniChrome) return;
+        // 空降提示条上的按下属于它自己的按钮(「撤回」), 不是视频区手势。
+        // ★ 不能 e.Handled = true: Button 的 Click 要靠这次 Down/Up 配对触发。
+        // ★ 不起步(_videoGestureActive = false)后, 冒上来的那个 Up 会被当成“没有配对 Down”
+        //   的弹层余波丢掉 —— 用户点「撤回」就不会顺带把视频暂停掉。
+        if (SkipNoticeBorder != null && SkipNoticeBorder.IsMouseOver)
+        {
+            _videoGestureActive = false;
+            return;
+        }
         // ★ 弹层开着 ⇒ 这次按下属于浮层, 视频区手势**不起步**。
         //   这是整套防护的地基(见 _videoGestureActive 的说明): 不起步, 随后漏进来的
         //   那个孤立 Up 才会因为"没有配对 Down"而被丢掉。
@@ -312,6 +321,9 @@ public partial class PlayerWindow : FluentWindow
         // ★ 与 Down 对称: 小窗控件上的松开要原样放给它的按钮(Button 的 Click 靠这一次 Up 触发),
         //   在这里被当成"弹层余波"吞掉的话, 「还原」「关闭」就成了按不动的摆设。
         if (IsPointerOnMiniChrome) return;
+        // ★ 与 Down 对称: 空降提示条上的松开也要原样放行(否则按钮收不到 Up = 点不动)。
+        //   必须排在下面那句“没有配对 Down 的 Up 一律吞掉”**之前**。
+        if (SkipNoticeBorder != null && SkipNoticeBorder.IsMouseOver) return;
         // ★★ 弹层余波(2026-10-13 第三轮修正, 前两轮都没修对):
         //   关闭清晰度/弹幕弹层那一次点击, Down 被弹层 HWND 吃掉, 只有 Up 漏进视频区。
         //   实测它到达时 IsOpen 已 false、Mouse.LeftButton 已 Released、Closed 还没来

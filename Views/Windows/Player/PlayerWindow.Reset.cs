@@ -279,6 +279,19 @@ public partial class PlayerWindow : FluentWindow
         _playUrlFetchedAt = 0;
         _urlRefreshAttemptAt = 0;
         _urlRefreshInFlight = false;
+        // 空降助手(2026-12-11): 片段属于"这一片" —— 在途查询必须提早作废,
+        //   否则 A 视频的标注会落到 B 视频的时间轴上(表现是"新片莫名其妙往后跳")。
+        //   ★ 真正的重新查询由 LoadVideoAsync 里的 StartSponsorQuery 发起,
+        //     这里只负责把上一条的全抹干净。
+        CancelSponsorFetch();
+        _sponsorKey = "";
+        _sponsorRaw = System.Array.Empty<SponsorSegment>();
+        _sponsorActive = System.Array.Empty<SponsorSegment>();
+        _sponsorHandled.Clear();
+        _lastSkipSegment = null;
+        _sponsorMarksDrawnFor = default;
+        HideSkipNotice();
+        RenderSponsorMarks();
         _playUrlRefreshedAt = 0;
         _errorRecoveryTried = false;
         // 直播断流自动重连(issue #146): 预算/在途闸/候选线路/会话代次都属于"这一片",
@@ -408,6 +421,7 @@ public partial class PlayerWindow : FluentWindow
         nameof(_likeCount), nameof(_coinCount), nameof(_favCount), nameof(_cacheDownloaded),
         // 播放源标识
         nameof(_isLocalPlayback), nameof(_isLive), nameof(_liveRoomId), nameof(_liveQn), nameof(_currentCid),
+        nameof(_sponsorKey),     // 空降片段的"这份数据属于哪个视频", 换片必须换 key(见 PlayerWindow.Sponsor.cs)
         nameof(_listenUsable),       // 当前片源是否支持「听视频」, 换片时由 UpdateListenButtonState 重算
         nameof(_aid), nameof(_ownerMid), nameof(_ownerName), nameof(_ownerFace),
         nameof(_videoTitle), nameof(_currentQn), nameof(_currentBvid),

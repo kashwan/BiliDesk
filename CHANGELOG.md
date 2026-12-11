@@ -4,6 +4,36 @@
 按主题组织而不是按 commit 罗列——重点写**为什么改**，因为这些都是踩过坑之后的结论。
 逐条 commit 历史见 `git log`。
 
+## 1.9.5 · 2026-12-11（正式版）
+
+### 新增：空降助手（社区节点版，替代已停服的同一功能）
+
+上一版删掉这个功能，理由写得很清楚：原数据源（`bsbsb.top`）已停运，留着只会白等一次请求，
+并且**持续把每条视频的 BV 号明文发给第三方**。这两条现在都不成立了：
+
+- **数据源换了主体**：原作者 `hanydd/BilibiliSponsorBlock` 于 2026-12-04 因合规通知停服下架，
+  社区从 2026-12-05 接手为 `BilibiliSponsorBlock` 组织（`plugin` / `server` / `server_list`），
+  主站 `bsb.prts.cc` + 镜像 `bsb.mugendaimewtype.com`，数据库继承原站。
+- **隐私面变了**：内置节点现在走**隐私哈希端点** `GET /api/skipSegments/{sha256(bvid) 前 4 位}`，
+  服务端只看到一个 4 位十六进制前缀，拿不到 BV 号（这正是上游 SponsorBlock 在 YouTube 上的设计）。
+  旧实现只用了 `?videoID=<BV>` 明文查询 —— 当时那是唯一可用的老协议。
+
+本轮实现要点：
+
+- 纯逻辑提到 `Playback/SponsorSkipPolicy.cs`（挑哪些片段 / 这一拍该不该跳），可单测；
+  数据源 `Services/SponsorSegmentService.cs`（主站 + 镜像 failover、429 按 `Retry-After` 冷却、
+  只缓存成功结果、并发合并、8 秒硬超时且**不挡起播**）；模型与类别表 `Models/SponsorModels.cs`。
+- 只读：不投票、不提交、不带账号信息（独立 HttpClient、不共享 Cookie 容器）。
+- 类别可配（恰饭 / 自我推广 / 开场 / 结尾 / 预告回顾 / 离题），进度条上按类别上色。
+- 跳过时右上角提示 6 秒并带「撤回」；撤回后该片段不会再被自动跳走。
+- 新增设置 `SponsorBlockEnabled` / `SponsorBlockCategories` / `SponsorBlockServerUrl`
+  （默认关 / 默认 sponsor / 默认空 = 内置节点），四处按约定同步（含搜索索引）。
+- 36 项单测钉住协议细节与判定边界（前缀碰撞、`actionType: full`、负票数、别的分 P、
+  429 的 `Retry-After`、畸形响应不算"没有片段"）。
+
+★ 实机验证清单（CI 验证不了）：开播即有广告的视频能否一起播就跳、切分 P 后不串片段、
+  拖进度条期间不抢跳、撤回能回到片段开头、自定义服务器填错时不影响播放。
+
 ## 1.9.4 · 2026-12-11（正式版）
 
 > 1.9.4 先以一连串预发布（`-20261209-1/2/3` → `-20261211-1/2/3/4`）交付实机压测；本节是正式版包含的全部变更。

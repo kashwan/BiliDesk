@@ -501,4 +501,139 @@ public partial class SettingsViewModel : ObservableObject
 
     // ----------------- 播放器窗口大小记忆 -----------------
 
+    // ----------------- 空降助手(社区众筹片段标注) -----------------
+
+    /// <summary>
+    /// 总开关。关掉之后: 播放器不再自动跳过任何片段, 也不会再向第三方服务查询。
+    /// ★ 默认关 —— 开启意味着每条视频都会向社区标注服务发一次查询, 必须由用户自己选。
+    /// </summary>
+    public bool SponsorBlockEnabled
+    {
+        get => Svc.Settings.SponsorBlockEnabled;
+        set
+        {
+            if (value == Svc.Settings.SponsorBlockEnabled) return;
+            Svc.Settings.SetSponsorBlock(value, Svc.Settings.SponsorBlockCategories,
+                Svc.Settings.SponsorBlockServerUrl);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SponsorBlockSummary));
+        }
+    }
+
+    /// <summary>
+    /// 片段类别勾选项(多选)。列表本身来自 <see cref="SponsorCategories.All"/> ——
+    /// 界面顺序、id、中文名都只有那一处定义, 加一个类别不用改这里。
+    /// </summary>
+    public System.Collections.ObjectModel.ObservableCollection<SponsorCategoryOption> SponsorCategoryOptions { get; } = new();
+
+    /// <summary>当前勾选情况的一句话说明(让用户确认自己的勾选被解析成了什么)</summary>
+    public string SponsorBlockSummary
+    {
+        get
+        {
+            var checkedCount = SponsorCategoryOptions.Count(o => o.IsChecked);
+            if (checkedCount == 0) return "未勾选任何类别 —— 相当于不跳过";
+            var names = string.Join("、", SponsorCategoryOptions.Where(o => o.IsChecked).Select(o => o.Label));
+            return $"已勾选 {checkedCount} 类: {names}";
+        }
+    }
+
+    /// <summary>
+    /// 自定义标注服务器地址(留空 = 内置主站 + 镜像)。
+    /// ★ 地址非法/非 https 时设置层会归一化成空串, 所以 setter 里必须把
+    ///   输入框拉回来(OnPropertyChanged), 否则用户看到的是一串"看似保存了"的废地址。
+    /// </summary>
+    public string SponsorBlockServerUrl
+    {
+        get => Svc.Settings.SponsorBlockServerUrl;
+        set
+        {
+            var raw = (value ?? "").Trim();
+            if (raw == Svc.Settings.SponsorBlockServerUrl) return;
+            Svc.Settings.SetSponsorBlock(Svc.Settings.SponsorBlockEnabled,
+                Svc.Settings.SponsorBlockCategories, raw);
+            // 输了个不合法地址时, 设置层会归一化成空串 —— 光把输入框拉回空的话,
+            // 用户只会看到自己刚输的内容消失, 完全不知道为什么。这里记一笔让提示文案说清楚。
+            _sponsorServerRejected = raw.Length > 0 && Svc.Settings.SponsorBlockServerUrl.Length == 0;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(SponsorBlockServerHint));
+        }
+    }
+
+    /// <summary>上次输入的地址被否决了(只在界面上提示, 不落盘)</summary>
+    private bool _sponsorServerRejected;
+
+    /// <summary>当前实际会连的服务器 + 它会拿到什么隐私信息(不能只写在文档里)</summary>
+    public string SponsorBlockServerHint
+    {
+        get
+        {
+            if (_sponsorServerRejected)
+                return "这个地址不合法（必须是 https:// 开头的完整地址）, 已忽略, 仍用内置节点";
+
+            var custom = Svc.Settings.SponsorBlockServerUrl;
+            return custom.Length > 0
+                ? $"当前使用自定义服务器 {custom}（老协议明文查询: BV 号与分 P 编号会发给它）"
+                : $"留空用内置节点 {SponsorSegmentService.PrimaryServer}（隐私哈希: 只发 BV 号 SHA-256 的前 4 位, 不含 BV 本身）";
+        }
+    }
+
+    /// <summary>把勾选项拼成逗号分隔的 category 串(存进设置的那份)</summary>
+    private string CurrentSponsorCategoryCsv()
+        => string.Join(",", SponsorCategoryOptions.Where(o => o.IsChecked).Select(o => o.Id));
+
+    /// <summary>类别勾选变化: 重新落盘并刷新说明文字(不产生新请求 —— 播放器用手的原始数据重算)</summary>
+    private void OnSponsorCategoryOptionChanged()
+    {
+        Svc.Settings.SetSponsorBlock(Svc.Settings.SponsorBlockEnabled, CurrentSponsorCategoryCsv(),
+            Svc.Settings.SponsorBlockServerUrl);
+        OnPropertyChanged(nameof(SponsorBlockSummary));
+    }
+
+    /// <summary>按设置里的类别串初始化勾选项(构造时调一次)</summary>
+    private void BuildSponsorCategoryOptions()
+    {
+        SponsorCategoryOptions.Clear();
+        var selected = SponsorCategories.Split(Svc.Settings.SponsorBlockCategories);
+        foreach (var (id, label) in SponsorCategories.All)
+            SponsorCategoryOptions.Add(new SponsorCategoryOption(id, label, selected.Contains(id), OnSponsorCategoryOptionChanged));
+    }
+}
+
+/// <summary>
+/// 设置页里"跳过赞助片段"的一个类别勾选项。
+///
+/// 单独做一个 ViewModel 项(而不是直接在 XAML 里绑字符串集合的 CheckBox):
+/// 勾选状态要能回写、还要触发"重新拼 category 串 + 落盘 + 刷新说明文字",
+/// 这三件事需要一个带变更通知的对象来承载。
+/// </summary>
+public sealed class SponsorCategoryOption : ObservableObject
+{
+    private readonly Action _onChanged;
+    private bool _isChecked;
+
+    public SponsorCategoryOption(string id, string label, bool isChecked, Action onChanged)
+    {
+        Id = id;
+        Label = label;
+        _isChecked = isChecked;
+        _onChanged = onChanged;
+    }
+
+    /// <summary>服务端的 category 原值(存进设置用的就是它)</summary>
+    public string Id { get; }
+
+    /// <summary>界面显示的中文名</summary>
+    public string Label { get; }
+
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set
+        {
+            // 构造时赋初值不走通知, 也不该触发落盘
+            if (!SetProperty(ref _isChecked, value)) return;
+            _onChanged();
+        }
+    }
 }

@@ -163,6 +163,11 @@ public partial class PlayerWindow : FluentWindow
         // "播完后的跳转"那个闸一并清掉: 重播之后用户又能正常拖进度条了。
         // (不清的话, 上一次"播完后点进度条"留下的闸会挡住之后的正常跳转。)
         _seekAfterEndedGuard = false;
+        // 空降助手(2026-12-11): “已处理过的片段”也属于"这一次播放"。
+        // ★ 不清的话循环重看第二遍时所有片段都会被当成处理过, 自动跳过静默失效
+        //   (而用户看到的是"重播以后就不跳了", 像功能坏了)。
+        _sponsorHandled.Clear();
+        _lastSkipSegment = null;
     }
     private void OnReplayClick(object sender, RoutedEventArgs e) => RestartFromBeginning();
 

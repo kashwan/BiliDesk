@@ -242,6 +242,15 @@ public partial class SettingsStore
         // 自动连播(2026-11-19): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
         AutoPlayNext = s.AutoPlayNext;
 
+        // 跳过赞助片段(2026-12-11 恢复): 老配置缺字段 ⇒ 关闭 + 默认类别 + 内置节点,
+        // 正是"从未开启"的语义。
+        // ★ 类别串必须归一化(只留认识的 id), 地址必须归一化: 手改配置可能塞进已下线的类别
+        //   (poi_highlight / interaction)或非法 URL —— 前者会让"界面上一个都没勾,
+        //   后台却按旧串跳", 后者会把 BV 号发到一个不明地址。
+        SponsorBlockEnabled = s.SponsorBlockEnabled;
+        SponsorBlockCategories = SponsorCategories.Normalize(s.SponsorBlockCategories);
+        SponsorBlockServerUrl = SponsorSegmentService.TryNormalizeServer(s.SponsorBlockServerUrl) ?? "";
+
         // 字幕(2026-11-15): 老配置缺字段 ⇒ 关闭 + 空语言 + 默认字号, 正是"从未用过"的语义。
         // ★ 语言串要清洗: 手改配置可能塞进超长垃圾 —— 存的值会被拿去和轨道的 lan 做
         //   等值比较, 垃圾串只会匹配不上, 没有崩溃风险, 但限长能防配置文件被无限撑大。
@@ -507,6 +516,9 @@ public partial class SettingsStore
         ShowInfoExpandGrip = ShowInfoExpandGrip,
         ThreadClickOpensCard = ThreadClickOpensCard,
         AutoPlayNext = AutoPlayNext,
+        SponsorBlockEnabled = SponsorBlockEnabled,
+        SponsorBlockCategories = SponsorBlockCategories,
+        SponsorBlockServerUrl = SponsorBlockServerUrl,
         SubtitleEnabled = SubtitleEnabled,
         SubtitleLan = SubtitleLan,
         SubtitleFontPercent = SubtitleFontPercent,

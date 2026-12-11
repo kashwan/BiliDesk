@@ -26,6 +26,8 @@ public static class Svc
     public static PlayerService Player { get; } = new();
     /// <summary>视频线路(CDN)测速与选择, 设置页可配</summary>
     public static CdnService Cdn => CdnService.Instance;
+    /// <summary>空降片段数据源(社区众筹标注, 只读; 见 Services/SponsorSegmentService)</summary>
+    public static SponsorSegmentService Sponsor => SponsorSegmentService.Instance;
     public static HistorySyncService HistorySync => HistorySyncService.Instance;
     /// <summary>本机播放进度记录与自动续播</summary>
     public static PlaybackProgressService PlaybackProgress => PlaybackProgressService.Instance;

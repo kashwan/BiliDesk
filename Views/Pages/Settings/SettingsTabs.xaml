@@ -583,6 +583,78 @@
                      外观三项与过滤项分开;
                    · 删掉了一行重复的分隔线(原来"按类型过滤"后面连着两条)。 -->
 
+            <!-- ============ 跳过赞助片段 ============ -->
+            <!-- 数据来自社区众筹标注(2026-12-11 换成社区节点重做, 见 CHANGELOG)。
+                 ★ 默认关: 开启后播放器会为每条视频向社区标注服务发一次查询,
+                   必须由用户自己选 —— 隐私告知就写在同一张卡里。
+                 ★ 内置节点走隐私哈希端点(只发 sha256(BV) 的前 4 位), 自定义服务器
+                   只能保证老协议(明文 videoID+cid), 这句差别必须在界面上说清楚。 -->
+            <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
+                            Content="跳过赞助片段" />
+
+            <Border Style="{StaticResource SettingsCardStyle}">
+                <StackPanel>
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="自动跳过赞助片段" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="播到社区标注的片段时自动跳到片段末尾, 跳过时右上角会提示, 可随时撤回"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding SponsorBlockEnabled, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 类别多选。总开关关掉时整块置灰(可见但不可点) -->
+                    <StackPanel Style="{StaticResource SettingsRowStyle}" IsEnabled="{Binding SponsorBlockEnabled}">
+                        <TextBlock Text="跳过的类别" Style="{StaticResource SettingsRowTitleStyle}" />
+                        <TextBlock Text="数据来自网友标注的众筹数据库, 没人标注过的视频不会被跳过"
+                                   Style="{StaticResource SettingsRowDescStyle}" />
+                        <ItemsControl ItemsSource="{Binding SponsorCategoryOptions}" Margin="0,10,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <CheckBox Content="{Binding Label}" Style="{StaticResource LabeledCheckBoxStyle}"
+                                              Margin="0,0,18,8" Cursor="Hand"
+                                              IsChecked="{Binding IsChecked, Mode=TwoWay}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding SponsorBlockSummary}"
+                                   Style="{StaticResource SettingsRowDescStyle}" Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
+                    <!-- 自定义服务器。LostFocus 才落盘: 逐字符写盘会把配置写成半截地址。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="自定义标注服务器" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding SponsorBlockServerHint, Mode=OneWay}"
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <TextBox Grid.Column="1" Width="260" VerticalAlignment="Center"
+                                 Style="{StaticResource FluentTextBoxStyle}"
+                                 ToolTip="留空 = 用内置节点。只接受 https 地址; 自建服务端见 BilibiliSponsorBlock/server"
+                                 Text="{Binding SponsorBlockServerUrl, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
             <!-- ============ 播放 ============ -->
             <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
                             Content="播放" />

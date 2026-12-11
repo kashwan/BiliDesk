@@ -250,12 +250,19 @@ public partial class PlayerWindow : FluentWindow
         // 弹层开关的 IsOpen 订阅挂在进程级静态描述符上, 必须摘掉, 否则窗口无法 GC
         // (见 PlayerWindow.Controls.cs 的 _popupToggleHooks 说明)
         UnhookPopupToggles();
-        // 跳过赞助片段: 退订 + 掐掉还没回来的查询
+        // 显示相关视频: 退订(纯"重新拉一次", 无在途任务要收)
         Svc.Settings.RelatedVideosChanged -= OnRelatedVideosSettingChanged;
         // 自动连播: 退订 + 收掉倒计时(表已由 StopAllTimers 停过, 这里清状态)
         Svc.Settings.AutoPlayNextChanged -= OnAutoPlayNextSettingChanged;
         // 详情栏展开把手: 退订(纯显隐同步, 没有在途任务要收)
         Svc.Settings.InfoExpandGripChanged -= OnInfoExpandGripSettingChanged;
+        // 空降助手(2026-12-11): 退订 + 掐掉还没回来的查询 + 松掉手里那份片段数据
+        Svc.Settings.SponsorBlockChanged -= OnSponsorSettingsChanged;
+        CancelSponsorFetch();
+        _sponsorRaw = System.Array.Empty<SponsorSegment>();
+        _sponsorActive = System.Array.Empty<SponsorSegment>();
+        _sponsorHandled.Clear();
+        _lastSkipSegment = null;
         CancelAutoPlayCountdown();
         // 字幕: 退订 + 掐掉还没回来的请求(在飞的下载不能留着写已关闭窗口的状态)
         Svc.Settings.SubtitleSettingsChanged -= OnSubtitleSettingsChanged;

@@ -137,6 +137,29 @@ public class AppSettings
     public bool AutoPlayNext { get; set; } = true;
 
     /// <summary>
+    /// 自动跳过社区标注的赞助/推广片段(2026-12-11 恢复, 默认**关**)。
+    ///
+    /// ★ 数据来自社区维护的空降助手节点(主站 + 镜像, 见 <c>Services/SponsorSegmentService</c>),
+    ///   客户端只读: 不投票、不提交、不带账号信息。
+    /// ★ 老配置没有这个字段 ⇒ false ⇒ 与"从未开启"一致。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public bool SponsorBlockEnabled { get; set; }
+
+    /// <summary>
+    /// 要跳的片段类别(逗号分隔的服务端 category 原值, 默认 sponsor)。
+    /// ★ 读回时统一过 <c>SponsorCategories.Normalize</c>, 删掉已下线的类别。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public string SponsorBlockCategories { get; set; } = SponsorCategories.Default;
+
+    /// <summary>
+    /// 自定义标注服务器地址(空 = 用内置的主站 + 镜像)。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public string SponsorBlockServerUrl { get; set; } = "";
+
+    /// <summary>
     /// 字幕自动显示(2026-11-15 新增, 默认关)。开启后播放器加载到字幕轨就自动按上次语言起显。
     /// ★ 老配置缺这个字段 ⇒ false ⇒ 与"从未开启"一致, 不需要版本兼容。
     /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。

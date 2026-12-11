@@ -908,6 +908,7 @@
                             <Canvas x:Name="DanmakuCanvas" Background="Transparent" IsHitTestVisible="False"
                                     HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
 
+
                             <!-- ============ 字幕层(2026-11-15 新增) ============
                                  底部居中的字幕胶囊: WPF 浮层渲染, 不走 LibVLC 的原生字幕
                                  (那个要先把 JSON 转成临时 SRT 文件, 样式还不可调)。
@@ -1008,6 +1009,31 @@
                                 </StackPanel>
                             </Border>
                             <!-- 失败遮罩 -->
+                            <!-- ============ 空降跳过提示(2026-12-11) ============
+                                 右上角浮一条「已跳过… + 撤回」, 6 秒后自动收。
+                                 · 挂在视频区浮层而不是右侧信息栏: 信息栏收起/铺满时它不能跟着消失;
+                                 · 不能设 IsHitTestVisible=False —— 里面那个「撤回」要点得到;
+                                 · 底色写死深色: 它压在视频画面上, 跟主题走的话浅色主题下看不见(与字幕同一条铁律);
+                                 · Margin 上 64 避开顶部控制栏, 右 16 与其余悬浮元素对齐;
+                                 · 声明位置在 LoadingOverlay **之后**: 跳过本身会发一次 seek,
+                                   mpv 常紧接着弹「正在缓冲」黑遮罩, 排在它前面就会把那 6 秒里
+                                   最关键的几秒盖掉(「撤回」点不到)。 -->
+                            <Border x:Name="SkipNoticeBorder" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                    Margin="0,64,16,0" Padding="12,7"
+                                    CornerRadius="8" Background="#D90A0B0F"
+                                    Visibility="Collapsed" Opacity="0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock x:Name="SkipNoticeText"
+                                               Foreground="White" FontSize="{DynamicResource Fs120}"
+                                               VerticalAlignment="Center" />
+                                    <Button x:Name="SkipNoticeUndo" Content="撤回"
+                                            Style="{StaticResource LinkButtonStyle}"
+                                            Margin="12,0,0,0" VerticalAlignment="Center"
+                                            Click="OnSkipUndoClick"
+                                            ToolTip="退回到被跳过片段的开头" />
+                                </StackPanel>
+                            </Border>
+
                             <Border x:Name="FailOverlay" Background="Black" Visibility="Collapsed">
                                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock Text="&#xE783;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
@@ -1544,6 +1570,13 @@
                                                  · IsHitTestVisible=False —— 绝不能挡住拖进度条;
                                                  · 只有 ≥2 章时才画(见 RenderChapterMarks), 无章节的视频这里空的。 -->
                                             <Canvas x:Name="ChapterMarks" IsHitTestVisible="False"
+                                                    ClipToBounds="True" />
+                                            <!-- 空降片段的色块(2026-12-11): 已按开关 + 勾选类别过滤后的片段,
+                                                 一段一个圆角色块, 压在轨道上。
+                                                 · 必须排在 Slider 之后才画在它上面(与章节刻度同理);
+                                                 · IsHitTestVisible=False —— 绝不能挡住拖进度条;
+                                                 · 颜色/位置全部由 PlayerWindow.Sponsor.cs 算, 这里只给个空画布。 -->
+                                            <Canvas x:Name="SponsorMarks" IsHitTestVisible="False"
                                                     ClipToBounds="True" />
                                             <!-- 拖动/悬停进度条时浮出的「目标时间气泡」。
                                                  ★ 放在进度条这个 Grid 里: Canvas 不参与布局(不撑高度),

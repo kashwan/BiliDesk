@@ -288,4 +288,64 @@ public partial class SettingsStore
     /// 用户会被再问一次 —— 不会出现"点了同意却看到的是另一份文本"。
     /// </summary>
     public bool DisclaimerAccepted => AcceptedDisclaimerVersion >= DisclaimerText.Version;
+
+    // ----------------- 空降助手(社区众筹片段标注) -----------------
+
+    /// <summary>
+    /// 自动跳过社区标注的赞助/推广片段(默认**关**)。
+    ///
+    /// ★ 默认关是硬要求: 开启意味着播放器会为每条视频向第三方标注服务发一次查询。
+    ///   虽然内置节点走的是**隐私哈希端点**(只发 sha256(BV) 的前 4 位, 见
+    ///   <see cref="SponsorSegmentService"/>), 但这仍然是一次出网行为, 必须由用户自己选。
+    /// ★ 关掉之后: 播放器不再自动跳过任何片段, 也不会再向第三方查询。
+    /// ★ 与 <see cref="Models.AppSettings.SponsorBlockEnabled"/> 是读写契约。
+    /// </summary>
+    public bool SponsorBlockEnabled { get; set; }
+
+    /// <summary>
+    /// 要跳的片段类别(逗号分隔的服务端 category 原值, 默认 <c>sponsor</c>)。
+    ///
+    /// ★ 存串而不是枚举集合: 类别表是服务端的数据(见 <see cref="SponsorCategories.All"/>),
+    ///   存 id 原值才能对得上; 读写都统一过 <see cref="SponsorCategories.Normalize"/>,
+    ///   免得手改坏的配置、或已下线的类别让匹配落空。
+    /// ★ 与 <see cref="Models.AppSettings.SponsorBlockCategories"/> 是读写契约。
+    /// </summary>
+    public string SponsorBlockCategories { get; set; } = SponsorCategories.Default;
+
+    /// <summary>
+    /// 自定义标注服务器(默认空 = 用内置主站 + 备用镜像)。
+    ///
+    /// ★ 只接受 https 地址(见 <see cref="SponsorSegmentService.TryNormalizeServer"/>):
+    ///   明文 http 会把 BV 号裸露在链路上, 与"内置节点只发哈希前缀"自相矛盾。
+    /// ★ 自建节点走的是老协议(明文 videoID+cid 查询), 所以这里一旦填了地址,
+    ///   隐私保护等级就由那台服务器决定 —— 设置页的文案必须说清楚。
+    /// ★ 与 <see cref="Models.AppSettings.SponsorBlockServerUrl"/> 是读写契约。
+    /// </summary>
+    public string SponsorBlockServerUrl { get; set; } = "";
+
+    /// <summary>
+    /// 改「自动跳过赞助片段」并落盘。
+    /// ★ 需要广播: 已经打开的播放器要立刻停跳/开始跳, 不等下一次换片。
+    /// ★ 类别与地址一起落: 三个设置共用一条变更通知(见 <see cref="SponsorBlockChanged"/>)。
+    /// </summary>
+    public void SetSponsorBlock(bool enabled, string? categoriesCsv, string? serverUrl = null)
+    {
+        var categories = SponsorCategories.Normalize(categoriesCsv);
+        var server = SponsorSegmentService.TryNormalizeServer(serverUrl) ?? "";
+        if (SponsorBlockEnabled == enabled &&
+            SponsorBlockCategories == categories &&
+            SponsorBlockServerUrl == server) return;
+
+        var serverChanged = SponsorBlockServerUrl != server;
+        SponsorBlockEnabled = enabled;
+        SponsorBlockCategories = categories;
+        SponsorBlockServerUrl = server;
+        Save();
+        if (serverChanged)
+        {
+            // 换了数据源: 缓存里那些"这个视频没有片段"来自旧节点, 不能拿来回答新节点。
+            SponsorSegmentService.Instance.ClearCache();
+        }
+        SponsorBlockChanged?.Invoke();
+    }
 }

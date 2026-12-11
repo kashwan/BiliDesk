@@ -289,6 +289,10 @@ public partial class PlayerWindow : FluentWindow
                 return;
             }
 
+            // 空降助手(2026-12-11): cid 已确定 ⇒ 并行去要社区片段。**不 await**、不挡起播 ——
+            // 结果晚到也无所谓, 心跳会在播到片段时按正常时机跳(见 PlayerWindow.Sponsor.cs)。
+            StartSponsorQuery();
+
             // ★ 评论标签可能在打开视频时按默认设置选中, 或从同稿件的上一分 P 保留下来。
             //   它已经处于选中态时 Checked 事件不会再触发, 新视频的评论就永远不加载 ——
             //   用户看到的就是"停在评论区、一片空白, 必须先点简介再点回来"(2026-10-30)。

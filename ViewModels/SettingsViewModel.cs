@@ -433,6 +433,8 @@ public partial class SettingsViewModel : ObservableObject
         _ = RefreshUserAsync();
         UpdateCacheSizeText();
         UpdateVideoCacheSizeText();
+        // 空降助手的类别勾选项: 列表来自 SponsorCategories.All, 勾选态来自设置。
+        BuildSponsorCategoryOptions();
     }
 
 }

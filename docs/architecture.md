@@ -115,6 +115,12 @@ playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓�
 | 解码连续报错 / mpv 报音画失步 | `DecodeErrorPolicy`：10s 内 3 条，或 `Audio/Video desynchronisation detected` 立即 | 重建 input | `Playback/DecodeErrorPolicy.cs` |
 | 外挂音轨时间戳重置后紧跟解码报错 | 同上策略的 `AudioPtsResetDamaged`：1.5s 宽限窗内的解码报错；30s 内最多重 seek 2 次 | **原地重 seek**，压不住才升级重建 | 同上 + `PlayerWindow.HandleAudioPtsResetDamaged` |
 
+不属于自愈、但同样挂在 500ms 心跳上的还有**空降助手**（社区标注片段跳过）：
+判定在纯逻辑 `Playback/SponsorSkipPolicy.cs`（cid 必须一致、只认 `skip`、负票数不跳、
+距片段尾巴 <1.2s 不跳、处理过的片段不重跳），数据源在 `Services/SponsorSegmentService.cs`。
+跳过动作**复用用户拖进度条那条路**（`MarkSeekIssued` + 设 `Time`），不另写 seek；
+查询与取流并行、**不挡起播**，任何失败都降级成"这个视频没有片段"。
+
 第三条是 2026-12 修的：mpv 在 |Δpts| ≥ 5s 时 `reset_playback_state()`，它把**视频解码器一起重置**
 却不重新定位解复用器，于是 HEVC 从 GOP 中间开始解码、连报缺参考帧。重建治标不治本
 （下次大跨度回跳还会再来），而 mpv 的 seek 会同时 seek 主 demuxer 和外挂音轨，正好冲掉陈旧包。

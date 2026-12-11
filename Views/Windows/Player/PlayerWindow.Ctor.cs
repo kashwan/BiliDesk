@@ -167,6 +167,10 @@ public partial class PlayerWindow : FluentWindow
         Svc.Settings.AutoPlayNextChanged += OnAutoPlayNextSettingChanged;
         // 详情栏展开把手(2026-11-28): 开关一变, 已打开的播放器立刻显示/隐藏那条把手
         Svc.Settings.InfoExpandGripChanged += OnInfoExpandGripSettingChanged;
+        // 空降助手(2026-12-11): 开关/类别一变立即重算(用手里已有的原始数据, 不再发请求)
+        Svc.Settings.SponsorBlockChanged += OnSponsorSettingsChanged;
+        // 片段色块同章节刻度: 按像素摆的, 宽度一变就得重画
+        SponsorMarks.SizeChanged += (_, _) => RenderSponsorMarks();
         if (DanmakuAreaSlider != null) DanmakuAreaSlider.Value = Svc.Settings.DanmakuAreaPercent;
         // ★ 到这里四个滑杆都已经同步成"用户的真实设置", 才打开回灌闸门。
         //   在这之前的所有 ValueChanged 都只刷文字、不落库 —— 否则 XAML 里的初始
@@ -378,6 +382,10 @@ public partial class PlayerWindow : FluentWindow
             // ★ 必须挂在这里而不是主窗口的空闲计时器 —— 看视频时前台是播放器窗口,
             //   主窗口那条路径不会触发(详见 MaybeRequestPlaybackTrim 的说明)。
             MaybeRequestPlaybackTrim();
+            // 空降助手(2026-12-11): 跳过判定与色块补画都挂在这条心跳上。
+            // ★ 必须放在进度回写之后: 判定要读 _engine.Time 的当前值。
+            MaybeSkipSponsor();
+            MaybeRenderSponsorMarks();
         };
         _progressTimer.Start();
 
