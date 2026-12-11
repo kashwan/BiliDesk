@@ -177,29 +177,10 @@ public static class Mp4ChapterReader
         return result;
     }
 
+    /// <summary>同级盒子枚举。口径统一在 <see cref="Mp4Io.EnumerateBoxes"/>（尾部/超界一律停）。</summary>
     private static List<BoxInfo> ParseBoxes(byte[] data, int start, int length)
-    {
-        var result = new List<BoxInfo>();
-        var end = start + length;
-        var p = start;
-        while (p + 8 <= end)
-        {
-            var size = Mp4Io.ReadU32(data, p);
-            var type = Encoding.ASCII.GetString(data, p + 4, 4);
-            long header = 8;
-            if (size == 1)
-            {
-                if (p + 16 > end) break;
-                size = checked((uint)Mp4Io.ReadU64(data, p + 8));
-                header = 16;
-            }
-            else if (size == 0) size = (uint)(end - p);
-            if (size < header || p + size > end) break;
-            result.Add(new BoxInfo(type, p, size));
-            p += checked((int)size);
-        }
-        return result;
-    }
+        => Mp4Io.EnumerateBoxes(data, start, start + length)
+            .Select(b => new BoxInfo(b.Type, b.Offset, b.Size)).ToList();
 
     private sealed record BoxInfo(string Type, long Offset, long Size);
 }

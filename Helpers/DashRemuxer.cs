@@ -891,36 +891,15 @@ public static class DashRemuxer
     /// **必须跳过它自己的头**: `Children` 是"从 start 开始逐个同级 box", 直接传 0 会把 box
     /// 自己当成第一个子 box(Python 原型与 C# 版各踩过一次, 表现是"结构不认识")。
     /// </summary>
-    private static IEnumerable<(string Type, int Offset, int Size, int Header)> ChildrenOf(byte[] box)
+    private static IEnumerable<Mp4Box> ChildrenOf(byte[] box)
     {
         var header = ReadU32(box, 0) == 1 ? 16 : 8;
         return Children(box, header, box.Length);
     }
 
-    private static IEnumerable<(string Type, int Offset, int Size, int Header)> Children(
-        byte[] buf, int start, int end)
-    {
-        var i = start;
-        while (i + 8 <= end && i + 8 <= buf.Length)
-        {
-            long size = ReadU32(buf, i);
-            var type = Encoding.ASCII.GetString(buf, i + 4, 4);
-            var header = 8;
-            if (size == 1)
-            {
-                if (i + 16 > end) break;
-                size = (long)ReadU64(buf, i + 8);
-                header = 16;
-            }
-            else if (size == 0)
-            {
-                size = end - i;
-            }
-            if (size < header || i + size > end) break;
-            yield return (type, i, (int)size, header);
-            i += (int)size;
-        }
-    }
+    /// <summary>同级盒子枚举（尾部/头不完整/超 2GB 一律停, 口径见 <see cref="Mp4Io.EnumerateBoxes"/>）。</summary>
+    private static List<Mp4Box> Children(byte[] buf, int start, int end)
+        => Mp4Io.EnumerateBoxes(buf, start, end);
 
     /// <summary>
     /// 按 "a/b/c" 逐级下钻, 返回路径上每个 box 的 (下标, 长度, 头长)。
