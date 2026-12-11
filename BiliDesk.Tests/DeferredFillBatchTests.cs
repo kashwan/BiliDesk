@@ -1,4 +1,4 @@
-using BiliDesk.Views.Pages;
+﻿using BiliDesk.Helpers;
 using Xunit;
 
 namespace BiliDesk.Tests;

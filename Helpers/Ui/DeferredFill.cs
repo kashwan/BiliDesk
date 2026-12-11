@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -16,13 +16,18 @@ using BiliDesk.Models;
 using BiliDesk.Services;
 using BiliDesk.ViewModels;
 
-namespace BiliDesk.Views.Pages;
+namespace BiliDesk.Helpers;
 
 
 
 /// <summary>
 /// 分帧挂载器: 把"ItemsSource 一挂就在一次布局里同步生成全部卡片容器"拆成
 /// 首屏一批 + 之后每帧一批。
+///
+/// ★ 2026-12-12 从 `Views/Pages/HomePage.DeferredFill.cs` 挪到这里: 它早就不只服务首页
+///   (收藏/稍后再看/搜索/分区/历史 6 个页面都在用), 而 `DeferredFillBatch` 还是纯函数、
+///   有单测。留在 `HomePage.*` 下面等于把"公共组件"挂在了某个页面的名下,
+///   按 AGENTS.md 的判据(能不能脱离 WPF 单测 / 是否被多页共用)它属于 Helpers/Ui。
 ///
 /// 为什么需要它: 首页几个列表是 ItemsControl + WrapPanel(外面还套了自己的 ScrollViewer),
 /// 这种结构**没有虚拟化**, 挂上几百条数据就同步生成几百张 VideoCard —— 用户点
