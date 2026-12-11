@@ -645,7 +645,8 @@
                         <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                             <TextBlock Text="自定义标注服务器" Style="{StaticResource SettingsRowTitleStyle}" />
                             <TextBlock Text="{Binding SponsorBlockServerHint, Mode=OneWay}"
-                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap" />
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap"
+                                       LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
                         <TextBox Grid.Column="1" Width="260" VerticalAlignment="Center"
                                  Style="{StaticResource FluentTextBoxStyle}"
