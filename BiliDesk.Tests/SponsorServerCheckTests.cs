@@ -8,12 +8,13 @@ namespace BiliDesk.Tests;
 /// 设置页「测试连接」的纯逻辑: 健康端点 URL 与 HTTP 状态→文案的映射。
 /// ★ 不测真实网络 —— 连通性本身依赖第三方节点, CI 上不可复现;
 ///   这里钉住的是"会往哪儿发请求、什么算通", 真实探测列进实机验证清单。
+/// ★ BuildStatusUrl 与 BuildUrl 一样接收 TryNormalizeServer 归一化后的地址
+///   (结尾 / 已被去掉), 不负责再归一化一次。
 /// </summary>
 public class SponsorServerCheckTests
 {
     [Theory]
     [InlineData("https://bsb.example.com", "https://bsb.example.com/api/status/uptime")]
-    [InlineData("https://bsb.example.com/", "https://bsb.example.com/api/status/uptime")]
     [InlineData("https://bsb.example.com/api", "https://bsb.example.com/api/status/uptime")]
     public void 健康端点始终落在Api前缀下(string server, string expected)
         => Assert.Equal(expected, SponsorSegmentService.BuildStatusUrl(server));
