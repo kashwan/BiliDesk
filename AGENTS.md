@@ -126,6 +126,10 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
 ## 提交与发布
 
 - 分支：`mpv-core`；远端 `fork` = `kashwan/BiliDesk`，`origin` = `ABING1111/BiliDesk`（上游）。
+- **`main` 只做上游镜像，与 `origin/main` 必须是同一个提交**：不在 `main` 上提交，也不用 GitHub 的「Sync fork」
+  （它会在 main 上生成 merge 提交）。同步只用快进：`git fetch origin main && git update-ref refs/heads/main origin/main`。
+  ★ 2026-12-12 的教训：fork 的 `main` 上曾摎着 11-25 的 7 个 `ci:` 提交，与上游分叉后「Sync fork」只能生成
+  merge 提交（`4da08b3`），main 从此快进不了。那几个提交已归档到分支 `archive/main-20261212`（指到 `1aaad6fb`）。
 - commit message 用中文，格式 `fix(player): …` / `feat(ui): …`，正文写清"为什么"与实机验证点。
 - push 前检查是否被自动插入 `Co-authored-by` 等字段，有就删掉。
 - 发布见 [`docs/development.md`](docs/development.md#发布)。
