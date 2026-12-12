@@ -656,11 +656,12 @@
                                        Visibility="{Binding SponsorServerTestText, Converter={StaticResource StrToVis}}" />
                         </StackPanel>
                         <TextBox Grid.Column="1" Width="220" VerticalAlignment="Center"
-                                 Style="{StaticResource FluentTextBoxStyle}"
+                                 Style="{StaticResource SettingsInputStyle}"
                                  ToolTip="留空 = 用内置节点。只接受 https 地址; 自建服务端见 BilibiliSponsorBlock/server"
                                  Text="{Binding SponsorBlockServerUrl, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                         <Button Grid.Column="2" Content="测试连接" Style="{StaticResource SubtleButtonStyle}"
                                 Margin="10,0,0,0" VerticalAlignment="Center"
+                                Height="{StaticResource SettingsControlHeight}"
                                 ToolTip="检查该节点是否可达（GET /api/status/uptime, 不发送 BV 号）"
                                 Command="{Binding TestSponsorServerCommand}" />
                     </Grid>
@@ -1588,7 +1589,7 @@
                                        Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap" LineHeight="{DynamicResource Lh190}" />
                         </StackPanel>
                         <TextBox Grid.Column="1" Width="260" VerticalAlignment="Center"
-                                 Style="{StaticResource FluentTextBoxStyle}"
+                                 Style="{StaticResource SettingsInputStyle}"
                                  Text="{Binding UpdateMirrorCustom, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
