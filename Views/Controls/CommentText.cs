@@ -86,8 +86,8 @@ public class CommentText : RichTextBox
     /// </summary>
     private bool _contentReleased;
 
-    /// <summary>上次绑行距时用的设计字号(0 = 还没绑过)。避免每次 FontSize 变化都白绑一次。</summary>
-    private double _lineHeightBoundFor;
+    /// <summary>行距令牌绑定状态机(设计字号反推 + 幂等 + 排到 DataBind, 见 <see cref="RichTextLineHeightSync"/>)。</summary>
+    private readonly RichTextLineHeightSync _lineHeight = new();
 
     /// <summary>
     /// ★★★ 为什么行距要单独处理(2026-12-05 修"设置页切换行距没变化"):
@@ -230,13 +230,7 @@ public class CommentText : RichTextBox
     }
 
     /// <summary>把 Document 的行距绑到"当前设计字号"对应的行高令牌上(幂等)。</summary>
-    private void SyncLineHeight()
-    {
-        var design = UiTextScale.DesignSizeOf(FontSize);
-        if (Math.Abs(design - _lineHeightBoundFor) < 0.001) return;
-        _lineHeightBoundFor = design;
-        UiTextScale.BindRichTextLineHeight(this);
-    }
+    private void SyncLineHeight() => _lineHeight.Request(this);
 
     /// <summary>
     /// 离树(评论卡片被换成空模板 / 列表清空)时放掉文档内容。

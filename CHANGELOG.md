@@ -4,7 +4,7 @@
 按主题组织而不是按 commit 罗列——重点写**为什么改**，因为这些都是踩过坑之后的结论。
 逐条 commit 历史见 `git log`。
 
-## 1.9.6 · 2026-12-12（预发布 v1.9.6-mpv-pre-20261212-1 → -2）
+## 1.9.6 · 2026-12-12（预发布 v1.9.6-mpv-pre-20261212-1 → -3）
 
 本轮是重构轮：消除重复实现、修补已知缺陷，并把播放内核的命令通路改成异步。
 与上一轮一样先以预发布交付实机验证，确认后再与 12-11 那批一起收口成 1.9.6 正式版。
@@ -117,6 +117,32 @@ END_FILE 只被丢弃在真实换流那一拍），于是把剩下的问题按"�
   `PlayerWindow.Playback.cs`（1783 行）拆成 5 个分部；逐行核对过类体重拼后完全一致。
 - `DeferredFill`（6 个页面在用、`DeferredFillBatch` 还有单测）从 `Views/Pages/HomePage.*`
   挪到 `Helpers/Ui/`。
+
+### 预发布 -3：FlowDocument FailFast 的一处**假设性**修复
+
+先说结论：这一版动的是那个进程级崩溃（事件查看器 `ID 1025`，栈在
+`MS.Internal.PtsHost.TextParaClient.RenderSimpleLines` 的 `Invariant.FailFast`），
+但**它只是假设，不是我验证过的修复**——崩溃在 Linux 上复现不了，判据只能是你实机还遇不遇到。
+
+已经查明的部分：这条 FailFast 的语义是"PTS 在 Format 阶段算出的行，与 Arrange 阶段重新
+校验视觉时对不上"，而它在这个仓库里三次出现的原因全是同一类——**在布局/渲染过程中改文本树**：
+
+- `PagePadding` 被 `FlowDocumentView` 在排版中从 0 改成 5,0,5,0（#155/#157/#158）；
+- `Unloaded` 里同步 `Blocks.Clear()`（模板切换时正处在布局中）；
+- 离屏释放/恢复在检索回调里同步清/建 `Blocks`。
+
+这三处都改成了"排到 `DispatcherPriority.DataBind` 再动文档"。剩下**唯一还同步改文档**的地方
+是行距：`UiTextScale.BindRichTextLineHeight` 会写 `Document.LineHeight`，而它由
+`OnPropertyChanged(FontSizeProperty)` 触发 —— 字号来自 `DynamicResource`，
+换主题 / 改字号正是"重排 + 滚动"同时发生的时刻，那个上下文我们**保证不了**不在布局里。
+`LineHeight` 又恰好直接决定行框高度，改它正是"行长度"这条不变量的正面。
+
+所以本次：三处一模一样的"设计字号反推 + 幂等判断"收进 `Helpers/Ui/RichTextLineHeightSync`，
+真正的写入一律排到 `DataBind`（与其它三处同一条纪律）。顺带消掉三份重复实现。
+
+**如果这一版之后仍然崩**，说明原因不在文档属性的变更时机上，下一步应该是把评论正文从
+`RichTextBox + FlowDocument` 换成不依赖 PTS 的渲染（只读文本用 `TextBlock` + `InlineCollection`，
+或者自绘），那是一个单独的大改，不塞在收口版里做。
 
 ### 实机验证重点
 

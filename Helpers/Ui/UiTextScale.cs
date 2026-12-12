@@ -1,9 +1,10 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Threading;
 
 namespace BiliDesk.Helpers;
 
@@ -492,5 +493,44 @@ public static class UiTextScale
     {
         if (dict[key] is double old && Math.Abs(old - value) < 0.0005) return;
         dict[key] = value;
+    }
+}
+
+/// <summary>
+/// 一个只读富文本框的"行距令牌绑定"状态机。
+///
+/// ★ 为什么单独有这个类(2026-12-12): 行距只能设在 <c>Document.LineHeight</c> 上, 而这个属性
+///   直接决定行框高度 —— 在**排版过程中**改它, 就是 TextParaClient 的
+///   "Line length is out of sync" FailFast 家族(与 <c>CommentText.DocumentPagePadding</c>
+///   那句注释里的 PagePadding 变更同一类)。字号来自 DynamicResource, 资源字典一变就会走
+///   <c>OnPropertyChanged(FontSize)</c>, 而那个时机的上下文我们**保证不了**不在布局里
+///   (换主题/改字号正是最容易撞上滚动与重排的时刻)。
+///   ⇒ 真正的写入一律排到 <see cref="DispatcherPriority.DataBind"/>(早于下一帧渲染),
+///     与 CommentText 里清/重建 Blocks 的做法保持同一条纪律:**不在布局回调里改文本树**。
+/// ★ 顺带把三个控件原本各自抄一遍的"设计字号反推 + 幂等判断"收在这里
+///   (CommentText / MessageText / LinkText 原来有一模一样的三份)。
+/// </summary>
+public sealed class RichTextLineHeightSync
+{
+    /// <summary>上次绑过的设计字号(NaN = 还没绑过)。</summary>
+    private double _boundFor = double.NaN;
+
+    /// <summary>已经排了一次待办(合并同一次消息循环里的多次 FontSize 变化)。</summary>
+    private bool _scheduled;
+
+    /// <summary>请求(重新)绑定行距。幂等; 同一轮里多次调用只排一次派发。</summary>
+    public void Request(RichTextBox box)
+    {
+        var design = UiTextScale.DesignSizeOf(box.FontSize);
+        if (Math.Abs(design - _boundFor) < 0.001) return;
+        _boundFor = design;
+        if (_scheduled) return;
+        _scheduled = true;
+        box.Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+        {
+            _scheduled = false;
+            // 派发期间字号可能又变了: 用 box.FontSize 现算, 不用上面那个 design
+            UiTextScale.BindRichTextLineHeight(box);
+        }));
     }
 }

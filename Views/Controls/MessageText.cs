@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
@@ -133,8 +133,8 @@ public class MessageText : RichTextBox
         SyncLineHeight();
     }
 
-    /// <summary>上次绑行距时用的设计字号(0 = 还没绑过)。</summary>
-    private double _lineHeightBoundFor;
+    /// <summary>行距令牌绑定状态机(见 <see cref="RichTextLineHeightSync"/>)。</summary>
+    private readonly RichTextLineHeightSync _lineHeight = new();
 
     /// <summary>字号变化时重绑行距键(理由见 CommentText.OnPropertyChanged)。</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -144,13 +144,7 @@ public class MessageText : RichTextBox
     }
 
     /// <summary>把 Document 的行距绑到"当前设计字号"对应的行高令牌上(幂等)。</summary>
-    private void SyncLineHeight()
-    {
-        var design = UiTextScale.DesignSizeOf(FontSize);
-        if (Math.Abs(design - _lineHeightBoundFor) < 0.001) return;
-        _lineHeightBoundFor = design;
-        UiTextScale.BindRichTextLineHeight(this);
-    }
+    private void SyncLineHeight() => _lineHeight.Request(this);
 
     /// <summary>
     /// 让控件宽度贴合正文内容(短消息就是个小气泡, 不能被拉伸成一整行)。
