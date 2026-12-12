@@ -126,10 +126,19 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
 ## 提交与发布
 
 - 分支：`mpv-core`；远端 `fork` = `kashwan/BiliDesk`，`origin` = `ABING1111/BiliDesk`（上游）。
-- **`main` 只做上游镜像，与 `origin/main` 必须是同一个提交**：不在 `main` 上提交，也不用 GitHub 的「Sync fork」
-  （它会在 main 上生成 merge 提交）。同步只用快进：`git fetch origin main && git update-ref refs/heads/main origin/main`。
-  ★ 2026-12-12 的教训：fork 的 `main` 上曾摎着 11-25 的 7 个 `ci:` 提交，与上游分叉后「Sync fork」只能生成
-  merge 提交（`4da08b3`），main 从此快进不了。那几个提交已归档到分支 `archive/main-20261212`（指到 `1aaad6fb`）。
+- **分支模型（2026-12-12 定）**：
+  · **`main` = 上游的镜像**，与 `origin/main`（`ABING1111/BiliDesk:main`）必须是**同一个提交**。
+    不在 `main` 上提交、不在 `main` 上 merge、不用 GitHub 的「Sync fork」（它只会生成 merge 提交）。
+    同步只有一条路（纯快进，不碰工作区）：
+    `git fetch origin main && git update-ref refs/heads/main origin/main && git push fork main`。
+  · **所有改动只针对 `mpv-core`**。它是本仓唯一的工作分支，构建 / CI / 发布都按它走；
+    本仓与上游结构不同（源码平铺在根目录，不用上游的嵌套结构），这也决定了不能整支互相合。
+  · 只有"确实要回馈上游"的改动才离开 `mpv-core`：在它上面挑出干净的提交另开一个主题分支，
+    再向 `ABING1111/BiliDesk` 开 PR —— **不要把 `mpv-core` 整支合进上游**，反之也不要直接
+    把上游 `main` 合进 `mpv-core`（要跟上游同步时按题材 cherry-pick，见 `docs/maintenance.md`）。
+  ★ 教训（2026-12-12）：`main` 上曾摞着 11-25 的 7 个 `ci:` 提交，与上游分叉后「Sync fork」
+    只能生成 merge 提交（`4da08b3`），`main` 从此快进不了。那几个提交已归档到
+    `archive/main-20261212`（指到 `1aaad6fb`），确认不需要了可删。
 - commit message 用中文，格式 `fix(player): …` / `feat(ui): …`，正文写清"为什么"与实机验证点。
 - push 前检查是否被自动插入 `Co-authored-by` 等字段，有就删掉。
 - 发布见 [`docs/development.md`](docs/development.md#发布)。
