@@ -160,6 +160,8 @@ public partial class SettingsStore
             Helpers.DanmakuMotion.MinSpeedLevel, Helpers.DanmakuMotion.MaxSpeedLevel);
         // 胶囊底衬(2026-11-05): 纯 bool, 只需防止配置被手改成非布尔 —— 那一律当"开"。
         DanmakuPillBackground = s.DanmakuPillBackground;
+        // 文字效果: 手改配置可能塞进未定义枚举值, 统一回落默认「描边」。
+        DanmakuTextEffect = Helpers.DanmakuTextEffects.Normalize(s.DanmakuTextEffect);
 
         // 列表屏蔽: 老配置没有这些字段 ⇒ 空串 / 空列表 = 不屏蔽, 正是期望的默认。
         // ★ 仍要清洗: 配置可能被手改坏(空项、重复、超长、负 mid),
@@ -531,6 +533,7 @@ public partial class SettingsStore
         DanmakuFontScalePercent = DanmakuFontScalePercent,
         DanmakuSpeedLevel = DanmakuSpeedLevel,
         DanmakuPillBackground = DanmakuPillBackground,
+        DanmakuTextEffect = DanmakuTextEffect,
         FilterTitleKeyword = FilterTitleKeyword,
         FilterUpKeyword = FilterUpKeyword,
         FilterBlockedUps = FilterBlockedUps,

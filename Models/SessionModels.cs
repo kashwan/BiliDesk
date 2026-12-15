@@ -475,7 +475,17 @@ public class AppSettings
     /// ★ 与 <see cref="AppSettings.DanmakuPillBackground"/> 的**读写契约**, 两处必须一致。
     /// ★ 老配置缺这个字段 ⇒ 反序列化保持属性初始化值(自动落到默认(开)), 不需要版本兼容。
     /// </summary>
-    public bool DanmakuPillBackground { get; set; } = true;
+    /// ★ 2026-12-14 用户定稿默认配置: **关**(默认改用「重墨」描边, 不再垫胶囊)。
+    public bool DanmakuPillBackground { get; set; } = false;
+
+    /// <summary>
+    /// 弹幕文字的墨色效果(2026-12-14 新增): 重墨 / 描边 / 45°投影 / 关。
+    ///
+    /// ★ 默认「描边」—— 属性初始化值引用 DanmakuTextEffects.Default, 所以老配置缺这个字段时
+    ///   反序列化正好落到需求默认值, 不需要版本兼容代码; 已经显式存过档位的用户保持原选择。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public Helpers.DanmakuTextEffect DanmakuTextEffect { get; set; } = Helpers.DanmakuTextEffects.Default;
 
     /// <summary>
     /// 弹幕类型过滤(只显示勾选的类型)。四个独立开关而不是位标志: 界面上就是四个胶囊按钮,

@@ -498,7 +498,7 @@ public partial class SettingsStore
         bool? filterScroll = null, bool? filterFixed = null,
         bool? filterColorful = null, bool? filterAdvanced = null,
         int? opacityPercent = null, int? fontScalePercent = null, int? speedLevel = null,
-        bool? pillBackground = null)
+        bool? pillBackground = null, DanmakuTextEffect? textEffect = null)
     {
         var nextColorful = colorful ?? DanmakuColorful;
         var nextFScroll = filterScroll ?? DanmakuFilterScroll;
@@ -513,6 +513,8 @@ public partial class SettingsStore
             Helpers.DanmakuMotion.MinSpeedLevel, Helpers.DanmakuMotion.MaxSpeedLevel);
         // 胶囊底衬(2026-11-05): 同样走"传 null 表示不改"。
         var nextPill = pillBackground ?? DanmakuPillBackground;
+        // 文字效果: 传 null = 不改; 传进来的值先收拢到合法档位。
+        var nextTextEffect = Helpers.DanmakuTextEffects.Normalize(textEffect ?? DanmakuTextEffect);
         var changed = enabled != DanmakuEnabled
             || areaPercent != DanmakuAreaPercent
             || smartFilter != DanmakuSmartFilter
@@ -524,7 +526,8 @@ public partial class SettingsStore
             || nextOpacity != DanmakuOpacityPercent
             || nextFont != DanmakuFontScalePercent
             || nextSpeed != DanmakuSpeedLevel
-            || nextPill != DanmakuPillBackground;
+            || nextPill != DanmakuPillBackground
+            || nextTextEffect != DanmakuTextEffect;
         DanmakuEnabled = enabled;
         DanmakuAreaPercent = Math.Clamp(areaPercent, 25, 100);
         DanmakuSmartFilter = smartFilter;
@@ -537,6 +540,7 @@ public partial class SettingsStore
         DanmakuFontScalePercent = nextFont;
         DanmakuSpeedLevel = nextSpeed;
         DanmakuPillBackground = nextPill;
+        DanmakuTextEffect = nextTextEffect;
         Save();
         if (changed) DanmakuSettingsChanged?.Invoke();
     }

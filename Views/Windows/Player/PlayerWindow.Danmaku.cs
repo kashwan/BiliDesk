@@ -18,6 +18,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using BiliDesk.Helpers;
 using BiliDesk.Models;
+using BiliDesk.Views.Controls;
 using BiliDesk.Services;
 
 namespace BiliDesk.Views;
@@ -122,6 +123,48 @@ public partial class PlayerWindow : FluentWindow
         {
             _syncingDanmakuLook = prev;
         }
+
+        // 文字效果四档: 选中态由 Tag 驱动样式触发器, 这里只负责标 Tag。
+        UpdateDanmakuEffectChips();
+    }
+
+    /// <summary>
+    /// 切换「弹幕描边」四档。
+    ///
+    /// ★ 与「胶囊底衬」同款: 落库后由 SettingsStore 广播 → OnDanmakuSettingsChanged
+    ///   → ApplyDanmakuLook 统一清屏重建, 这里只管改设置 + 刷新选中态。
+    /// ★ 仍然是 Border 而不是 RadioButton: 这个弹层 StaysOpen=False, ButtonBase 按下时
+    ///   抢鼠标捕获的坑见 OnDanmakuPillClick 的详细说明 —— 换控件等于把那个 bug 再种一遍。
+    /// </summary>
+    private void OnDanmakuEffectClick(object sender, MouseButtonEventArgs e)
+    {
+        DanmakuTextEffect effect;
+        if (ReferenceEquals(sender, DanmakuEffectHeavyChip)) effect = DanmakuTextEffect.HeavyInk;
+        else if (ReferenceEquals(sender, DanmakuEffectOutlineChip)) effect = DanmakuTextEffect.Outline;
+        else if (ReferenceEquals(sender, DanmakuEffectShadowChip)) effect = DanmakuTextEffect.Shadow45;
+        else if (ReferenceEquals(sender, DanmakuEffectOffChip)) effect = DanmakuTextEffect.Off;
+        else return;   // 未知来源不猜档位 —— 猜错会把用户设置改成"关"
+
+        Svc.Settings.UpdateDanmakuSettings(
+            Svc.Settings.DanmakuEnabled, Svc.Settings.DanmakuAreaPercent, Svc.Settings.DanmakuSmartFilter,
+            textEffect: effect);
+        // 广播没触发(点的是当前档)时也刷一遍, 保持"点了就有反馈"的观感一致。
+        UpdateDanmakuLookTexts();
+    }
+
+    /// <summary>把四档效果的选中态同步到弹层按钮上(样式触发器读 Tag="selected")。</summary>
+    private void UpdateDanmakuEffectChips()
+    {
+        var current = Svc.Settings.DanmakuTextEffect;
+        Mark(DanmakuEffectHeavyChip, current == DanmakuTextEffect.HeavyInk);
+        Mark(DanmakuEffectOutlineChip, current == DanmakuTextEffect.Outline);
+        Mark(DanmakuEffectShadowChip, current == DanmakuTextEffect.Shadow45);
+        Mark(DanmakuEffectOffChip, current == DanmakuTextEffect.Off);
+
+        static void Mark(System.Windows.Controls.Border? chip, bool selected)
+        {
+            if (chip != null) chip.Tag = selected ? "selected" : null;
+        }
     }
 
     /// <summary>
@@ -197,7 +240,16 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 它是**用户偏好** ⇒ 必须登记在 PersistentFields 里(换片保持),
     ///   否则启动自检会点名, 且换片后设置会被重置。
     /// </summary>
-    private bool _danmakuPill = true;
+    private bool _danmakuPill = false;
+
+    /// <summary>
+    /// 弹幕文字的墨色效果: 重墨 / 描边 / 45°投影 / 关。
+    ///
+    /// ★ 它是**用户偏好**, 由 ApplyDanmakuLook 从全局设置同步; 换片时不清(PersistentFields)。
+    /// ★ 切换效果要清屏重建: 在飞的那些要么是 TextBlock(关)、要么是带旧粗细的几何控件,
+    ///   就地改不了 —— 见 ApplyDanmakuLook 的分档。
+    /// </summary>
+    private DanmakuTextEffect _danmakuTextEffect = DanmakuTextEffects.Default;
 
     /// <summary>
     /// 同步弹幕外观滑杆时的回灌保护。
@@ -219,12 +271,12 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 默认泳道高(字号 × 系数)。字段初始化器要用到, 所以给个静态入口。
     ///
-    /// ★ 按"**开胶囊**"算(2026-11-05): 胶囊是默认状态, 而这个值只是给
+    /// ★ 按"**关胶囊**"算(2026-12-14 用户定稿默认: 底衬关 + 重墨描边): 这个值只是给
     ///   "设置还没读进来之前"的极短窗口用的 —— 真正生效的泳道高由 ApplyDanmakuLook
     ///   无条件同步(它必须无条件, 否则设置等于默认值时会早退, 泳道高就停在旧值上)。
     /// </summary>
     private static double DefaultLaneHeight()
-        => Helpers.DanmakuMotion.LaneHeight(DanmakuBaseFontSize, pill: true);
+        => Helpers.DanmakuMotion.LaneHeight(DanmakuBaseFontSize, pill: false);
 
 
     // ★★★ 滚动/固定弹幕的时长不再是常量(2026-10-12 加了「弹幕速度」设置),
@@ -856,6 +908,63 @@ public partial class PlayerWindow : FluentWindow
         //     泳道分配与"追尾校验"都拿这个宽度当"这条弹幕要占多宽"。
         //     去掉它会让相邻弹幕的横向间距归零, 密集时文字首尾相接糊成一片。
         //   ★ 绝不给它挂 DropShadowEffect: 违反上面第 1 条铁律(几十条同屏 = 几十次全像素合成)。
+        // ★★★ 文字效果(2026-12-14): 重墨/描边/45°投影不走 Effect, 走**字形几何描边**
+        //   (见 Views/Controls/DanmakuOutlinedText 的说明)。关档仍用原来的 TextBlock,
+        //   观感与新增本设置之前逐像素一致。
+        var mainBrush = DanmakuBrush(color);
+
+        // ★ 空降时间点: 弹幕正文里写了 "03:45" 这类时间点时, 点这条弹幕就跳到那个位置
+        //   (命中判定见 HitDanmakuTimestamp)。直播不参与: 直播的时间轴不是从 0 开始、也不可 seek。
+        var timestamp = default(TimestampParser.TimestampSpan);
+        var hasTimestamp = !_isLive && TimestampParser.TryFindFirst(text, out timestamp);
+
+        // ★ 先把"一条弹幕由哪几段组成"整理出来, 两条渲染路径(TextBlock / 几何描边)共用同一份:
+        //   各段颜色/字重/下划线只定义一次, 不会出现"关档正常、描边档时间点没下划线"这类漂移。
+        var runs = new List<DanmakuTextRun>(4);
+        if (hasTimestamp)
+        {
+            if (timestamp.Start > 0)
+                runs.Add(new DanmakuTextRun(text[..timestamp.Start], mainBrush, FontWeights.Normal, false));
+            runs.Add(new DanmakuTextRun(
+                text.Substring(timestamp.Start, timestamp.Length),
+                DanmakuTimestampBrush, FontWeights.SemiBold, true));
+            var tail = timestamp.Start + timestamp.Length;
+            if (tail < text.Length)
+                runs.Add(new DanmakuTextRun(text[tail..], mainBrush, FontWeights.Normal, false));
+        }
+        else
+        {
+            runs.Add(new DanmakuTextRun(text, mainBrush, FontWeights.Normal, false));
+        }
+
+        FrameworkElement content;
+        if (_danmakuTextEffect == DanmakuTextEffect.Off)
+        {
+            // 关: 原路径。仍然是一个 TextBlock + Inlines, 只是各段改成由 runs 统一生成。
+            var textBlock = new TextBlock
+            {
+                Foreground = mainBrush,
+                FontSize = _danmakuFontSize,
+                // 跟随全局界面字体: 弹幕层不跟窗口继承走, 必须显式设(见 _danmakuFont)
+                FontFamily = _danmakuFont
+            };
+            foreach (var run in runs)
+            {
+                textBlock.Inlines.Add(new System.Windows.Documents.Run(run.Text)
+                {
+                    Foreground = run.Foreground,
+                    FontWeight = run.Weight,
+                    TextDecorations = run.Underline ? TextDecorations.Underline : null
+                });
+            }
+            content = textBlock;
+        }
+        else
+        {
+            // 重墨/描边/45°投影: 几何在控件内部建一次, 之后每帧只动 Border 的 RenderTransform。
+            content = new DanmakuOutlinedText(runs, _danmakuFont, _danmakuFontSize, _danmakuTextEffect);
+        }
+
         var border = new Border
         {
             Padding = _danmakuPill ? DanmakuPillPadding : DanmakuPlainPadding,
@@ -867,41 +976,25 @@ public partial class PlayerWindow : FluentWindow
             Opacity = _danmakuOpacity,
             // RenderTransform 在这里预置好, 滚动弹幕直接拿它做位移动画
             RenderTransform = new TranslateTransform(0, 0),
-            Child = new TextBlock
-            {
-                Foreground = DanmakuBrush(color),
-                FontSize = _danmakuFontSize,
-                // 跟随全局界面字体(2026-11-14): 弹幕层不跟窗口继承走, 必须显式设(见 _danmakuFont)
-                FontFamily = _danmakuFont
-            }
+            Child = content
         };
 
-        // ★ 空降时间点: 弹幕正文里写了 "03:45" 这类时间点时, 点这条弹幕就跳到那个位置
-        //   (命中判定见 HitDanmakuTimestamp)。直播不参与: 直播的时间轴不是从 0 开始、也不可 seek。
-        var timestamp = default(TimestampParser.TimestampSpan);
-        var hasTimestamp = !_isLive && TimestampParser.TryFindFirst(text, out timestamp);
-        var danmakuText = (TextBlock)border.Child;
-        if (hasTimestamp)
-        {
-            // 时间点那截单独着色 + 下划线: 弹幕层 IsHitTestVisible=False, 没有这层视觉提示
-            // 用户根本不知道它能点。
-            if (timestamp.Start > 0)
-                danmakuText.Inlines.Add(new System.Windows.Documents.Run(text[..timestamp.Start]));
-            danmakuText.Inlines.Add(new System.Windows.Documents.Run(
-                text.Substring(timestamp.Start, timestamp.Length))
-            {
-                Foreground = DanmakuTimestampBrush,
-                FontWeight = FontWeights.SemiBold,
-                TextDecorations = TextDecorations.Underline
-            });
-            var tail = timestamp.Start + timestamp.Length;
-            if (tail < text.Length)
-                danmakuText.Inlines.Add(new System.Windows.Documents.Run(text[tail..]));
-        }
-        else
-        {
-            danmakuText.Text = text;
-        }
+        // ★★★ 帧率优化: 给这条弹幕挂**位图缓存**(BitmapCache)。
+        //   起因: 「弹幕描边」默认档是**几何**绘制(FormattedText.BuildGeometry + 描边笔),
+        //   WPF 逐帧平移它时每一帧都要把整段字形轮廓重新光栅化 —— 探针实测
+        //   30 条同屏 34fps → 挂缓存后 111fps; 60 条 17fps → 106fps; CPU/帧 55ms → 4ms。
+        //   重墨/45°投影同理; 「关」的 TextBlock 档本来就够快, 但挂上缓存后 CPU/帧 6.2ms → 4.6ms,
+        //   所以统一挂 —— 只留一条代码路径。
+        //   ★ 原理: 缓存把这条弹幕(含胶囊底衬与文字)烘焙成一张位图, 之后每帧只改
+        //     TranslateTransform 平移位图, 不再重画字形。位图在**上屏渲染时**才真正生成(一次)。
+        //   ★ RenderAtScale 必须跟着 DPI: 默认 1.0 是"1 像素 / DIP", 在 150% 缩放的屏上
+        //     等于把位图放大 1.5 倍贴上去, 字会发虚 —— 取当前屏幕的 DPI 缩放即 1:1 物理像素。
+        //   ★ 不动 Opacity: 固定弹幕的淡出仍是每帧改 Opacity(缓存内容不含它, 由合成层叠加)。
+        var dpiScale = 1.0;
+        try { dpiScale = VisualTreeHelper.GetDpi(DanmakuCanvas).DpiScaleX; }
+        catch { /* 还没挂进可视树(极罕见): 按 1.0 缓存 */ }
+        if (dpiScale <= 0 || double.IsNaN(dpiScale) || double.IsInfinity(dpiScale)) dpiScale = 1.0;
+        border.CacheMode = new BitmapCache(dpiScale);
 
         if (_danmakuPill)
         {
@@ -1356,12 +1449,14 @@ public partial class PlayerWindow : FluentWindow
         var nextLevel = Math.Clamp(s.DanmakuSpeedLevel,
             Helpers.DanmakuMotion.MinSpeedLevel, Helpers.DanmakuMotion.MaxSpeedLevel);
         var nextPill = s.DanmakuPillBackground;
+        var nextEffect = Helpers.DanmakuTextEffects.Normalize(s.DanmakuTextEffect);
         var nextFamily = Helpers.UiFont.Current;
 
         var opacityChanged = Math.Abs(nextOpacity - _danmakuOpacity) > 0.001;
         var fontChanged = Math.Abs(nextFont - _danmakuFontSize) > 0.01;
         var speedChanged = nextLevel != _danmakuSpeedLevel;
         var pillChanged = nextPill != _danmakuPill;
+        var effectChanged = nextEffect != _danmakuTextEffect;
         // UiFont 每次换字体都 new 一个 FontFamily, 引用不同即变化(同值时 SetFromSettings 不会广播)
         var familyChanged = !ReferenceEquals(nextFamily, _danmakuFont);
 
@@ -1371,7 +1466,8 @@ public partial class PlayerWindow : FluentWindow
         //   会上下压在一起 —— 正是"字号改了泳道没跟着改"那类历史 bug 的同一形状。
         _laneHeight = Helpers.DanmakuMotion.LaneHeight(nextFont, nextPill);
 
-        if (!opacityChanged && !fontChanged && !speedChanged && !pillChanged && !familyChanged) return;
+        if (!opacityChanged && !fontChanged && !speedChanged && !pillChanged
+            && !effectChanged && !familyChanged) return;
 
         _danmakuOpacity = nextOpacity;
         _danmakuFontSize = nextFont;
@@ -1379,12 +1475,13 @@ public partial class PlayerWindow : FluentWindow
         _danmakuScrollSeconds = Helpers.DanmakuMotion.ScrollSeconds(nextLevel);
         _danmakuFixedSeconds = Helpers.DanmakuMotion.FixedSeconds(nextLevel);
         _danmakuPill = nextPill;
+        _danmakuTextEffect = nextEffect;
         _danmakuFont = nextFamily;
 
         // 不透明度不需要清屏: 基线字段改完, 在飞的弹幕在下一帧自然按新基线渲染
         // (固定弹幕的 Opacity 每帧被"基线 × 淡出系数"覆写, 所以只改基线就够)。
 
-        if (fontChanged || speedChanged || pillChanged || familyChanged)
+        if (fontChanged || speedChanged || pillChanged || effectChanged || familyChanged)
         {
             // 布局变了, 在飞的那些按旧尺寸/旧速度继续飞会突然错位, 一并清掉
             ResetLanes();

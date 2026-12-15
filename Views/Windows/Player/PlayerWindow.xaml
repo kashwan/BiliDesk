@@ -2208,6 +2208,42 @@
                                                                Foreground="#F2FFFFFF" FontSize="{DynamicResource Fs120}" />
                                                 </Border>
                                             </Grid>
+
+                                            <!-- ============ 弹幕描边四档 ============
+                                                 ★ 「重墨」与「描边」是两档而不是一个开关: 用户要的是
+                                                   "外圈要多粗"可选 —— 重墨明显更粗, 描边细一档。
+                                                 ★ 「45°投影」不加外圈, 只在右下压一道硬阴影;
+                                                   「关」回到纯文字(与新增本设置之前逐像素一致)。
+                                                 ★ 四个 Border 由 OnDanmakuEffectClick 处理, 代码在
+                                                   UpdateDanmakuEffectChips 里按当前设置标 Tag="selected"。 -->
+                                            <Border Height="1" Margin="0,14,0,10" Background="#1FFFFFFF" />
+                                            <TextBlock Text="弹幕描边" Style="{StaticResource DanmakuRowLabelStyle}" />
+                                            <WrapPanel Margin="0,8,0,0">
+                                                <Border x:Name="DanmakuEffectHeavyChip"
+                                                        Style="{StaticResource DanmakuEffectChipStyle}"
+                                                        PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
+                                                        ToolTip="重墨(默认): 加粗的深色外圈, 压在亮画面上最清楚">
+                                                    <TextBlock Text="重墨" Style="{StaticResource DanmakuEffectChipTextStyle}" />
+                                                </Border>
+                                                <Border x:Name="DanmakuEffectOutlineChip"
+                                                        Style="{StaticResource DanmakuEffectChipStyle}"
+                                                        PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
+                                                        ToolTip="描边: 细深色外圈, 比重墨轻一档">
+                                                    <TextBlock Text="描边" Style="{StaticResource DanmakuEffectChipTextStyle}" />
+                                                </Border>
+                                                <Border x:Name="DanmakuEffectShadowChip"
+                                                        Style="{StaticResource DanmakuEffectChipStyle}"
+                                                        PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
+                                                        ToolTip="45°投影: 不加外圈, 只在右下压一道硬阴影">
+                                                    <TextBlock Text="投影" Style="{StaticResource DanmakuEffectChipTextStyle}" />
+                                                </Border>
+                                                <Border x:Name="DanmakuEffectOffChip"
+                                                        Style="{StaticResource DanmakuEffectChipStyle}"
+                                                        PreviewMouseLeftButtonDown="OnDanmakuEffectClick"
+                                                        ToolTip="关: 纯文字, 不描边不投影">
+                                                    <TextBlock Text="关" Style="{StaticResource DanmakuEffectChipTextStyle}" />
+                                                </Border>
+                                            </WrapPanel>
                                         </StackPanel>
                                     </Border>
                                 </Popup>

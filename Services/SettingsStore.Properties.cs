@@ -210,7 +210,17 @@ public partial class SettingsStore
     /// ★ 与 AppSettings.DanmakuPillBackground 是**读写契约**, 两处必须一致。
     /// ★ 老配置缺这个字段 → 反序列化保持属性初始化值 → 自动落到默认(开), 不需要版本兼容。
     /// </summary>
-    public bool DanmakuPillBackground { get; set; } = true;
+    /// ★ 2026-12-14 用户定稿默认配置: **关**(默认改用「重墨」描边, 不再垫胶囊)。
+    public bool DanmakuPillBackground { get; set; } = false;
+
+    /// <summary>
+    /// 弹幕文字的墨色效果(重墨 / 描边 / 45°投影 / 关)。
+    ///
+    /// ★ 默认「描边」: 初始化值引用 DanmakuTextEffects.Default ⇒ 老配置缺字段时反序列化
+    ///   保留初始化值, 自动落到默认, 不需要版本兼容代码。
+    /// ★ 与 AppSettings.DanmakuTextEffect 是**读写契约**, 两处必须一致。
+    /// </summary>
+    public DanmakuTextEffect DanmakuTextEffect { get; set; } = DanmakuTextEffects.Default;
 
     // ------------------------------------------------------------ 列表屏蔽(FilterService)
 
