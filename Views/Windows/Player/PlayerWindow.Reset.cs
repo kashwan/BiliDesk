@@ -99,6 +99,8 @@ public partial class PlayerWindow : FluentWindow
         // ★ PlayVideoAndFocusComment 会在本方法**之后**重新写入, 不会被这里误清。
         _pendingFocusRpid = 0;
         _pendingFocusRootRpid = 0;
+        // 链接里 ?p=N 指定的分P 同属"这一片": PlayVideoCore 会在本方法之后重新写入。
+        _pendingPage = 0;
         // 评论翻页状态属于"上一条视频": 游标必须清, 否则新片会拿旧游标去要第二页,
         // 拿回来的是别人家评论。失败标记/防重入闸也一起复位。
         // ★ 代次 +1: 上一条视频在途的首屏/翻页请求回来时必须被丢弃。
@@ -491,6 +493,9 @@ public partial class PlayerWindow : FluentWindow
         // 消息页「定位评论」的目标(2026-12-04): 属于"这一条视频", 换片必须清;
         //   PlayVideoAndFocusComment 在 ResetForNewMedia **之后**重新写入。
         nameof(_pendingFocusRpid), nameof(_pendingFocusRootRpid),
+        // 链接 ?p=N 指定的分P 序号(2026-12-13): 属于"这一片", 换片必须清 ——
+        // 留着会把下一条视频莫名播到第 N 个 P。
+        nameof(_pendingPage),
         // 长按快进的状态与 _longPressFired 同类(都是"这一次手势"的瞬时态): 换片必须复位。
         // ★ _rateBeforeFastForward 也登记在这里 —— 它决定"松手恢复到几倍速",
         //   不跟着换片复位的话, 新片子的第一次长按会恢复到上一片记下的速率。
