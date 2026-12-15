@@ -602,6 +602,41 @@
                Border 不捕获鼠标 ⇒ 弹层自己的捕获交接不再被打断, 点击正常、别处也正常。
              ★ 观感照抄 PlayerTextBtn(半透明黑底 + 细白边 + 圆角), 因为它俩挨着放,
                长得不一样会像是两种东西。 -->
+        <!-- 弹幕弹层里的「描边」四档。
+             ★ 仍然是 **Border 而不是 RadioButton/Button** —— 理由与 DanmakuPillToggleStyle 相同:
+               弹层 StaysOpen=False, ButtonBase 按下会抢鼠标捕获, 点击永远完不成、还会把捕获锁在自己身上。
+               选中态靠代码标 Tag="selected", 再由触发器上色。
+             ★ 触发器顺序: 悬停在前、选中在后 ⇒ 选中项悬停时不会被"变淡"的底色盖掉。 -->
+        <Style x:Key="DanmakuEffectChipStyle" TargetType="Border">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1AFFFFFF" />
+                </Trigger>
+                <Trigger Property="Tag" Value="selected">
+                    <Setter Property="Background" Value="#33FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 四档按钮里的文字。★ BasedOn={x:Null}: 全局隐式 TextBlock 样式带了 Foreground,
+             不摘掉的话 DataTrigger 换色会被隐式样式的 Setter 压过。 -->
+        <Style x:Key="DanmakuEffectChipTextStyle" TargetType="TextBlock" BasedOn="{x:Null}">
+            <Setter Property="FontSize" Value="{DynamicResource Fs110}" />
+            <Setter Property="Foreground" Value="#99FFFFFF" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Border}}"
+                             Value="selected">
+                    <Setter Property="Foreground" Value="#F2FFFFFF" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="DanmakuPillToggleStyle" TargetType="Border">
             <Setter Property="Background" Value="#40000000" />
             <!-- 与控制栏按钮保持一致: 去描边 -->

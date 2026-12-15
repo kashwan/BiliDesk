@@ -24,6 +24,21 @@ public partial class SettingsStore
     /// 改"显示相关视频"并落盘。
     /// ★ 需要广播: 已经打开的播放器要立即隐藏 / 重新加载相关视频, 不能等下一次换片。
     /// </summary>
+    /// <summary>
+    /// 改骨架屏动效档位并落盘。
+    ///
+    /// ★ 不广播事件: 每个 <see cref="Views.Controls.SkeletonHost"/> 在"该不该播动效"时
+    ///   现读本属性(<c>SkeletonPolicy.ShouldAnimate(Svc.Settings.SkeletonMotionMode, ...)</c>),
+    ///   下一次显形/呼吸重启就自动生效 —— 骨架只存在于加载期间(通常一两秒),
+    ///   为了"改设置的瞬间连正在跑的那一轮呼吸也换档"去维护一个全局订阅表不值得。
+    /// </summary>
+    public void SetSkeletonMotionMode(SkeletonMotionMode mode)
+    {
+        if (SkeletonMotionMode == mode) return;
+        SkeletonMotionMode = mode;
+        Save();
+    }
+
     public void SetShowRelatedVideos(bool value)
     {
         if (ShowRelatedVideos == value) return;

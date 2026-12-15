@@ -495,4 +495,51 @@ public partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDefaultFont));
         _resetFontCommand?.RaiseCanExecuteChanged();
     }
+    // ----------------- 骨架屏动效 -----------------
+
+    /// <summary>
+    /// 骨架屏占位动效是否跟随系统「动画效果」(默认)。
+    ///
+    /// ★ 三档做成三颗 RadioButton(与「窗口背景材质」「主题色来源」同一套 SegmentRadioStyle),
+    ///   这个坑在 IsMaterialNone 那组已经踩过并写在注释里, 这里照抄同一套写法。
+    /// </summary>
+    public bool IsSkeletonMotionFollowSystem
+    {
+        get => Svc.Settings.SkeletonMotionMode == SkeletonMotionMode.FollowSystem;
+        set { if (!value || IsSkeletonMotionFollowSystem) return; ApplySkeletonMotion(SkeletonMotionMode.FollowSystem); }
+    }
+
+    /// <summary>骨架动效: 总是播放(系统关掉动画时也播)。</summary>
+    public bool IsSkeletonMotionAlways
+    {
+        get => Svc.Settings.SkeletonMotionMode == SkeletonMotionMode.Always;
+        set { if (!value || IsSkeletonMotionAlways) return; ApplySkeletonMotion(SkeletonMotionMode.Always); }
+    }
+
+    /// <summary>骨架动效: 从不播放(骨架静止显形, 也不做淡出)。</summary>
+    public bool IsSkeletonMotionNever
+    {
+        get => Svc.Settings.SkeletonMotionMode == SkeletonMotionMode.Never;
+        set { if (!value || IsSkeletonMotionNever) return; ApplySkeletonMotion(SkeletonMotionMode.Never); }
+    }
+
+    /// <summary>当前档位的说明(用户一眼知道选了会怎样)。</summary>
+    public string SkeletonMotionHint => Svc.Settings.SkeletonMotionMode switch
+    {
+        SkeletonMotionMode.Always => "加载时占位块持续呼吸, 即使系统已关闭动画效果",
+        SkeletonMotionMode.Never => "占位块静止显示, 不做呼吸也不做淡出 —— 最省电, 适合低配机",
+        _ => Svc.Settings.SkeletonMotionMode == SkeletonMotionMode.FollowSystem
+             ? "跟随系统「辅助功能 → 视觉效果 → 动画效果」开关; 系统关掉时占位块静止"
+             : "跟随系统「动画效果」开关",
+    };
+
+    private void ApplySkeletonMotion(SkeletonMotionMode mode)
+    {
+        Svc.Settings.SetSkeletonMotionMode(mode);
+        // 组里被取消选中的那两项也要跟着刷新
+        OnPropertyChanged(nameof(IsSkeletonMotionFollowSystem));
+        OnPropertyChanged(nameof(IsSkeletonMotionAlways));
+        OnPropertyChanged(nameof(IsSkeletonMotionNever));
+        OnPropertyChanged(nameof(SkeletonMotionHint));
+    }
 }

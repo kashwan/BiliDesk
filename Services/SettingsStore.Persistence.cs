@@ -265,6 +265,9 @@ public partial class SettingsStore
         // 显示相关视频(2026-11-14): 老配置缺字段 ⇒ AppSettings 的初始化值 true(保持原有行为)。
         ShowRelatedVideos = s.ShowRelatedVideos;
 
+        // 骨架屏动效档位: 老配置缺字段 ⇒ AppSettings 的初始化值 FollowSystem。
+        SkeletonMotionMode = s.SkeletonMotionMode;
+
         // 详情栏展开把手(2026-11-28): 老配置缺字段 ⇒ AppSettings 的初始化值 true(默认开启)。
         ShowInfoExpandGrip = s.ShowInfoExpandGrip;
 
@@ -566,6 +569,7 @@ public partial class SettingsStore
         AutoResume = AutoResume,
         OpenVideoOnComments = OpenVideoOnComments,
         ShowRelatedVideos = ShowRelatedVideos,
+        SkeletonMotionMode = SkeletonMotionMode,
         ShowInfoExpandGrip = ShowInfoExpandGrip,
         ThreadClickOpensCard = ThreadClickOpensCard,
         AutoPlayNext = AutoPlayNext,
