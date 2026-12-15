@@ -214,14 +214,25 @@ gh workflow run build-release --repo kashwan/BiliDesk `
   -f prerelease=true `
   -f app_version=1.9.1 `
   -f sync_note="无上游同步" `
-  -f notes="实机验证重点：…"
+  -f notes="面向用户的变更要点（几条 bullet）"
 ```
+
+### 发布说明（`notes`）怎么写
+
+**Release 正文只写用户看得懂的变更要点**，几条 bullet 就够（新功能 / 行为变化 / 修了什么）。
+
+不要写进 Release：实机验证清单、SHA-256、CI 运行号与测试条数、上游提交 sha 与移植取舍、
+架构或代码位置。这些的落点是 `CHANGELOG.md`、commit message 与本文档 ——
+Release 说明写长了等于没人看。
+
+模板里固定不变的（版本号、内核与 AVX2 要求、.NET 运行时、provenance 指向）由
+`release.yml` 自动带，`notes` 里不必重复；细节类信息收在正文的折叠块 `打包信息` 里。
 
 发布后核对：
 
 1. `gh run watch <id> --exit-status` 全绿（package + release 两个 job）
 2. Release 里的 `BiliDesk-1.9.1-setup.exe` 与 `libmpv-provenance.json` 都在
-3. 下载安装包算 SHA-256，写进 Release 说明
+3. `Release` 正文的变更要点与 `CHANGELOG.md` 对应版本的摘要一致
 4. 核对 provenance 里的 mpv / FFmpeg 版本与安装包内 `THIRD-PARTY-NOTICES.txt` 一致
 
 > 版本号是 `1.9.1`、tag 是 `v1.9.1-mpv-pre-…` 时，`build-package.yml` 会跳过 tag 一致性检查

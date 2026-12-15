@@ -64,20 +64,23 @@ jobs:
           name: BiliDesk ${{ inputs.app_version }} · mpv 分支 ${{ inputs.tag }}
           prerelease: ${{ inputs.prerelease }}
           body: |
-            这是 BiliDesk 的 mpv 分支版本，基于 [`ABING1111/BiliDesk`](https://github.com/ABING1111/BiliDesk)。
-
-            - 程序版本：`${{ inputs.app_version }}`（安装器与「关于」页显示的就是这个版本）
-            - 版本标签：`${{ inputs.tag }}`（与程序版本一致即正式版；带 `-mpv-pre-` 后缀的是预发布）
-            - 同步说明：${{ inputs.sync_note }}
-            - 播放内核：libmpv（已移除 VLC）；使用 shinchiro x86-64-v3 / AVX2 构建，需要 CPU 支持 AVX2
-            - 功能与快捷键：https://github.com/kashwan/BiliDesk/tree/mpv-core#-功能特性
-            - 架构与开发说明：https://github.com/kashwan/BiliDesk/tree/mpv-core/docs
+            BiliDesk `${{ inputs.app_version }}` · mpv 分支（基于 [`ABING1111/BiliDesk`](https://github.com/ABING1111/BiliDesk)）
 
             ${{ inputs.notes }}
 
-            安装包需要 .NET 10+ 桌面运行时，安装器会自动检测并引导下载；默认关闭自动更新，可在设置中开启。
+            **安装**：需要 .NET 10+ 桌面运行时，安装器会自动检测并引导下载；自动更新默认关闭，可在设置中开启。
+            播放内核 libmpv（已移除 VLC，shinchiro x86-64-v3 构建，需 CPU 支持 AVX2）。
 
-            实际打包用的 libmpv / FFmpeg 版本见附件 `libmpv-provenance.json`。
+            <details>
+            <summary>打包信息</summary>
+
+            - 版本标签：`${{ inputs.tag }}`
+            - 上游同步：${{ inputs.sync_note }}
+            - libmpv / FFmpeg 版本：见附件 `libmpv-provenance.json`
+            - 功能与快捷键：https://github.com/kashwan/BiliDesk/tree/mpv-core#-功能特性
+            - 架构与开发：https://github.com/kashwan/BiliDesk/tree/mpv-core/docs
+
+            </details>
           files: |
             dist/BiliDesk-*-setup.exe
             dist/libmpv-provenance.json
