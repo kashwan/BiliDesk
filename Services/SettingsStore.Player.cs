@@ -269,6 +269,48 @@ public partial class SettingsStore
     }
 
     /// <summary>
+    /// 记录图片查看器窗口大小与位置并落盘。规则与
+    /// <see cref="SetMainWindowPlacement"/> 完全一致: DIP 取整、坏尺寸丢弃、坏坐标沿用旧值,
+    /// 不做 0/负数的"清空"。
+    ///
+    /// ★ 没有"记住窗口大小"开关: 查看器的诉求就是"别再每次全屏", 加开关只会多一个要解释的概念。
+    /// </summary>
+    public void SetImageViewerWindowPlacement(double width, double height, double left, double top)
+    {
+        if (!double.IsFinite(width) || !double.IsFinite(height)) return;
+
+        var w = (int)Math.Round(width);
+        var h = (int)Math.Round(height);
+        if (!IsValidPlayerWindowSize(w, ImageViewerWindowMinWidth, PlayerWindowMaxWidth)) return;
+        if (!IsValidPlayerWindowSize(h, ImageViewerWindowMinHeight, PlayerWindowMaxHeight)) return;
+
+        int? x = double.IsFinite(left) ? (int)Math.Round(left) : null;
+        int? y = double.IsFinite(top) ? (int)Math.Round(top) : null;
+        if (!IsValidPlayerWindowPos(x, y)) { x = ImageViewerWindowLeft; y = ImageViewerWindowTop; }
+
+        if (ImageViewerWindowWidth == w && ImageViewerWindowHeight == h
+            && ImageViewerWindowLeft == x && ImageViewerWindowTop == y) return;
+
+        ImageViewerWindowWidth = w;
+        ImageViewerWindowHeight = h;
+        ImageViewerWindowLeft = x;
+        ImageViewerWindowTop = y;
+        Save();
+    }
+
+    /// <summary>
+    /// 记录"关闭图片查看器时是不是最大化", 并落盘。
+    /// ★ 与 <see cref="SetImageViewerWindowPlacement"/> 分开一个方法, 理由同
+    ///   <see cref="SetPlayerWindowMaximized"/>: 最大化状态和几何是两次独立判断。
+    /// </summary>
+    public void SetImageViewerWindowMaximized(bool value)
+    {
+        if (ImageViewerWindowMaximized == value) return;
+        ImageViewerWindowMaximized = value;
+        Save();
+    }
+
+    /// <summary>
     /// 设置网络缓冲并落盘。夹回 300~3000 —— 手改配置可能塞进 0 或十万,
     /// 前者等于关掉缓冲(必卡), 后者白占内存。
     /// </summary>

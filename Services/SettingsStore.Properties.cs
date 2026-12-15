@@ -523,4 +523,29 @@ public partial class SettingsStore
 
     /// <summary>上一次主界面窗口左上角的 Y(DIP; null = 还没记过, 保持 CenterScreen 居中)</summary>
     public int? MainWindowTop { get; set; }
+
+    // ------------------------------------------------------------ 图片查看器窗口几何
+
+    /// <summary>
+    /// 上一次图片查看器窗口的宽度(DIP; 0 = 还没记过, 用 XAML 默认 1120)。
+    /// ★ 与 <see cref="Models.AppSettings.ImageViewerWindowWidth"/> 是读写契约。
+    /// </summary>
+    public int ImageViewerWindowWidth { get; set; }
+
+    /// <summary>上一次图片查看器窗口的高度(DIP; 0 = 还没记过, 用 XAML 默认 760)。契约同上。</summary>
+    public int ImageViewerWindowHeight { get; set; }
+
+    /// <summary>上一次图片查看器窗口左上角的 X(DIP; null = 还没记过, 保持 CenterOwner 居中)。契约同 <see cref="PlayerWindowLeft"/>。</summary>
+    public int? ImageViewerWindowLeft { get; set; }
+
+    /// <summary>上一次图片查看器窗口左上角的 Y(DIP; null = 还没记过, 保持居中)</summary>
+    public int? ImageViewerWindowTop { get; set; }
+
+    /// <summary>
+    /// 上次关闭图片查看器时窗口是否处于最大化(默认 false)。
+    /// ★ 与几何分开存: 尺寸与状态是两次独立判断, 合并会让"尺寸没变"吞掉状态变化
+    ///   (与 <see cref="PlayerWindowMaximized"/> 同一套理由)。
+    /// ★ 与 <see cref="Models.AppSettings.ImageViewerWindowMaximized"/> 是读写契约。
+    /// </summary>
+    public bool ImageViewerWindowMaximized { get; set; }
 }

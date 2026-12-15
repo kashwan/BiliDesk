@@ -325,6 +325,20 @@ public partial class SettingsStore
         MainWindowLeft = hasMainWindowPos ? s.MainWindowLeft : null;
         MainWindowTop = hasMainWindowPos ? s.MainWindowTop : null;
 
+        // 图片查看器窗口几何(2026-12-13): 老配置没有这五个字段 ⇒ 0/null/false = "还没记过",
+        // 首开按 XAML 的 1120×760 居中, 与属性初始化值一致, 不需要版本兼容。
+        // ★ 清洗规则与上面两个窗口逐条对齐: 坏尺寸归 0(用默认), 坏坐标归 null(保持居中)。
+        ImageViewerWindowWidth =
+            IsValidPlayerWindowSize(s.ImageViewerWindowWidth, ImageViewerWindowMinWidth, PlayerWindowMaxWidth)
+                ? s.ImageViewerWindowWidth : 0;
+        ImageViewerWindowHeight =
+            IsValidPlayerWindowSize(s.ImageViewerWindowHeight, ImageViewerWindowMinHeight, PlayerWindowMaxHeight)
+                ? s.ImageViewerWindowHeight : 0;
+        var hasImageViewerPos = IsValidPlayerWindowPos(s.ImageViewerWindowLeft, s.ImageViewerWindowTop);
+        ImageViewerWindowLeft = hasImageViewerPos ? s.ImageViewerWindowLeft : null;
+        ImageViewerWindowTop = hasImageViewerPos ? s.ImageViewerWindowTop : null;
+        ImageViewerWindowMaximized = s.ImageViewerWindowMaximized;
+
         // 网络缓冲: 老配置缺字段 ⇒ AppSettings 的初始化值 1000(与旧版一致)。
         // ★ 这里仍要夹取: 手改配置可能塞进 0(等于关掉缓冲)或十万(白占内存)。
         // ★ 0 不能直接 Math.Clamp 成 300 —— 那会把"坏了的值"悄悄推进最容易卡的那一档。
@@ -563,6 +577,11 @@ public partial class SettingsStore
         MainWindowHeight = MainWindowHeight,
         MainWindowLeft = MainWindowLeft,
         MainWindowTop = MainWindowTop,
+        ImageViewerWindowWidth = ImageViewerWindowWidth,
+        ImageViewerWindowHeight = ImageViewerWindowHeight,
+        ImageViewerWindowLeft = ImageViewerWindowLeft,
+        ImageViewerWindowTop = ImageViewerWindowTop,
+        ImageViewerWindowMaximized = ImageViewerWindowMaximized,
         NetworkCachingMs = NetworkCachingMs,
         AutoBufferPolicy = AutoBufferPolicy,
         HwdecMode = HwdecMode,

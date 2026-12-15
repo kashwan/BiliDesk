@@ -47,6 +47,16 @@ public partial class SettingsStore
     /// </summary>
     public const int PlayerWindowPosLimit = 100000;
 
+    /// <summary>
+    /// 图片查看器窗口记忆尺寸的合法下限(与 ImagePreviewWindow.xaml 的 MinWidth/MinHeight 一致)。
+    /// ★ 上限直接复用播放器那组(<see cref="PlayerWindowMaxWidth"/> / <see cref="PlayerWindowMaxHeight"/>)
+    ///   与 <see cref="PlayerWindowPosLimit"/>: 两个窗口的合法区间本来就一样, 各写一份只会漂移。
+    /// </summary>
+    public const int ImageViewerWindowMinWidth = 480;
+
+    /// <inheritdoc cref="ImageViewerWindowMinWidth"/>
+    public const int ImageViewerWindowMinHeight = 340;
+
 
     /// <summary>设置变更通知(播放器等运行中的界面据此同步)</summary>
     public event Action? DanmakuSettingsChanged;
