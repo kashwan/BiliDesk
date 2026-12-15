@@ -637,6 +637,26 @@
             </Style.Triggers>
         </Style>
 
+        <!-- 发弹幕面板里的「发送」按钮(Border 版)。
+             ★★ 不能用 Button: ButtonBase 在按下时会 CaptureMouse(), 与播放器的视频浮层
+                输入链冲突 —— 实测 Click 永远不触发(只有 Enter 能发), 捕获还会卡住整窗输入。
+                Border 不捕获鼠标; 发送只看"按下"这一个动作, 视觉照抄 AccentButtonStyle。 -->
+        <Style x:Key="DanmakuSendPostBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45" />
+                    <Setter Property="Cursor" Value="Arrow" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="DanmakuPillToggleStyle" TargetType="Border">
             <Setter Property="Background" Value="#40000000" />
             <!-- 与控制栏按钮保持一致: 去描边 -->
