@@ -713,6 +713,9 @@ public partial class PlayerWindow : FluentWindow
         nameof(_reportedIsPlaying),
         // 字幕导出已有当前轨快照, 可能跨片保存。防重入闸由导出自己的 finally 收尾。
         nameof(_subtitleExporting),
+        // 点弹幕空降时间点的时刻(TickCount64): 只用于"600ms 内别让激活点击补偿
+        //   再补一次播放/暂停"。跨片保留无害 —— 它自带 600ms 时间窗, 换片时早就过期了。
+        nameof(_danmakuSeekHandledAt),
         // 背景材质的三个 resize 闸(见 VideoArea.cs): 全部挂在**窗口尺寸**上, 与片源无关。
         //   _backdropSuspendQueued 是"已排一次延迟停材质"的合并标记(回调自己复位);
         //   _backdropResizeArmed 是"首次定位已结束"的一次性闸门(只在 OnLoaded 后置 true);

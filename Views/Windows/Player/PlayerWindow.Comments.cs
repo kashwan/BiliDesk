@@ -27,6 +27,28 @@ namespace BiliDesk.Views;
 public partial class PlayerWindow : FluentWindow
 {
 
+    // ------------------------------------------------------------ 评论区的空降时间点
+
+    /// <summary>
+    /// 挂上"点了评论正文里的空降时间点 → 跳到对应位置"。
+    ///
+    /// ★ 路由事件在**窗口级**挂一次就覆盖了右栏列表 / 评论详情 / 楼中楼 / 卡片模板里的
+    ///   全部 <see cref="CommentText"/> —— 逐处给 XAML 挂事件共七处, 必漏。
+    /// ★ 由构造函数调用(见 PlayerWindow.Ctor.cs), 与其它 AddHandler 同一时机。
+    /// </summary>
+    private void HookCommentTimestampJump()
+    {
+        AddHandler(CommentText.TimestampJumpEvent,
+            new EventHandler<TimestampJumpEventArgs>(OnCommentTimestampJump));
+    }
+
+    private void OnCommentTimestampJump(object? sender, TimestampJumpEventArgs e)
+    {
+        if (e.Handled || _closing) return;
+        e.Handled = true;
+        SeekToTimestamp(e.Milliseconds);
+    }
+
     // ===== 评论翻页: 补页 / 分批上屏 / 排序回退 =====
 
     // ------------------------------------------------------------ 评论翻页(2026-11-08, issue #55)

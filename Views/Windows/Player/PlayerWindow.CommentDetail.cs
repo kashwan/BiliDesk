@@ -48,6 +48,9 @@ public partial class PlayerWindow : FluentWindow
         if (VisualTreeUtil.FindAncestor<System.Windows.Documents.Hyperlink>(
                 e.OriginalSource as DependencyObject) != null)
             return;
+        // ★ 点在楼中楼预览的**空降时间点**上: 那是"跳转", 同理让路。
+        //   时间点是普通 Run(不是 Hyperlink), 只能按标记认。
+        if (CommentText.IsTimestampElement(e.OriginalSource as DependencyObject)) return;
         // ★ 拖选正文后松手不算"点框"(预览里的 CommentText 是可拖选的 RichTextBox)。
         if (_replyBoxPressPoint is { } down && e.GetPosition(this) is var up
             && (Math.Abs(up.X - down.X) > ReplyBoxClickTolerance

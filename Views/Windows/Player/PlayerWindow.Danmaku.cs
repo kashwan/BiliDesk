@@ -440,6 +440,13 @@ public partial class PlayerWindow : FluentWindow
         public double Width;
         /// <summary>true = 顶部/底部固定弹幕(不动横向, 只按时间淡出)</summary>
         public bool IsFixed;
+
+        /// <summary>
+        /// 这条弹幕正文里的空降时间点(毫秒, null = 没有)。点击命中后跳到这里。
+        /// ★ 记在"在飞条目"上而不是 Border.Tag: 命中判定本来就是按在飞条目算几何的,
+        ///   放一起时生命周期天然一致(弹幕离场时随条目一起丢掉)。
+        /// </summary>
+        public long? TimestampMs;
     }
 
     // 顶部/底部固定弹幕的占用时间表(避免固定在同一个位置互相压住)
@@ -862,13 +869,39 @@ public partial class PlayerWindow : FluentWindow
             RenderTransform = new TranslateTransform(0, 0),
             Child = new TextBlock
             {
-                Text = text,
                 Foreground = DanmakuBrush(color),
                 FontSize = _danmakuFontSize,
                 // 跟随全局界面字体(2026-11-14): 弹幕层不跟窗口继承走, 必须显式设(见 _danmakuFont)
                 FontFamily = _danmakuFont
             }
         };
+
+        // ★ 空降时间点: 弹幕正文里写了 "03:45" 这类时间点时, 点这条弹幕就跳到那个位置
+        //   (命中判定见 HitDanmakuTimestamp)。直播不参与: 直播的时间轴不是从 0 开始、也不可 seek。
+        var timestamp = default(TimestampParser.TimestampSpan);
+        var hasTimestamp = !_isLive && TimestampParser.TryFindFirst(text, out timestamp);
+        var danmakuText = (TextBlock)border.Child;
+        if (hasTimestamp)
+        {
+            // 时间点那截单独着色 + 下划线: 弹幕层 IsHitTestVisible=False, 没有这层视觉提示
+            // 用户根本不知道它能点。
+            if (timestamp.Start > 0)
+                danmakuText.Inlines.Add(new System.Windows.Documents.Run(text[..timestamp.Start]));
+            danmakuText.Inlines.Add(new System.Windows.Documents.Run(
+                text.Substring(timestamp.Start, timestamp.Length))
+            {
+                Foreground = DanmakuTimestampBrush,
+                FontWeight = FontWeights.SemiBold,
+                TextDecorations = TextDecorations.Underline
+            });
+            var tail = timestamp.Start + timestamp.Length;
+            if (tail < text.Length)
+                danmakuText.Inlines.Add(new System.Windows.Documents.Run(text[tail..]));
+        }
+        else
+        {
+            danmakuText.Text = text;
+        }
 
         if (_danmakuPill)
         {
@@ -892,11 +925,13 @@ public partial class PlayerWindow : FluentWindow
 
         if (mode == 5 || mode == 4)
         {
-            RenderFixed(border, mode, currentSeconds);
+            RenderFixed(border, mode, currentSeconds,
+                hasTimestamp ? timestamp.Milliseconds : null);
         }
         else
         {
-            RenderRolling(border, width, currentSeconds);
+            RenderRolling(border, width, currentSeconds,
+                hasTimestamp ? timestamp.Milliseconds : null);
         }
     }
 
@@ -957,6 +992,73 @@ public partial class PlayerWindow : FluentWindow
         return brush;
     }
 
+    /// <summary>
+    /// 弹幕正文里「空降时间点」那一截的颜色。
+    /// ★ 金色 + 下划线: 弹幕本身可以是任意颜色, 只靠颜色区分不出来; 下划线才是
+    ///   "这一截能点"的主信号。
+    /// </summary>
+    private static readonly Brush DanmakuTimestampBrush = MakeFrozen(Color.FromRgb(0xFF, 0xD5, 0x66));
+
+    /// <summary>
+    /// 点(或悬停)在带空降时间点的弹幕上时, 返回要跳转的毫秒; 没命中返回 null。
+    ///
+    /// ★ 为什么不能靠 WPF 命中测试: 弹幕层 <c>DanmakuCanvas</c> 是
+    ///   <c>IsHitTestVisible=False</c> —— 它绝不能截走视频区手势(单击暂停/双击全屏/长按快进),
+    ///   子元素因此也一样收不到鼠标事件。这里改为按**几何**判定:
+    ///   每条在飞弹幕的位置都能用 <see cref="UIElement.TranslatePoint"/> 算出来, 它会把
+    ///   Canvas.Left/Top 与 RenderTransform 的位移一起算进去, 和屏幕上看到的位置一致。
+    /// ★ 只对带时间点的弹幕做几何计算(绝大多数弹幕直接跳过), 鼠标移动时开销可忽略。
+    /// ★ 命中范围取**整条弹幕**(不是只取数字那几像素): 弹幕在动, 要求点中 "03:45" 这几个字
+    ///   太难; 整条可点的观感与"点这条弹幕"一致, 也够精确。
+    /// </summary>
+    private long? HitDanmakuTimestamp(Point pointInVideoArea)
+    {
+        if (_closing || _isLive || _flying.Count == 0 || VideoAreaRoot == null) return null;
+
+        // 倒序遍历: 后加入的画在上层, 与视觉叠放顺序一致
+        for (var i = _flying.Count - 1; i >= 0; i--)
+        {
+            var f = _flying[i];
+            if (f.TimestampMs is not { } milliseconds) continue;
+            // 固定弹幕淡出到几乎看不见时不该还能点
+            if (f.Element.Opacity < 0.25) continue;
+
+            var size = f.Element.RenderSize;
+            if (size.Width <= 0 || size.Height <= 0) continue;
+
+            Point origin;
+            try { origin = f.Element.TranslatePoint(new Point(0, 0), VideoAreaRoot); }
+            catch { continue; }   // 元素正在离场/已脱离可视树
+
+            if (pointInVideoArea.X < origin.X || pointInVideoArea.X > origin.X + size.Width) continue;
+            if (pointInVideoArea.Y < origin.Y || pointInVideoArea.Y > origin.Y + size.Height) continue;
+            return milliseconds;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 指针悬停在带空降时间点的弹幕上时给手型。
+    /// ★ 只改写"箭头 / 手型"这两种状态: 缩放带上的 SizeWE 之类指针不能被覆盖,
+    ///   否则贴边拖动时指针会乱跳; 控制栏自动隐藏时(光标为 None)也不能碰。
+    /// </summary>
+    private void UpdateDanmakuTimestampCursor(Point pointInVideoArea)
+    {
+        if (_closing || _controlsHidden || VideoAreaRoot == null) return;
+
+        var cursor = VideoAreaRoot.Cursor;
+        if (!ReferenceEquals(cursor, Cursors.Arrow) && !ReferenceEquals(cursor, Cursors.Hand)) return;
+
+        VideoAreaRoot.Cursor = HitDanmakuTimestamp(pointInVideoArea) != null
+            ? Cursors.Hand
+            : Cursors.Arrow;
+    }
+
+    /// <summary>刚刚(600ms 内)是不是由"点弹幕时间点"消费过按下 —— 激活点击补偿必须让位。</summary>
+    private bool JustHandledDanmakuSeek()
+        => _danmakuSeekHandledAt >= 0 && Environment.TickCount64 - _danmakuSeekHandledAt < 600;
+
     private static Brush MakeFrozen(Color c)
     {
         var b = new SolidColorBrush(c);
@@ -970,7 +1072,8 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 这里**不起任何 WPF 动画**, 只把这条弹幕登记进 <see cref="_flying"/>,
     ///   位置由 <see cref="OnDanmakuRendering"/> 按视频时钟每帧算。理由见 _flying 的说明。
     /// </summary>
-    private void RenderRolling(Border border, double width, double currentSeconds)
+    private void RenderRolling(Border border, double width, double currentSeconds,
+        long? timestampMs = null)
     {
         var lane = AllocateRollingLane(width, currentSeconds);
         if (lane < 0)
@@ -998,11 +1101,13 @@ public partial class PlayerWindow : FluentWindow
             SpawnClock = currentSeconds,
             TotalSeconds = _danmakuScrollSeconds,
             Width = width,
+            TimestampMs = timestampMs,
         });
     }
 
     /// <summary>顶部/底部固定弹幕: 居中停留数秒后淡出(透明度同样由视频时钟算, 不用动画)</summary>
-    private void RenderFixed(Border border, int mode, double currentSeconds)
+    private void RenderFixed(Border border, int mode, double currentSeconds,
+        long? timestampMs = null)
     {
         var canvasWidth = DanmakuCanvas.ActualWidth;
         var canvasHeight = DanmakuCanvas.ActualHeight * _danmakuAreaRatio;
@@ -1038,6 +1143,7 @@ public partial class PlayerWindow : FluentWindow
             SpawnClock = currentSeconds,
             TotalSeconds = _danmakuFixedSeconds,
             IsFixed = true,
+            TimestampMs = timestampMs,
         });
     }
 

@@ -255,6 +255,26 @@ public partial class PlayerWindow : FluentWindow
             }
             return;
         }
+        // ★★ 点在带「空降时间点」的弹幕上 ⇒ 直接跳到那个位置。
+        //   必须排在正常手势起步之前 —— 否则这一次按下还会启动单击(暂停)/ 长按(快进),
+        //   松手时视频先暂停再被 seek, 用户会看到"卡一下"。
+        //   ★ 不起步(_videoGestureActive=false) ⇒ 随后的 Up 会被当成"弹层余波"丢掉,
+        //     不会再多排一次播放/暂停。
+        if (!_isLive && HitDanmakuTimestamp(e.GetPosition(VideoAreaRoot)) is { } jumpMs)
+        {
+            _videoGestureActive = false;
+            _singleClickTimer?.Stop();
+            _longPressTimer?.Stop();
+            // ★★ 必须撕掉"激活点击补偿"(见 PlayerWindow.VideoArea.cs 的 OnOverlayActivated):
+            //   从别的程序切回来时, 这一下点击会先激活覆盖层窗口 —— 补偿计时器已经起跑,
+            //   40ms 后看到"左键已松开"就会补一次播放/暂停。
+            //   激活也可能发生在我们这一句**之后**, 所以还要记时刻, 让补偿的两个入口都放行。
+            _danmakuSeekHandledAt = Environment.TickCount64;
+            StopActivationClickCompensation();
+            e.Handled = true;
+            SeekToTimestamp(jumpMs);
+            return;
+        }
         // 正常手势起步 ⇒ 撤掉"激活点击补偿"(见 PlayerWindow.VideoArea.cs 的 OnOverlayActivated)
         StopActivationClickCompensation();
         // 记下"这一下是我起的" —— Up 里靠它识别弹层余波
@@ -486,6 +506,8 @@ public partial class PlayerWindow : FluentWindow
         else _controlsHideTimer?.Stop();
         // 靠近窗口边缘时把指针换成缩放箭头(见 UpdateVideoAreaResizeCursor)
         UpdateVideoAreaResizeCursor();
+        // 悬停在带空降时间点的弹幕上时换成手型(见 UpdateDanmakuTimestampCursor)
+        UpdateDanmakuTimestampCursor(e.GetPosition(VideoAreaRoot));
     }
 
     /// <summary>
