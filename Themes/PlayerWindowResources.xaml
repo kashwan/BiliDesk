@@ -319,6 +319,26 @@
 
         <!-- 播放器文字按钮(倍速/清晰度): 幽灵态, 平时无底, 悬停浮一层淡白。
              ★ 与 PlayerTextBtn 分开: 那个还带着"半透明黑胶囊"的老观感, 给跳过提示的「撤回」按钮用。 -->
+        <!-- 播放器「幽灵」可点区域(Border 版): 给 StaysOpen=False 弹层里的操作项用。
+             ★★ 必须用 Border + PreviewMouseLeftButtonDown, **不能**用 Button:
+                SubtitlePopup 是 StaysOpen="False", 弹层自身握着鼠标捕获(PopupRoot);
+                Button 在按下的瞬间会 CaptureMouse() 抢走捕获, 两者互相卡死 ——
+                Click 永远不触发, 捕获却一直挂在 Button 上, 于是"点完之后整个应用都没反应"
+                (真机实测: 点「导出字幕」后 SaveFileDialog 不出现, Mouse.Captured == Button 且不释放)。
+                Border 不捕获鼠标; PreviewMouseLeftButtonDown 在弹层捕获下仍能送达(Down 可达 / Up 不可达)。
+             观感照抄 PlayerGhostTextBtn(平时无底, 悬停浮一层淡白)。 -->
+        <Style x:Key="PlayerGhostBorder" TargetType="Border">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#1AFFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <Style x:Key="PlayerGhostTextBtn" TargetType="Button">
             <Setter Property="Foreground" Value="#F2FFFFFF" />
             <Setter Property="FontSize" Value="{DynamicResource Fs120}" />
