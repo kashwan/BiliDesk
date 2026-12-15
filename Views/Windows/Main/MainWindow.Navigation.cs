@@ -277,6 +277,28 @@ public partial class MainWindow : FluentWindow
     private void OnEmbeddedBackClick(object sender, RoutedEventArgs e) => GoBackEmbedded();
 
     /// <summary>
+    /// 切到「消息」页并直接打开与指定 UP 的私信会话(UP 主主页「私信」入口)。
+    ///
+    /// 与 <see cref="NavigateToSearch"/> 同一套路 —— 不新开窗口, 走导航栏那套切页。
+    /// 先切页(同步上屏), 再把"要打开哪个会话"交给消息页的 VM:
+    /// 会话列表还没加载过时由 VM 记下目标, LoadAsync 拉完会话后选中它。
+    /// </summary>
+    public void NavigateToMessageUser(long mid, string name = "", string face = "")
+    {
+        if (mid <= 0) return;
+
+        _vm.Navigate(PageKey.Messages);
+        if (PageOf(PageKey.Messages) is MessagesPage page &&
+            page.DataContext is MessagesViewModel vm)
+        {
+            _ = vm.OpenConversationAsync(mid, name, face);
+        }
+
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    /// <summary>
     /// 切到「搜索」页并立刻用给定关键词搜一次(首页右上角搜索卡用)。
     ///
     /// 刻意不新开窗口: 搜索页本来就在左侧导航栏里, 走同一套切页逻辑 ——
