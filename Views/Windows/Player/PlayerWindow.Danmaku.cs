@@ -554,6 +554,9 @@ public partial class PlayerWindow : FluentWindow
 
                 _danmaku.Clear();
                 _danmaku.AddRange(ApplyDanmakuFilter(_danmakuRaw));
+                // ★ 本机发送成功的弹幕不在接口返回里(视频弹幕没有回推通道),
+                //   重新加载/重算过滤后必须把它们并回时间轴, 否则"自己发的那条"会凭空消失。
+                MergeMyDanmaku();
                 _indexInLib = 0;
                 ResetLanes();
             });
@@ -574,6 +577,9 @@ public partial class PlayerWindow : FluentWindow
 
         _danmaku.Clear();
         _danmaku.AddRange(ApplyDanmakuFilter(_danmakuRaw));
+
+        // 本机发出去的那几条同样要并回来
+        MergeMyDanmaku();
 
         // 重算索引: 让游标落在"当前时间之后的第一条", 这样接下来的弹幕会正常滚出来,
         // 而不是把已经播过的部分再补一遍。
@@ -705,7 +711,7 @@ public partial class PlayerWindow : FluentWindow
                     burstScope = DiagnosticsState.BeginUiOperation("弹幕突发上屏");
 
                 var item = _danmaku[_indexInLib];
-                AddDanmaku(item.Text, item.Mode, item.Time, item.Color);
+                AddDanmaku(item.Text, item.Mode, item.Time, item.Color, mine: item.IsMine);
                 _indexInLib++;
                 sent++;
             }
@@ -885,8 +891,12 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 直播的批量出队会传它: 一个 tick 里上屏的几条必须共用**同一个**基准时间,
     ///   再各自加一点偏移; 否则每条都自己读一次时钟, 它们的先后就变成"CPU 执行顺序"。
     /// </param>
+    /// <param name="mine">
+    /// 本机用户自己发的弹幕: 加金色描边 + "我"徽标, 划过时一眼能认出来。
+    /// ★ 只影响外观, 不改变泳道/速度/位置计算 —— 它仍是一条普通滚动弹幕。
+    /// </param>
     private void AddDanmaku(string text, int mode, double time, uint color = 0xFFFFFF,
-        double? spawnClock = null)
+        double? spawnClock = null, bool mine = false)
     {
         if (DanmakuCanvas == null || string.IsNullOrEmpty(text)) return;
         if (DanmakuCanvas.ActualWidth <= 0 || DanmakuCanvas.ActualHeight <= 0) return;
@@ -920,7 +930,12 @@ public partial class PlayerWindow : FluentWindow
 
         // ★ 先把"一条弹幕由哪几段组成"整理出来, 两条渲染路径(TextBlock / 几何描边)共用同一份:
         //   各段颜色/字重/下划线只定义一次, 不会出现"关档正常、描边档时间点没下划线"这类漂移。
-        var runs = new List<DanmakuTextRun>(4);
+        var runs = new List<DanmakuTextRun>(5);
+        if (mine)
+        {
+            // "我"徽标: 金色加粗 + 一个空格, 与正文拉开距离。
+            runs.Add(new DanmakuTextRun("我 ", DanmakuMineAccentBrush, FontWeights.SemiBold, false));
+        }
         if (hasTimestamp)
         {
             if (timestamp.Start > 0)
@@ -996,7 +1011,18 @@ public partial class PlayerWindow : FluentWindow
         if (dpiScale <= 0 || double.IsNaN(dpiScale) || double.IsInfinity(dpiScale)) dpiScale = 1.0;
         border.CacheMode = new BitmapCache(dpiScale);
 
-        if (_danmakuPill)
+        if (mine)
+        {
+            // 自己的弹幕: 金色描边 + 深色底衬(不论胶囊开关)。
+            // ★ 不开 DropShadowEffect(见上面铁律 1): 描边与徽标已经足够醒目,
+            //   而一圈发光会让几十条同屏时多出几十次全像素合成。
+            border.BorderBrush = DanmakuMineBorderBrush;
+            border.BorderThickness = new Thickness(DanmakuMineBorderThickness);
+            border.Background = DanmakuMineFillBrush;
+            border.CornerRadius = new CornerRadius(_danmakuPill ? 0 : 6);
+        }
+
+        if (_danmakuPill && !mine)
         {
             // 胶囊底衬: 半透明黑 + 全圆角。
             // ★ 笔刷**只建一次**(静态冻结): 几千条弹幕各 new 一个笔刷就是几千个对象,
@@ -1091,6 +1117,23 @@ public partial class PlayerWindow : FluentWindow
     ///   "这一截能点"的主信号。
     /// </summary>
     private static readonly Brush DanmakuTimestampBrush = MakeFrozen(Color.FromRgb(0xFF, 0xD5, 0x66));
+
+    // ------------------------------------------------------------ 自己的弹幕
+
+    /// <summary>自己的弹幕描边宽度。取 1.2 而不是 1: 高分屏缩放下 1px 线容易糊成灰边。</summary>
+    private const double DanmakuMineBorderThickness = 1.2;
+
+    /// <summary>金色描边: 压在任意视频画面上都能看清, 且不与"彩色弹幕"的任意颜色撞车。</summary>
+    private static readonly Brush DanmakuMineBorderBrush = MakeFrozen(Color.FromRgb(0xFF, 0xC5, 0x3D));
+
+    /// <summary>"我"徽标的颜色, 比描边亮一档, 便于在深色底衬上读出来。</summary>
+    private static readonly Brush DanmakuMineAccentBrush = MakeFrozen(Color.FromRgb(0xFF, 0xD5, 0x66));
+
+    /// <summary>
+    /// 自己的弹幕底衬: 深色(接近纯黑)而不是金色半透明 ——
+    /// 白字压在亮画面上必须靠深底衬保证可读, 金色只用来做描边与徽标。
+    /// </summary>
+    private static readonly Brush DanmakuMineFillBrush = MakeFrozen(Color.FromArgb(0xC0, 0x1A, 0x14, 0x00));
 
     /// <summary>
     /// 点(或悬停)在带空降时间点的弹幕上时, 返回要跳转的毫秒; 没命中返回 null。

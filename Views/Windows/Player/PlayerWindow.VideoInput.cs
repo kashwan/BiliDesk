@@ -535,6 +535,7 @@ public partial class PlayerWindow : FluentWindow
         if (DanmakuAreaPopup != null && DanmakuAreaPopup.IsOpen) return false;
         if (SpeedPopup != null && SpeedPopup.IsOpen) return false;
         if (SubtitlePopup != null && SubtitlePopup.IsOpen) return false;   // 字幕弹层开着别藏(2026-11-15)
+        if (IsDanmakuSendPanelOpen) return false; // 正在发弹幕别把入口/面板藏了
         if (ChapterPopup != null && ChapterPopup.IsOpen) return false;     // 章节弹层同理(2026-11-21)
         if (_isSeeking) return false;                       // 拖进度条时别藏
         if (ControlBar.IsMouseOver) return false;           // 鼠标停在控制栏上(即使不动)也别藏
