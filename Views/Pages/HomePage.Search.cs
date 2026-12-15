@@ -67,7 +67,8 @@ public partial class HomePage : UserControl, IRefreshable
     /// </summary>
     private void OnSearchVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not ("HasHot" or "HistoryExpanded" or "HasSearchHistory" or "HotError" or "HotLoading"))
+        if (e.PropertyName is not ("HasHot" or "HistoryExpanded" or "HasSearchHistory" or "HotError" or "HotLoading"
+            or "SearchKeyword" or "ShowSearchSuggestions" or "ShowSearchDiscovery"))
             return;
         if (!_searchOpen) return;
         ScheduleOpenHeightSync();
@@ -144,6 +145,8 @@ public partial class HomePage : UserControl, IRefreshable
         RefreshSearchPlaceholder();
         // 热搜是懒加载的: 现在就去拉, 等卡片展开完基本已经就位
         _ = SearchVm?.EnsureHotSearchAsync();
+        // 关键词可能还在(上次搜过), 但联想列表在跳页时已经清空了 —— 按当前词补一次。
+        SearchVm?.RefreshSuggestions();
         // 高度在变, 这段别让 Auto 闪出滚动条(动画结束再切回 Auto)
         SearchCardScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
 

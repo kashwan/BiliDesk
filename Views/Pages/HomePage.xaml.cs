@@ -112,6 +112,9 @@ public partial class HomePage : UserControl, IRefreshable
         };
         // 输入任何文字时占位提示要立刻渐隐(聚焦淡出在 GotFocus 里, 这里管"打了字又删光")
         SearchKeywordBox.TextChanged += (_, _) => RefreshSearchPlaceholder();
+        // 联想词到货 / 加载态与错误态变化会改变搜索卡内容高度。
+        // 服务与页面都是应用级单例, 订阅一次即可, 不需要退订。
+        Svc.SearchSuggestions.Changed += ScheduleOpenHeightSync;
         // 屏蔽面板改到工具列左边后(Placement=Left), 垂直方向要自己底对齐: 面板(≈340px)比
         // 工具列(≈214px)高, 默认顶对齐会顺着往窗口下缘外长出去。Opened 时面板的高度才可信
         // (先量 Child, 兜底; ActualHeight 在布局后也可用), 按"面板底缘 ≈ 工具列底缘 - 2px"算。
