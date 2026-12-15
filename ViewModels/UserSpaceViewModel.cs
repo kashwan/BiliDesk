@@ -137,8 +137,23 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public bool Loading
     {
         get => _loading;
-        private set => SetProperty(ref _loading, value);
+        private set
+        {
+            if (!SetProperty(ref _loading, value)) return;
+            OnPropertyChanged(nameof(ShowVideoSkeleton));
+        }
     }
+
+    // ----------------- 骨架屏 -----------------
+    //
+    // 各 tab 一套。判据统一是"正在加载 × 该列表为空"
+    // (见 SkeletonPolicy.ShouldShow 的说明): 追加下一页时列表非空, 那时该看的是旧内容。
+    // ★ 本页各 tab 的列表都是常驻的(切 tab 只改 Visibility), 所以按 tab 分开通知。
+    // ★ 专栏(Articles)列表本分支尚未移植(上游 257e60d), 那一份骨架等它一起补。
+
+    public bool ShowVideoSkeleton => SkeletonPolicy.ShouldShow(Loading, Videos.Count);
+    public bool ShowImagesSkeleton => SkeletonPolicy.ShouldShow(ImagesLoading, ImageDynamics.Count);
+    public bool ShowCollectionsSkeleton => SkeletonPolicy.ShouldShow(CollectionsLoading, Collections.Count);
 
     public string Error
     {
@@ -281,6 +296,7 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
         {
             if (!SetProperty(ref _imagesLoading, value)) return;
             OnPropertyChanged(nameof(ShowImageSearchEmpty));
+            OnPropertyChanged(nameof(ShowImagesSkeleton));
         }
     }
 
@@ -350,7 +366,11 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
     public bool CollectionsLoading
     {
         get => _collectionsLoading;
-        private set => SetProperty(ref _collectionsLoading, value);
+        private set
+        {
+            if (!SetProperty(ref _collectionsLoading, value)) return;
+            OnPropertyChanged(nameof(ShowCollectionsSkeleton));
+        }
     }
 
     public string CollectionsError
@@ -615,6 +635,11 @@ public class UserSpaceViewModel : ObservableObject, IPagedViewModel
 
     public UserSpaceViewModel()
     {
+        // 骨架屏: 各列表的增删都要重算对应的 ShowXxxSkeleton
+        Videos.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowVideoSkeleton));
+        ImageDynamics.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowImagesSkeleton));
+        Collections.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowCollectionsSkeleton));
+
         RefreshCommand = new AsyncRelayCommand(RefreshAsync);
         PrevPageCommand = new AsyncRelayCommand(() => GoToPageAsync(CurrentPage - 1));
         NextPageCommand = new AsyncRelayCommand(() => GoToPageAsync(CurrentPage + 1));

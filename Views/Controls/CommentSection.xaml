@@ -522,9 +522,11 @@
 
         <!-- ===== 列表态 ===== -->
         <StackPanel Visibility="{Binding IsListMode, Converter={StaticResource BoolToVis}}">
-            <controls:LoadingRing Width="20" Height="20" Margin="0,16,0,0"
-                                  HorizontalAlignment="Center"
-                                  Visibility="{Binding LoadingComments, Converter={StaticResource BoolToVis}}" />
+            <!-- ===== 评论首屏骨架 =====
+                 取代原来那只居中转圈。与下面的 LoadingMore 分开: 补页时列表已有评论,
+                 该看到的是已有内容 + 底部小转圈。 -->
+            <controls:SkeletonHost Kind="CommentRow" IsActive="{Binding ShowSkeleton}"
+                                   Height="264" Margin="0,10,0,0" />
             <TextBlock Text="{Binding Error}" FontSize="{DynamicResource Fs120}" Margin="0,10,0,0" TextWrapping="Wrap"
                        HorizontalAlignment="Center"
                        Foreground="{DynamicResource DangerBrush}"
