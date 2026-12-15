@@ -25,7 +25,8 @@ dotnet build BiliDesk.sln -c Release
 dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 ```
 
-参考版本见 [`libmpv-build.md`](libmpv-build.md)。
+参考版本见 [`libmpv-build.md`](libmpv-build.md)。非 Windows 上可加
+`-p:EnableWindowsTargeting=true` 仅做编译；`dotnet test` 与打包仍需 Windows。
 
 ## 3. 日常开发
 
@@ -59,7 +60,7 @@ $env:BILIDESK_DEV_BVID="BV1xx411c7mD"
 dotnet run --project BiliDesk.csproj
 ```
 
-## 4. 日志与诊断
+## 4. 日志、诊断与调试开关
 
 | 文件 | 位置 | 说明 |
 | --- | --- | --- |
@@ -76,25 +77,28 @@ dotnet run --project BiliDesk.csproj
 4. `[AudioPts]` / `[VideoStall]` / `[Stall]` —— 三套自愈分别有没有触发
 5. `curl` 相关 —— 网络层（HTTP/1.1 + 32MiB Range 是 2026-12 的针对性调整）
 
-评论/滚动相关的 A/B 开关（2026-12-11 起，排查"评论区滚动发虚、卡住、崩溃"）：
+调试开关一览（`BILIDESK_DEV_*` 见 §3；A/B 开关用于排查"发虚 / 卡住 / 崩溃"，定位后可删）：
 
 | 变量 | 作用 |
 | --- | --- |
-| `BILIDESK_COMMENT_DEBUG=1` | 每轮评论内容窗口（恢复/预取/释放）写一行 `[CommentWindow]` 到 `player-debug.txt`（开时另有 `[CommentRelease]` 逐卡记录） |
-| `BILIDESK_NO_COMMENT_RELEASE=1` | 完全关闭离屏释放，用来判定崩溃/内存问题是否来自"释放-恢复"这条链 |
-| `BILIDESK_COMMENT_RELEASE_SCROLLING=1` | 视为"一直空闲"（≈旧行为：滚动中也按满额释放；默认是滚动中小配额 + 停手 ≥600ms 满额排空） |
-| `BILIDESK_TEXT_DISPLAY=1` | 评论正文用 `TextFormattingMode=Display`（字形按设备像素对齐），用于判断"发虚"是字形定位还是运动期重采样 |
-
-| `BILIDESK_EMOJI_MODE=strip` / `joined` | emoji 处理方式：`strip` = 剥掉变体选择符/ZWJ/肤色修饰符后整段一个 Run；`joined` = 不切分整段一个 Run（默认是"按 cluster 切分 + emoji 段用 Segoe UI Symbol"） |
+| `BILIDESK_MPV_DEBUG=1` | 接 libmpv 全量日志（默认只收 warn/error，重复消息按 5s 折叠、每 20 条补汇总） |
+| `BILIDESK_FORCE_SOFTWARE_RENDER=1` | WPF 强制软件渲染 |
+| `BILIDESK_SCROLL_PROBE=1` | 滚动帧率探针（默认零开销） |
+| `BILIDESK_NO_UI_LATENCY=1` | 关掉 UI 延迟监控（诊断报告里少一项，零开销） |
+| `BILIDESK_DISABLE_COVER_WINDOW=1` | 关掉封面内存管理（`CoverWindow`）：封面全部常驻，内存不回落但绝不会出现"封面不加载" |
+| `BILIDESK_FORCE_TASKBAR_AUTOHIDE=1` | 强制走"最大化时让位自动隐藏任务栏"分支 —— 开发机任务栏默认不自动隐藏，用它核对几何 |
+| `BILIDESK_COMMENT_DEBUG=1` | 每轮评论内容窗口（恢复/预取/释放）写一行 `[CommentWindow]`；开时另有 `[CommentRelease]` 逐卡记录 |
+| `BILIDESK_NO_COMMENT_RELEASE=1` | 关闭评论卡离屏释放，判断崩溃/内存问题是否来自"释放-恢复"这条链 |
+| `BILIDESK_COMMENT_RELEASE_SCROLLING=1` | 视为"一直空闲"（≈旧行为：滚动中也满额释放；默认滚动中小配额 + 停手 ≥600ms 满额排空） |
+| `BILIDESK_TEXT_DISPLAY=1` | 评论正文用 `TextFormattingMode=Display`（字形按设备像素对齐），判断"发虚"是字形定位还是运动期重采样 |
+| `BILIDESK_EMOJI_MODE=strip` / `joined` | emoji 处理方式：`strip` = 剥掉变体选择符/ZWJ/肤色修饰符后整段一个 Run；`joined` = 不切分整段一个 Run（默认按 cluster 切分 + emoji 段用 Segoe UI Symbol） |
 | `BILIDESK_NO_EMOTE_IMAGES=1` | B 站表情 `[xx]` 当纯文字渲染，不插 `InlineUIContainer` 图片 |
-| `BILIDESK_COMMENT_DUMP=1` | 每条评论把内容特征（长度/表情数/@数/vs16/ZWJ/代理对）写一行 `[CommentShape]` 到 `player-debug.txt` |
+| `BILIDESK_COMMENT_DUMP=1` | 每条评论把内容特征（长度/表情数/@数/vs16/ZWJ/代理对）写一行 `[CommentShape]` |
+| `BILIDESK_NO_ENTRY_FADE=1` | 入场不做透明度动画；淡入会把子树放进离屏图层并随 8px 上浮被重采样，关后发虚消失则主因是透明度图层 |
+| `BILIDESK_ENTRY_SNAP=0` | 关掉入场位移的「整设备像素量化」（默认开）；关后发虚回来则主因是运动中间帧落在小数设备像素 |
 
-入场动画的 A/B 开关（2026-12-12 起，排查“切页 / 刷新推荐流后文字发虚零点几秒”）：
-
-| 变量 | 作用 |
-| --- | --- |
-| `BILIDESK_NO_ENTRY_FADE=1` | 入场不做透明度动画（切页与视频卡/番剧卡共用）。淡入会把整棵子树放进离屏图层，图层又随 8px 上浮被重采样——关掉后若发虚消失，主因就是透明度图层 |
-| `BILIDESK_ENTRY_SNAP=0` | 关掉入场位移的「整设备像素量化」（默认开）。关掉后若发虚回来，主因是运动的中间帧落在小数设备像素上 |
+> `BILIDESK_DUMP_BOOTSTRAPPED` 不是开关：它是 `CrashDumpService` 重启被 dump 的进程时给自己打的外部哨兵，
+> 别拿去当调试变量用。
 
 ## 5. 实机验证清单
 

@@ -44,7 +44,7 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 | `Playback/Mpv/` | libmpv 薄封装：`MpvNative`（P/Invoke）、`MpvPlayer`（事件线程）、`MpvOptions`（选项矩阵）、`MpvLogDeduper` |
 | `Services/` | 业务服务。`Services/Api/` = `ApiClient.*` 的 23 个分部（按接口域拆）；`Services/Diagnostics/` = `PlayerLog` / `DiagnosticsState` / `CrashDumpService` / `DiagnosticReportService` / `UiFreezePolicy` / `UiFreezeWatchdog`；`SettingsStore.*`、`PlayerService`、`BufferPolicy` 在根 |
 | `ViewModels/` | MVVM 层，`SettingsViewModel.*` 按设置分组拆 |
-| `Views/` | `Pages/`（主界面页）、`Windows/`（对话框等独立窗口 + 窗口基类 `FluentWindow`）、`Windows/Main/`（`MainWindow.*`，8 个分部）、`Windows/Player/`（`PlayerWindow.*`，46 个分部 + XAML；评论区 5 个、播放区 5 个，一个文件一件事）、`Controls/` |
+| `Views/` | `Pages/`（主界面页）、`Windows/`（对话框等独立窗口 + 窗口基类 `FluentWindow`）、`Windows/Main/`（`MainWindow.*`，8 个分部）、`Windows/Player/`（`PlayerWindow.*`，49 个分部 + XAML，一个文件一件事）、`Controls/` |
 | `Helpers/` | **不依赖可视树**的纯逻辑（单测落点）。`Helpers/Ui/` 是需要 WPF 的行为/动画/自绘面板，`Helpers/Interop/` 是 Win32 P/Invoke |
 | `Models/` | 数据模型、枚举、静态目录（`QualityPreference`、`SettingsSearchCatalog`）。**一个主题一个文件**：不再有 `MiscModels` / `*AndMessageModels` 这种杂项桶 |
 | `Themes/` `Assets/` | XAML 资源与图标 |
@@ -81,12 +81,14 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 
 ## 改设置的固定动作
 
-新增 / 删除 / 改名一个设置项，**四处都要动，少一处就静默失效**：
+新增 / 删除 / 改名一个**持久化**设置项，五处都要动，少一处就静默失效：
 
-1. `Services/SettingsStore.Player.cs`（字段 + 属性 + 变更通知）与 `SettingsStore.Persistence.cs`（读写 + 夹取）
-2. `ViewModels/SettingsViewModel.*.cs`（绑定属性 + 提示文案）
-3. `Views/Pages/Settings/SettingsTabs.xaml`（行）
-4. `Models/SettingsSearchCatalog.cs`（搜索索引）—— 漏了 `SettingsSearchTests` 会失败
+1. `Models/SessionModels.cs` 的 `AppSettings` 属性 + `Services/SettingsStore.Properties.cs` 的同名属性
+   —— 两处是**读写契约**，缺一边配置就写不进去 / 读不回来
+2. `Services/SettingsStore.Setters.cs`（setter + 广播 / 落盘）与 `SettingsStore.Persistence.cs`（读盘清洗 + 快照拷贝）
+3. `ViewModels/SettingsViewModel.*.cs`（绑定属性 + 提示文案）
+4. `Views/Pages/Settings/SettingsTabs.xaml`（行）
+5. `Models/SettingsSearchCatalog.cs`（搜索索引）—— 漏了 `SettingsSearchTests` 会失败
 
 ## 版本号
 
@@ -108,20 +110,8 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
 | 设置 → 关于 → 导出诊断 | 汇总引擎状态、设置快照、最近事件 |
 | 冻结/延迟统计 | 只在有可见窗口时采样；系统睡眠/待机造成的迟到**不计入**（见 `Services/Diagnostics/UiLivenessGate`） |
 
-调试开关（环境变量）：
-
-- `BILIDESK_MPV_DEBUG=1` —— 接 libmpv 全量日志（默认只接 warn/error）
-- `BILIDESK_DEV_BVID=<bvid>` / `BILIDESK_DEV_LIVE=<roomId>` / `BILIDESK_DEV_LOCAL=<path>` —— 直接打开播放器
-- `BILIDESK_DEV_STALL_AT=<秒>` —— 到点强制走一次画面冻结自愈（仅 Debug）
-- `BILIDESK_FORCE_SOFTWARE_RENDER=1` —— WPF 强制软件渲染
-- `BILIDESK_SCROLL_PROBE=1` —— 滚动帧率探针（默认零开销）
-- `BILIDESK_COMMENT_DEBUG=1` —— 评论内容窗口（恢复/预取/释放）每轮写一行到 `player-debug.txt`
-- `BILIDESK_NO_COMMENT_RELEASE=1` —— 关闭评论卡离屏释放（A/B：崩溃/发虚是否来自这条链）
-- `BILIDESK_COMMENT_RELEASE_SCROLLING=1` —— 视为"一直空闲"（≈旧行为：滚动中也按满额释放 + 允许回收；A/B 用）
-- `BILIDESK_TEXT_DISPLAY=1` —— 评论正文改用 `TextFormattingMode=Display`（A/B：发虚是否来自字形定位）
-- `BILIDESK_EMOJI_MODE=strip|joined` —— emoji 处理方式（A/B：崩溃是否来自 emoji 字体回退/切分）
-- `BILIDESK_NO_EMOTE_IMAGES=1` —— B 站表情当纯文字，不插内联图片（A/B）
-- `BILIDESK_COMMENT_DUMP=1` —— 每条评论的内容特征写进 `player-debug.txt`
+调试 / A/B 开关（环境变量）完整表见 [`docs/development.md` §4](docs/development.md#4-日志诊断与调试开关)；
+其中 `BILIDESK_DEV_*` 用来直接打开播放器，`BILIDESK_MPV_DEBUG` 接全量 mpv 日志。
 
 ## 提交与发布
 
@@ -141,7 +131,7 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
     `archive/main-20261212`（指到 `1aaad6fb`），确认不需要了可删。
 - commit message 用中文，格式 `fix(player): …` / `feat(ui): …`，正文写清"为什么"与实机验证点。
 - push 前检查是否被自动插入 `Co-authored-by` 等字段，有就删掉。
-- 发布见 [`docs/development.md`](docs/development.md#发布)。
+- 发布见 [`docs/development.md` §6](docs/development.md#6-发布)。
 - **libmpv 永远用最新稳定版**：取包只有一处（`.github/scripts/fetch-libmpv.ps1`），
   `发布.ps1` 默认调它，CI 的 `build-package.yml` 也调它。不要在脚本里写死 DLL 哈希或版本号。
 - 只在本地使用的 agent 目录（`.codegraph/`、`temp/` 等）写进 `.git/info/exclude`，
@@ -150,7 +140,7 @@ tag 形如 `v1.9.1-mpv-pre-YYYYMMDD-N` 时只校验前两段；tag 是 `v1.9.1` 
 ## 文档索引
 
 - [`docs/architecture.md`](docs/architecture.md) —— 模块地图与播放内核数据流（改播放相关代码前必读）
-- [`docs/development.md`](docs/development.md) —— 本地开发、调试、打包与发布
-- [`docs/maintenance.md`](docs/maintenance.md) —— 上游同步与 cherry-pick 检查项
-- [`docs/libmpv-build.md`](docs/libmpv-build.md) —— libmpv 来源、版本与许可
+- [`docs/development.md`](docs/development.md) —— 构建 / 测试、调试开关与日志、实机验证、发布
+- [`docs/maintenance.md`](docs/maintenance.md) —— 仓库关系、分支与 tag 清理、cherry-pick 检查单
+- [`docs/libmpv-build.md`](docs/libmpv-build.md) —— libmpv 取包规则、手工放置、许可
 - [`CHANGELOG.md`](CHANGELOG.md) —— 本分支变更记录
