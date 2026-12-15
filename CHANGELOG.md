@@ -6,11 +6,13 @@
 
 ## 1.9.7 · 2026-12-15
 
-本轮是**上游同步轮**（预发布，供实机验证）：把上游 `main` 到 12-15 的一批修复与
-功能挑过来。上游共 181 条非 merge 提交未进本分支，逐条比对后确认**真正缺的约 45 项**，
-这一轮落掉其中"改动小、收益明确、与播放内核无关"的 14 组（对应 19 个上游提交）；
-需要重写播放器结构的大件（控制栏浅色、骨架屏、设置向导、多账号、下载增强等）
-留到下一轮，清单见本节末。
+本轮是**上游同步轮**（两轮预发布，供实机验证）：把上游 `main` 到 12-15 的一批修复与
+功能挑过来。上游共 181 条非 merge 提交未进本分支，逐条比对后确认**真正缺的约 45 项**。
+- **预发布 -1**：落掉其中"改动小、收益明确、与播放内核无关"的 14 组（19 个上游提交）；
+- **预发布 -2**：接着落 B 组大件 9 组（22 个上游提交），并给上一轮几处做了配套。
+
+搭好了骨架，就不再需要"下一轮再补"；仍未做的三块（控制栏浅色、下载增强、专栏与听视频）
+见本节末。
 
 ### 会真出问题、必须修的
 
@@ -85,13 +87,89 @@
   `SettingsStore` 已拆成多个 partial，上游对 `SettingsStore.cs` 的改动按职责分头落到
   `SettingsStore.Properties.cs` / `.Player.cs` / `.Persistence.cs`。
 
-### 下一轮候选（上游 12-13 ~ 12-15 的大件，尚未移植）
+### 预发布 -2 追加：B 组大件（22 个上游提交）
 
-骨架屏（10 个提交）、首次启动设置向导（2 个）、多账号切换 + 合集订阅（3 个）、
-下载增强参照 BiliSail（`b52b590`，12-15 那批下载修复都建立在它之上）、
-弹幕描边四档 + 位图缓存（3 个）、补齐专栏与听视频 + 睡眠定时器（`257e60d`，5078 行）、
-应用内 B 站链接播放（`308c58f`）、发送点播弹幕（`48c6667`）、
-卡片悬停视频预览（需用第二个 libmpv 实例重写）。
+**骨架屏**（`6e86312 962ebd6 b5e35b2 bc8f0a7 f551be3 27439ec c8966d2 ae97260 e012924 b222ca0`）
+- 基础设施：`Helpers/SkeletonPolicy.cs`、`Models/SkeletonMotion.cs`（三档动效：跟随系统 /
+  总是 / 从不）、`SkeletonHost` + 视频卡/海报卡/列表行/详情头/动态卡五个占位控件；
+- 判据统一是 `SkeletonPolicy.ShouldShow(Loading, 列表条数)` = "正在加载 × 列表为空"——
+  追加下一页时列表非空，那时该看的是已有内容；
+- 首页/搜索/分区/收藏/历史/稍后再看/关注/消息/动态/UP 主页/番剧/缓存，以及播放器的
+  相关视频/评论首屏/合集都接入了。**流内骨架用 `FillHeight` 而不是外层 `Height`**：
+  外层 Height 与内层显隐无关，收起后会留一块空白（`27439ec` 修的就是这个，
+  `c8966d2` 用资源契约测试钉死"页面不许给 SkeletonHost 写 Height"）；
+- `LoadingRing` 改为按可见性起停动画（不可见即停，省一份常驻时钟）。
+
+**首次启动设置向导（14 页）+ 弹幕描边页**（`edf9516 e3de232`）
+- `OnboardingWindow`（自绘标题栏）+ `OnboardingCatalog`/`OnboardingPageRenderer`/插画；
+- **只记"看过没有"**（`OnboardingSeen`，空串 = 没看过），不再比版本号；落盘键名沿用
+  `OnboardingSeenVersion` 兼容老配置；`MarkOnboardingSeen` 必须**同步** `SaveNow`——
+  异步落盘排在下次启动之后就等于没写；
+- 启动时在 `main.Show()` **之后**非模态 `Show()`、Owner = main：先弹向导会被 WPF 认成
+  `Application.MainWindow`，一关它进程就退出（当年免责声明窗口踩过同一个坑）；
+- 设置 → 关于里加「重新打开向导」；弹幕页四档直接用播放器同款 `DanmakuOutlinedText`
+  做实时预览（预览底改亮色渐变才看得出四档差别）。
+
+**多账号切换 + 合集订阅**（`3c782d9 86357f7`）
+- `AccountStore`（`accounts/<mid>.json` + `accounts.json` 索引），`session.json` 继续表示
+  "当前生效会话"——于是 `ApiClient`/`WebView2Service` 与全部 `Session.Changed` 订阅者零改动；
+- 主窗口账号面板（遮罩 + 行点击切换 + 行尾移除）、登录窗口"添加账号"模式、设置页入口；
+- 切号面板显示真实头像与昵称：`GetJsonAsync` 增 `cookieOverride`，非空时用指定账号 Cookie
+  且**不再叠加当前会话的设备指纹**（那是另一个账号的指纹，混进来反而弄脏风控特征）；
+- 合集订阅：UP 集合页与播放器合集面板可订阅/取消，播放器里订阅态属于"这一片"，换片先收起再查。
+
+**弹幕描边四档 + 位图缓存**（`6d46957 3d29e0b 9320207`）
+- `Helpers/DanmakuTextEffect.cs`（重墨 / 描边 / 45°投影 / 关，枚举值不可再动）、
+  `Views/Controls/DanmakuOutlinedText.cs`（几何描边渲染，**不挂 Effect**）；
+- 弹幕正文改由「若干段 `DanmakuTextRun`」描述，TextBlock（关档）与几何描边两条路径共用
+  同一份——各段颜色/字重/下划线（时间点、自己的弹幕）只定义一次；
+- 几何描边逐帧平移每帧都要重新光栅化：给每条弹幕挂 `BitmapCache`（`RenderAtScale` 跟随 DPI），
+  实测同屏 30 条 34fps → 111fps、60 条 17fps → 106fps；关档 TextBlock 也统一挂（CPU/帧 6.2→4.6ms）；
+- **默认配置定稿**：胶囊底衬默认**关** + 文字效果默认**重墨**（AppSettings 与 SettingsStore
+  两处读写契约同改，`_danmakuPill` 与 `DefaultLaneHeight` 跟着对齐）。
+
+**评论/弹幕里的空降时间点可点**（`eb4c2bf`）
+- 评论正文识别 `03:45` / `1:02:03`（半角全角冒号），渲染成可点文字；弹幕里的时间点描金色下划线、
+  点整条弹幕跳转、悬停手型；直播不参与；
+- 弹幕层是 `IsHitTestVisible=False`（不能截走视频区手势），所以命中判定按 `TranslatePoint`
+  的几何算，只对带时间点的弹幕做；
+- 点弹幕时间点要**撤掉激活点击补偿**并记时刻（`_danmakuSeekHandledAt` 600ms 窗）——
+  从别的程序切回来时补一次暂停，表现为"跳过去又立刻暂停"；
+- 超长 / 时长未就绪 / 直播三种情况各给一条 toast，不做夹取（夹到结尾等于莫名播完）。
+
+**发送点播弹幕 + 自己的弹幕高亮**（`48c6667`）
+- 控制栏发弹幕入口（直播/本地文件隐藏），面板放**视频浮层内**而不用 Popup ——
+  输入框在独立 Popup HWND 里时中文输入法候选窗会跑到屏幕左上角；
+- `Helpers/VideoDanmakuSendPolicy.cs` 收口 100 字归一化与错误码转中文；发送成功后补进时间轴
+  并立即上屏（金色描边 + 「我」徽标），重新加载/改过滤后 `MergeMyDanmaku` 并回本地条目并判重；
+- 发送按钮用 `Border + PreviewDown` 避开 `ButtonBase` 抢鼠标捕获导致 Click 不触发。
+
+**应用内 B 站链接播放**（`308c58f`）
+- `Services/BiliMediaRouter` 接在 `LinkLauncher.OpenInBrowser` 之前：BV/av（含 `?p=N` 分P）、
+  番剧 ep/ss、直播链接在应用内打开，接管不了才走原来的浏览器逻辑；「用系统浏览器打开链接」
+  这个开关从此**只影响普通网页链接**；
+- 分P 支持：`PlayVideo(..., page)` → `_pendingPage` 由 `LoadVideoAsync` 拿到 pages 后换算 cid
+  并**用完即清**；同片已在播时按 `?p=N` 直接换段；`isFirstPage` 改用解析后的 `_currentCid`
+  （旧判据 `cid <= 0` 会把第 2 个 P 误当首 P 去命中短视频缓存）。
+
+**私信页离屏降级 + 弹幕逐帧去冗余写入**（`a77d5be`）
+- 私信列表是非虚拟化 `ItemsControl`，长会话几百条 `RichTextBox` 常驻——离视口足够远的消息
+  换成空模板、销毁视觉树，只冻结高度（复用评论区做法）；插入后的滚动补偿改用
+  `MessageWindow.AnchorCompensation` 纯函数，但落点仍走 `DevicePixels.SnapFor`（整设备像素对齐）；
+- 弹幕逐帧写位置前先比对，没变不写 DependencyProperty。
+
+### 仍未移植（第三轮）
+
+- **控制栏减负 + 浅色控制栏**（`3ecf37a`，含 `4200069` 的听视频浅色）：要改 19 个 `PlayerChrome*`
+  令牌 + `ThemeService` 覆盖字典 + 播放器控制栏 XAML，而本分支 `PlayerWindow.xaml` 与上游
+  已差 1600 行，必须手工重排控制栏。
+- **下载增强（参照 BiliSail）**（`b52b590`）：选集 / 编解码与音质轨道 / 分轨与附属文件 / 断点续传；
+  12-15 那批下载修复（`03f0766 a2df20f 6fe11c1 4538dc6 14d872b 9cd0d36`）都建立在它之上，
+  本分支 `VideoDownloader.cs` 与上游该提交前版本差 702 行、且没有 `DownloadSidecars`/`VideoTrackPaths`。
+- **补齐专栏 + 听视频 + 睡眠定时器 + 搜索历史**（`257e60d`，59 个文件 5078 行）+ 专栏拖选复制
+  （`0eaf90d`）：本分支还没有 ArticlePage；听视频那 597 行与我们已重构过的 `Listen.cs` 深度冲突。
+- **卡片悬停视频预览**（`ea92d63 d2f9924 f9bb23e`）：上游用第二个 `VlcMediaPlayer`，
+  本分支得用第二个 libmpv 实例重写。
 
 ## 1.9.6 · 2026-12-12
 
