@@ -743,6 +743,9 @@ public partial class PlayerWindow : FluentWindow
         // 合集订阅: 查询代次与在途闸都属于"这一片"的合集。
         // (_seasonSubscribed 是可空布尔, 自检只审非空值类型与 string; 已由 ResetSeasonSubscribeForNewMedia 清。)
         nameof(_seasonSubscribeGen), nameof(_seasonSubscribeBusy),
+        // ★ _seasonSubscribed 是可空布尔, 但本仓的自检正则把 bool? 也算进值类型字段,
+        //   所以同样要登记; 它的实际清理由 ResetSeasonSubscribeForNewMedia 做(置回 null)。
+        nameof(_seasonSubscribed),
         // 背景材质的三个 resize 闸(见 VideoArea.cs): 全部挂在**窗口尺寸**上, 与片源无关。
         //   _backdropSuspendQueued 是"已排一次延迟停材质"的合并标记(回调自己复位);
         //   _backdropResizeArmed 是"首次定位已结束"的一次性闸门(只在 OnLoaded 后置 true);

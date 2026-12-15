@@ -40,12 +40,12 @@ public class SkeletonResourceContractTests
     };
 
     private static string ReadTheme(string file)
-        => File.ReadAllText(Path.Combine(RepoRoot, "BiliDesk", "Themes", file));
+        => File.ReadAllText(Path.Combine(RepoRoot, "Themes", file));
 
     /// <summary>全部 XAML(排除 bin/obj)的文本内容。</summary>
     private static IEnumerable<(string Path, string Name, string Text)> AllXaml()
     {
-        var dir = Path.Combine(RepoRoot, "BiliDesk");
+        var dir = RepoRoot;
         foreach (var f in Directory.EnumerateFiles(dir, "*.xaml", SearchOption.AllDirectories))
         {
             if (f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar) ||
@@ -82,7 +82,7 @@ public class SkeletonResourceContractTests
     {
         // ★ 理由同 PlaceholderBrush: 骨架块是"内容还没来"的占位, 它必须保持一个中性的灰度。
         //   一旦被亚克力/云母的覆盖色染上, 它就会和底下的真实卡片糊成一片, 反而看不出在加载。
-        var theme = File.ReadAllText(Path.Combine(RepoRoot, "BiliDesk", "Helpers", "ThemeService.cs"));
+        var theme = File.ReadAllText(Path.Combine(RepoRoot, "Helpers", "Ui", "ThemeService.cs"));
         var surfaceKeys = ExtractSurfaceKeys(theme);
         Assert.NotEmpty(surfaceKeys);
 
@@ -174,7 +174,7 @@ public class SkeletonResourceContractTests
     public void 骨架动效三档在设置页有入口()
     {
         var tabs = File.ReadAllText(Path.Combine(
-            RepoRoot, "BiliDesk", "Views", "Pages", "Settings", "SettingsTabs.xaml"));
+            RepoRoot, "Views", "Pages", "Settings", "SettingsTabs.xaml"));
         Assert.Contains("骨架屏动效", tabs);
         Assert.Contains("IsSkeletonMotionFollowSystem", tabs);
         Assert.Contains("IsSkeletonMotionAlways", tabs);
@@ -193,7 +193,7 @@ public class SkeletonResourceContractTests
     public void 动态页同时有整页骨架与内容区局部骨架()
     {
         var text = File.ReadAllText(Path.Combine(
-            RepoRoot, "BiliDesk", "Views", "Pages", "FollowPage.xaml"));
+            RepoRoot, "Views", "Pages", "FollowPage.xaml"));
 
         Assert.Contains("IsActive=\"{Binding ShowSkeleton}\"", text);
         Assert.Contains("IsActive=\"{Binding ShowFeedSwitching}\"", text);
@@ -218,9 +218,9 @@ public class SkeletonResourceContractTests
     public void 动态卡骨架与真实动态卡度量一致()
     {
         var real = File.ReadAllText(Path.Combine(
-            RepoRoot, "BiliDesk", "Views", "Controls", "DynamicCard.xaml"));
+            RepoRoot, "Views", "Controls", "DynamicCard.xaml"));
         var skeleton = File.ReadAllText(Path.Combine(
-            RepoRoot, "BiliDesk", "Views", "Controls", "SkeletonDynamicCard.xaml"));
+            RepoRoot, "Views", "Controls", "SkeletonDynamicCard.xaml"));
 
         // 外壳的四个度量 + 操作栏的上间距: 它们决定"灰卡落在哪、多宽、多高"
         foreach (var token in new[]
@@ -257,7 +257,7 @@ public class SkeletonResourceContractTests
     public void 动态页局部骨架不复用列表行版式()
     {
         var vm = File.ReadAllText(Path.Combine(
-            RepoRoot, "BiliDesk", "ViewModels", "FollowViewModel.cs"));
+            RepoRoot, "ViewModels", "FollowViewModel.cs"));
 
         // ★ 只抓 FeedSkeletonKind 那一行: 文件里的注释会提到 ListRow(讲历史原因),
         //   整文件 Contains 会被自己的注释绊倒。
@@ -270,11 +270,11 @@ public class SkeletonResourceContractTests
         // 宿主侧接线也要在: 光改 VM 的枚举值而宿主没有对应分支, 会落进 RowHost 的默认分支,
         // 表现是"骨架照旧铺成扁行", 属于静默失效。
         var hostXaml = File.ReadAllText(Path.Combine(
-            RepoRoot, "BiliDesk", "Views", "Controls", "SkeletonHost.xaml"));
+            RepoRoot, "Views", "Controls", "SkeletonHost.xaml"));
         Assert.Contains("DynamicHost", hostXaml);
 
         var hostCs = File.ReadAllText(Path.Combine(
-            RepoRoot, "BiliDesk", "Views", "Controls", "SkeletonHost.xaml.cs"));
+            RepoRoot, "Views", "Controls", "SkeletonHost.xaml.cs"));
         Assert.Contains("SkeletonKind.DynamicCard", hostCs);
         Assert.Contains("SkeletonDynamicCard", hostCs);
 
