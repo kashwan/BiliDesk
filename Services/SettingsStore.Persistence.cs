@@ -339,6 +339,12 @@ public partial class SettingsStore
         ImageViewerWindowTop = hasImageViewerPos ? s.ImageViewerWindowTop : null;
         ImageViewerWindowMaximized = s.ImageViewerWindowMaximized;
 
+        // 鼠标侧键翻页(2026-12-15): 老配置缺字段 ⇒ 初始化值 true / XButton1 / XButton2,
+        // 与改动前一致。token 一律清洗: 手改配置塞进的未知鼠标键会被回落成默认。
+        SideKeyNavigationEnabled = s.SideKeyNavigationEnabled;
+        SideKeyBackButton = SideKeyNavigationPolicy.ToToken(SideKeyNavigationPolicy.ParseBack(s.SideKeyBackButton));
+        SideKeyForwardButton = SideKeyNavigationPolicy.ToToken(SideKeyNavigationPolicy.ParseForward(s.SideKeyForwardButton));
+
         // 网络缓冲: 老配置缺字段 ⇒ AppSettings 的初始化值 1000(与旧版一致)。
         // ★ 这里仍要夹取: 手改配置可能塞进 0(等于关掉缓冲)或十万(白占内存)。
         // ★ 0 不能直接 Math.Clamp 成 300 —— 那会把"坏了的值"悄悄推进最容易卡的那一档。
@@ -582,6 +588,9 @@ public partial class SettingsStore
         ImageViewerWindowLeft = ImageViewerWindowLeft,
         ImageViewerWindowTop = ImageViewerWindowTop,
         ImageViewerWindowMaximized = ImageViewerWindowMaximized,
+        SideKeyNavigationEnabled = SideKeyNavigationEnabled,
+        SideKeyBackButton = SideKeyBackButton,
+        SideKeyForwardButton = SideKeyForwardButton,
         NetworkCachingMs = NetworkCachingMs,
         AutoBufferPolicy = AutoBufferPolicy,
         HwdecMode = HwdecMode,

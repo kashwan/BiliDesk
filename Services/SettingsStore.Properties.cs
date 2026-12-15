@@ -548,4 +548,24 @@ public partial class SettingsStore
     /// ★ 与 <see cref="Models.AppSettings.ImageViewerWindowMaximized"/> 是读写契约。
     /// </summary>
     public bool ImageViewerWindowMaximized { get; set; }
+
+    // ------------------------------------------------------------ 鼠标侧键翻页
+
+    /// <summary>
+    /// 鼠标侧键是否用于「返回上一页 / 前进下一页」(默认开)。
+    /// ★ 与 <see cref="Models.AppSettings.SideKeyNavigationEnabled"/> 是读写契约。
+    /// </summary>
+    public bool SideKeyNavigationEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 「返回上一页」绑定的鼠标键 token(默认 XButton1)。
+    /// ★ 与 <see cref="Models.AppSettings.SideKeyBackButton"/> 是读写契约。
+    /// </summary>
+    public string SideKeyBackButton { get; set; } = SideKeyNavigationPolicy.DefaultBackToken;
+
+    /// <summary>
+    /// 「前进下一页」绑定的鼠标键 token(默认 XButton2)。
+    /// ★ 与 <see cref="Models.AppSettings.SideKeyForwardButton"/> 是读写契约。
+    /// </summary>
+    public string SideKeyForwardButton { get; set; } = SideKeyNavigationPolicy.DefaultForwardToken;
 }

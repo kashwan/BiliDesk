@@ -311,6 +311,35 @@ public partial class SettingsStore
     }
 
     /// <summary>
+    /// 改「鼠标侧键翻页」总开关并落盘。
+    /// ★ 不需要广播: 主窗口在每次鼠标按下时现读该值, 改完立即生效。
+    /// </summary>
+    public void SetSideKeyNavigationEnabled(bool value)
+    {
+        if (SideKeyNavigationEnabled == value) return;
+        SideKeyNavigationEnabled = value;
+        Save();
+    }
+
+    /// <summary>改「返回上一页」的鼠标键并落盘(非法 token 回落默认 XButton1)。</summary>
+    public void SetSideKeyBackButton(string token)
+    {
+        var v = SideKeyNavigationPolicy.ToToken(SideKeyNavigationPolicy.ParseBack(token));
+        if (SideKeyBackButton == v) return;
+        SideKeyBackButton = v;
+        Save();
+    }
+
+    /// <summary>改「前进下一页」的鼠标键并落盘(非法 token 回落默认 XButton2)。</summary>
+    public void SetSideKeyForwardButton(string token)
+    {
+        var v = SideKeyNavigationPolicy.ToToken(SideKeyNavigationPolicy.ParseForward(token));
+        if (SideKeyForwardButton == v) return;
+        SideKeyForwardButton = v;
+        Save();
+    }
+
+    /// <summary>
     /// 设置网络缓冲并落盘。夹回 300~3000 —— 手改配置可能塞进 0 或十万,
     /// 前者等于关掉缓冲(必卡), 后者白占内存。
     /// </summary>

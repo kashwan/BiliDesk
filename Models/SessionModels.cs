@@ -271,6 +271,31 @@ public class AppSettings
     /// </summary>
     public bool ImageViewerWindowMaximized { get; set; }
 
+    // ------------------------------------------------------------ 鼠标侧键翻页
+
+    /// <summary>
+    /// 鼠标侧键是否用于「返回上一页 / 前进下一页」(默认开)。
+    ///
+    /// ★ 这是"总开关": 关闭后 XButton1 / XButton2(或用户改成的其它鼠标键)不再翻页,
+    ///   但各方向已选的键会保留, 下次重新打开原样恢复(见 Helpers.SideKeyNavigationPolicy)。
+    /// ★ 老配置没有这个字段 ⇒ 反序列化保留初始化值 true ⇒ 行为与新增本设置项之前一致。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public bool SideKeyNavigationEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 「返回上一页」绑定的鼠标键 token(默认 XButton1 = 后侧键)。
+    /// ★ 取值见 <see cref="Helpers.SideKeyButton"/>: XButton1 / XButton2 / Middle / None。
+    /// ★ 老配置没有这个字段 ⇒ 保留初始化值 XButton1 ⇒ 与改动前一致。
+    /// ★ 与 Services/SettingsStore.cs 的同名属性是**读写契约**, 两处必须一致。
+    /// </summary>
+    public string SideKeyBackButton { get; set; } = "XButton1";
+
+    /// <summary>
+    /// 「前进下一页」绑定的鼠标键 token(默认 XButton2 = 前侧键)。契约同 <see cref="SideKeyBackButton"/>。
+    /// </summary>
+    public string SideKeyForwardButton { get; set; } = "XButton2";
+
     /// <summary>
     /// 固定预读缓冲(毫秒)。仅在「手动」缓冲策略下生效, 由 BufferPolicy 换算成 mpv 的 cache-secs。
     /// 越小越省内存, 越大越抗网络抖动。
