@@ -16,6 +16,14 @@ public partial class SettingsViewModel : ObservableObject
     public ICommand ThemeSystemCommand { get; }
     public ICommand ThemeLightCommand { get; }
     public ICommand ThemeDarkCommand { get; }
+
+    /// <summary>
+    /// 「添加账号」(多账号): 打开登录窗口的"添加"模式。
+    /// ★ 真正的账号切换列表在「我的」页(那里有头像与昵称), 这里只给一个"加一个账号"的入口 ——
+    ///   设置页这一格本来就窄, 塞一整个列表会把卡片撑爆。
+    /// </summary>
+    public ICommand SwitchAccountCommand { get; }
+
     public ICommand LoginCommand { get; }
     public ICommand LogoutCommand { get; }
     public ICommand ClearCacheCommand { get; }

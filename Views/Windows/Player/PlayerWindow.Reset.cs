@@ -294,6 +294,8 @@ public partial class PlayerWindow : FluentWindow
         _sponsorMarksDrawnFor = default;
         HideSkipNotice();
         RenderSponsorMarks();
+        // 合集订阅按钮属于"这一片"的合集: 换片必须收起, 等新片确认有合集再查。
+        ResetSeasonSubscribeForNewMedia();
         _playUrlRefreshedAt = 0;
         _errorRecoveryTried = false;
         // 直播断流自动重连(issue #146): 预算/在途闸/候选线路/会话代次都属于"这一片",
@@ -727,6 +729,9 @@ public partial class PlayerWindow : FluentWindow
         // 点弹幕空降时间点的时刻(TickCount64): 只用于"600ms 内别让激活点击补偿
         //   再补一次播放/暂停"。跨片保留无害 —— 它自带 600ms 时间窗, 换片时早就过期了。
         nameof(_danmakuSeekHandledAt),
+        // 合集订阅: 查询代次与在途闸都属于"这一片"的合集。
+        // (_seasonSubscribed 是可空布尔, 自检只审非空值类型与 string; 已由 ResetSeasonSubscribeForNewMedia 清。)
+        nameof(_seasonSubscribeGen), nameof(_seasonSubscribeBusy),
         // 背景材质的三个 resize 闸(见 VideoArea.cs): 全部挂在**窗口尺寸**上, 与片源无关。
         //   _backdropSuspendQueued 是"已排一次延迟停材质"的合并标记(回调自己复位);
         //   _backdropResizeArmed 是"首次定位已结束"的一次性闸门(只在 OnLoaded 后置 true);

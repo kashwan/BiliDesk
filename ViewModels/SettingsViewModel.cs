@@ -366,6 +366,8 @@ public partial class SettingsViewModel : ObservableObject
         LoginCommand = new RelayCommand(() => App.MainVm.OpenLoginWindow());
 
         LogoutCommand = new AsyncRelayCommand(LogoutAsync);
+        // 添加账号: 设置页账户卡片上的入口; 完整的切换列表在主窗口的账号面板里。
+        SwitchAccountCommand = new RelayCommand(() => App.MainVm.OpenLoginWindow(addAccount: true));
 
         // GitHub 仓库 / 问题反馈(设置页「关于」Tab, 2026-11-17 取代原作者主页入口)
         OpenRepoCommand = new RelayCommand(() => OpenAboutLink(UpdateChecker.RepoPageUrl));

@@ -62,6 +62,12 @@ public partial class LoginWindow : FluentWindow
     private bool _captchaFit;        // 本轮已经为验证码调过缩放(只调一次, 免得来回跳)
     private bool _fillReported;      // 填表结果只上报一次(否则每秒都会把验证码的引导文字顶掉)
 
+    /// <summary>
+    /// "添加账号"模式(多账号, 2026-12-13): 登录成功后把新账号存成**额外**一条并切过去,
+    /// 而不是覆盖当前账号。由 <see cref="MainViewModel.OpenLoginWindow(bool)"/> 设置。
+    /// </summary>
+    public bool AddAccountMode { get; set; }
+
     public LoginWindow()
     {
         InitializeComponent();
@@ -705,6 +711,27 @@ public partial class LoginWindow : FluentWindow
         }
 
         Svc.Toast.Show("登录成功");
+
+        // 多账号(2026-12-13): 添加账号模式要把新会话存成额外一条并切过去。
+        // ★ 必须在 UpdateFromCookies 之后(那时 _current 已经是新账号)。
+        if (AddAccountMode)
+        {
+            var err = Svc.Session.CommitAccountAdd(commit: true);
+            if (err != null) Svc.Toast.Show(err);
+        }
+
+        // 多账号(2026-12-13): 登录成功后补上昵称/头像, 切号面板才能显示真实头像与昵称。
+        // ★ 放在 CommitAccountAdd 之后: 那时 _current 已是新登录的账号, nav 查到的就是它。
+        // ★ 失败不算登录失败 —— 面板打开时还会用该账号凭据再补一次。
+        try
+        {
+            var (navOk, _, navUser) = await Svc.Api.GetUserStateAsync();
+            if (navOk && navUser is { IsLogin: true })
+                Svc.Session.UpdateAccountProfile(navUser.Mid, navUser.Name, navUser.Face);
+        }
+        catch
+        {
+        }
 
         if (syncToWebProfile)
         {
