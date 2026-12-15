@@ -451,6 +451,9 @@ public partial class SettingsViewModel : ObservableObject
     /// <summary>立即把主界面收进托盘(等价于点关闭键的效果, 方便先试一下手感)</summary>
     public ICommand MinimizeToTrayCommand { get; }
 
+    /// <summary>重新打开设置向导(设置 → 关于 → 软件「重新打开」)。</summary>
+    public ICommand ShowOnboardingCommand { get; }
+
     // ----------------- 链接打开方式(issue #111) -----------------
 
     /// <summary>

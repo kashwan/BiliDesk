@@ -202,6 +202,8 @@ public partial class SettingsStore
 
         // 以下几项老配置都缺字段, 靠属性初始化值兜底(true / false / 空串), 不需要版本号兼容。
         CloseToTray = s.CloseToTray;
+        // 设置向导: 老配置没有这个字段 ⇒ 空串 ⇒ 升级后弹一次, 正是需求要的。
+        OnboardingSeen = s.OnboardingSeen ?? "";
         OpenLinksInExternalBrowser = s.OpenLinksInExternalBrowser;
         AutoCheckUpdate = s.AutoCheckUpdate;
         var mirrorState = ResolveUpdateMirrorState(s);
@@ -547,6 +549,7 @@ public partial class SettingsStore
         UiFontFamily = UiFontFamily,
         Shortcuts = new Dictionary<string, string>(Shortcuts),
         CloseToTray = CloseToTray,
+        OnboardingSeen = OnboardingSeen,
         OpenLinksInExternalBrowser = OpenLinksInExternalBrowser,
         AutoCheckUpdate = AutoCheckUpdate,
         UpdateMirror = UpdateMirror,
