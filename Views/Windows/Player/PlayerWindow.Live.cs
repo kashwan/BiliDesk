@@ -201,6 +201,8 @@ public partial class PlayerWindow : FluentWindow
         ClearRelatedItems();
         if (RelatedPanel != null) RelatedPanel.Visibility = Visibility.Collapsed;
         if (RelatedLoadingRing != null) RelatedLoadingRing.Visibility = Visibility.Collapsed;
+        // ★ 骨架也要收: 这条路径是"换片/切直播"的清场, 漏了会让上一片的骨架一直呼吸到新数据到达
+        if (RelatedSkeleton != null) RelatedSkeleton.IsActive = false;
         if (RelatedHint != null) RelatedHint.Text = "";
     }
 

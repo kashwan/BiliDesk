@@ -345,6 +345,8 @@ public partial class PlayerWindow : FluentWindow
         {
             if (SeasonHint != null) SeasonHint.Text = "正在获取合集…";
             if (SeasonLoadingRing != null) SeasonLoadingRing.Visibility = Visibility.Visible;
+            // 骨架: 上面刚 ClearSeasonUi 过, 列表必为空, 直接铺。
+            if (SeasonSkeleton != null) SeasonSkeleton.IsActive = true;
         }
         UpdateSeasonButtonState();
 
@@ -375,6 +377,7 @@ public partial class PlayerWindow : FluentWindow
         if (SeasonMetaText != null) SeasonMetaText.Text = "";
         if (SeasonHint != null) SeasonHint.Text = "";
         if (SeasonLoadingRing != null) SeasonLoadingRing.Visibility = Visibility.Collapsed;
+        if (SeasonSkeleton != null) SeasonSkeleton.IsActive = false;
         // ★★ 必须把 ItemsSource 也清掉, 不能只清 SelectedIndex(2026-10-02 探针实测出来的):
         //   换片时不关面板(见上面 collapsePanel 的说明), 于是从"点了下一集"到
         //   LoadVideoAsync 真正灌回新数据之间有几秒的窗口期 —— 那段时间面板是**开着**的。

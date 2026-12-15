@@ -239,6 +239,9 @@ public partial class PlayerWindow : FluentWindow
                 RelatedList.ItemsSource = _relatedItems;
             RelatedPanel.Visibility = Visibility.Visible;
             RelatedLoadingRing.Visibility = Visibility.Visible;
+            // 骨架: 面板刚被清空过, 这里必为空, 直接置 true; 与右上角小转圈并存
+            // (转圈占标题行, 骨架占列表区, 不冲突)。
+            RelatedSkeleton.IsActive = true;
             RelatedHint.Text = "正在加载…";
         }
 
@@ -249,6 +252,7 @@ public partial class PlayerWindow : FluentWindow
         if (showPanel)
         {
             RelatedLoadingRing.Visibility = Visibility.Collapsed;
+            RelatedSkeleton.IsActive = false;
             RelatedHint.Text = "";
         }
 

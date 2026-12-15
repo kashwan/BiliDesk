@@ -99,6 +99,7 @@ public partial class PlayerWindow : FluentWindow
         if (!CommentCooldownActive(out var seconds)) return;
 
         CommentLoadingRing.Visibility = Visibility.Collapsed;
+        CommentSkeleton.IsActive = false;
         // 列表还没加载成功时把排序入口收起(避免用户点来点去又触发请求);
         // 已经有旧列表时不动它, 只是提示暂时刷不了。
         if (!_commentsLoaded) UpdateCommentSortUi(visible: false);
