@@ -26,6 +26,19 @@
                      设在 Background 上, 子元素不圆角就会把四个角顶成直角(用户实测反馈)。 -->
                 <Border x:Name="CoverBox" CornerRadius="8" behaviors:Cover.Source="{Binding Cover}" />
 
+                <!-- 悬停预览层: 软渲染出来的视频帧贴在这张普通 WPF 位图上,
+                     跟着封面圆角裁剪、跟着列表滚动。默认 Collapsed, 由 IVideoPreviewTarget 控制。 -->
+                <Border x:Name="PreviewBox" CornerRadius="8" Background="#010101"
+                        IsHitTestVisible="False" Visibility="Collapsed"
+                        RenderOptions.BitmapScalingMode="LowQuality" SnapsToDevicePixels="True">
+                    <Border CornerRadius="8">
+                        <Border.Background>
+                            <ImageBrush x:Name="PreviewBrush" Stretch="Uniform"
+                                        AlignmentX="Center" AlignmentY="Center" />
+                        </Border.Background>
+                    </Border>
+                </Border>
+
                 <!-- 底部阴影(2026-11-28): 角标改成 B 站式纯白文字/图标后不再各自带黑底,
                      读不读得清全看这一层。透明 → 60% 黑的渐变只在底部, 不压整张画面。
                      ★ 不参与悬停淡出(角标淡出是因为放大的画面被挡住, 阴影本身就是画面的一部分)。

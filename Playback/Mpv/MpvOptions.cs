@@ -51,6 +51,18 @@ public sealed record MpvGlobalOptions
 
     /// <summary>平滑播放(video-sync=display-resample + interpolation)。</summary>
     public bool SmoothMotion { get; init; }
+
+    /// <summary>
+    /// 输出驱动覆盖(空 = 按 Headless/Hwdec 自动选)。卡片悬停预览走 render API 的
+    /// <c>libmpv</c> VO —— 没有原生窗口，画面由 <see cref="MpvRenderContext"/> 软件渲染回读。
+    /// </summary>
+    public string Vo { get; init; } = "";
+
+    /// <summary>音频输出覆盖(空 = 按 Headless 选)。预览不需要声音，传 null。</summary>
+    public string Ao { get; init; } = "";
+
+    /// <summary>在 mpv_initialize 之前额外写入的选项(预览用 <c>aid=no</c> 不选音轨)。</summary>
+    public IReadOnlyDictionary<string, string>? ExtraOptions { get; init; }
 }
 
 /// <summary>
@@ -85,8 +97,8 @@ public static class MpvOptions
             Pair("keep-open-pause", "yes"),
             Pair("audio-client-name", "BiliDesk"),
             Pair("hwdec", o.Hwdec),
-            Pair("vo", o.Headless ? "null" : (useGpuNext ? "gpu-next" : "gpu")),
-            Pair("ao", o.Headless ? "null" : "wasapi"),
+            Pair("vo", o.Vo.Length > 0 ? o.Vo : (o.Headless ? "null" : (useGpuNext ? "gpu-next" : "gpu"))),
+            Pair("ao", o.Ao.Length > 0 ? o.Ao : (o.Headless ? "null" : "wasapi")),
             // 网络流: 开缓存, 但不要因为缓存停顿而永远停住
             Pair("cache", "yes"),
             Pair("cache-pause", "yes"),
@@ -126,6 +138,10 @@ public static class MpvOptions
 
         if (o.VerboseLog)
             list.Add(Pair("msg-level", "all=v"));
+
+        if (o.ExtraOptions != null)
+            foreach (var kv in o.ExtraOptions)
+                list.Add(Pair(kv.Key, kv.Value));
 
         return list;
     }

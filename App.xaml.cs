@@ -596,6 +596,8 @@ public partial class App : Application
         // 退出时 Dispatcher 已经在停, 探测线程会一直等一个永远不会来的派发。
         Svc.FreezeWatchdog?.Stop();
         Svc.UiLatency?.Stop();
+        // 悬停预览有一个独立的无窗 mpv 实例: 退出前先拆渲染上下文与引擎, 别让原生资源漏在进程里。
+        VideoPreviewService.Instance.Shutdown();
         base.OnExit(e);
     }
 }

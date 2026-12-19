@@ -25,7 +25,7 @@ namespace BiliDesk.Views.Controls;
 ///   (VideoItem.ProgressRatio / DurationBadgeText / ViewTimeText, 只有云端历史会填),
 ///   其它页面取到的都是空值/0, 卡片外观与改前完全一致 —— 这个卡片全站共用, 改它必须保持这条。
 /// </summary>
-public partial class VideoCard : UserControl
+public partial class VideoCard : UserControl, IVideoPreviewTarget
 {
     private TranslateTransform _trans = null!;
     private ScaleTransform _coverScale = null!;
@@ -355,6 +355,47 @@ public partial class VideoCard : UserControl
         ShowLaterBar(false);
     }
 
+    // ------------------------------------------------------------ 悬停自动预览
+
+    private void StartPreviewHover()
+    {
+        if (Selectable) return;
+        if (DataContext is not VideoItem v) return;
+        VideoPreviewService.Instance.Hover(this, v);
+    }
+
+    void IVideoPreviewTarget.OnPreviewStarted(System.Windows.Media.Imaging.WriteableBitmap frame) => ShowPreview(frame);
+
+    void IVideoPreviewTarget.OnPreviewEnded() => HidePreview();
+
+    void IVideoPreviewTarget.OnPreviewFailed() { }
+
+    private void ShowPreview(System.Windows.Media.Imaging.WriteableBitmap frame)
+    {
+        if (PreviewBox == null || PreviewBrush == null) return;
+        var wasVisible = PreviewBox.Visibility == Visibility.Visible;
+        PreviewBrush.ImageSource = frame;
+        PreviewBox.Visibility = Visibility.Visible;
+        if (wasVisible) return;
+        PreviewBox.BeginAnimation(UIElement.OpacityProperty,
+            new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160))
+            {
+                EasingFunction = new System.Windows.Media.Animation.QuadraticEase
+                {
+                    EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut
+                }
+            });
+    }
+
+    private void HidePreview()
+    {
+        if (PreviewBox == null || PreviewBrush == null) return;
+        PreviewBox.BeginAnimation(UIElement.OpacityProperty, null);
+        PreviewBox.Opacity = 1;
+        PreviewBrush.ImageSource = null;
+        PreviewBox.Visibility = Visibility.Collapsed;
+    }
+
     // ------------------------------------------------------------ 「稍后再看」状态
 
     private bool _laterHooked;
@@ -406,7 +447,11 @@ public partial class VideoCard : UserControl
     private static readonly Brush LaterNormalBrush = new SolidColorBrush(Color.FromArgb(0xB3, 0, 0, 0));
 
     /// <summary>左键在卡片上按下: 记下"这一次手势是我的"。Up 命中测试换了目标也不会误认。</summary>
-    private void OnCardPress(object sender, MouseButtonEventArgs e) => _press.Press();
+    private void OnCardPress(object sender, MouseButtonEventArgs e)
+    {
+        VideoPreviewService.Instance.Leave(this);
+        _press.Press();
+    }
 
     /// <summary>
     /// 消费一次有效点击。返回 false = 这个 Up 没有配对的 Down(标题栏/浮层/最大化重排漏进来的),
