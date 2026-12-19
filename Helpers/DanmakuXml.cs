@@ -38,8 +38,8 @@ public static class DanmakuXml
                 var color = item.Color == 0 ? 0xFFFFFF : item.Color;
                 sb.Append("<d p=\"")
                     .Append(time.ToString("0.000", CultureInfo.InvariantCulture))
-                    .Append(",1,")                       // 字号: 本应用不区分, 固定 25 档的 1
                     .Append(mode.ToString(CultureInfo.InvariantCulture))
+                    .Append(",25,")                      // 字号: B 站兼容格式固定 25
                     .Append(',')
                     .Append(color.ToString(CultureInfo.InvariantCulture))
                     .Append(",0,0,0,0\">")
@@ -72,9 +72,9 @@ public static class DanmakuXml
                 if (!double.TryParse(parts[0], NumberStyles.Float,
                         CultureInfo.InvariantCulture, out var time)) continue;
                 if (!int.TryParse(parts[1], NumberStyles.Integer,
-                        CultureInfo.InvariantCulture, out var _)) continue;   // 字号: 忽略但要求合法
+                        CultureInfo.InvariantCulture, out var mode)) continue;  // 第 2 位是模式
                 if (!int.TryParse(parts[2], NumberStyles.Integer,
-                        CultureInfo.InvariantCulture, out var mode)) continue;
+                        CultureInfo.InvariantCulture, out var _)) continue;     // 第 3 位是字号: 忽略但要求合法
                 if (!uint.TryParse(parts[3], NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out var color)) continue;
 

@@ -142,6 +142,14 @@ public class DanmakuXmlTests
     }
 
     [Fact]
+    public void 写出的字段顺序符合B站兼容格式()
+    {
+        var xml = DanmakuXml.Write(new[] { new RawDanmaku(1, "x", 5, 0xFF0000) });
+        Assert.Contains("p=\"1.000,5,25,16711680", xml);
+        Assert.Equal(5, DanmakuXml.Parse(xml)[0].Mode);
+    }
+
+    [Fact]
     public void 特殊字符被转义且能原样读回()
     {
         var text = "<script> & \"引号\" '单引号'";

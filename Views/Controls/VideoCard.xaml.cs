@@ -345,6 +345,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
     {
         CoverZoom.Animate(_coverScale, 1.04);
         ShowLaterBar(true);
+        StartPreviewHover();
     }
 
     private void OnMouseLeave(object sender, MouseEventArgs e)
@@ -353,6 +354,8 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
         _press.Cancel();
         CoverZoom.Animate(_coverScale, 1);
         ShowLaterBar(false);
+        // 移开就收掉预览(待生效的防抖与正在播的都算)
+        VideoPreviewService.Instance.Leave(this);
     }
 
     // ------------------------------------------------------------ 悬停自动预览
@@ -412,6 +415,7 @@ public partial class VideoCard : UserControl, IVideoPreviewTarget
 
     private void OnLaterUnloaded(object sender, RoutedEventArgs e)
     {
+        VideoPreviewService.Instance.Leave(this);
         WatchLaterState.Changed -= OnLaterStateChanged;
         DataContextChanged -= OnLaterDataContextChanged;
         Unloaded -= OnLaterUnloaded;
