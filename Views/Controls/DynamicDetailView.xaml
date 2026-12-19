@@ -138,8 +138,9 @@
             <TextBlock Text="{Binding Item.Title}" FontSize="{DynamicResource Fs150}" FontWeight="SemiBold"
                        Margin="0,12,0,0" TextWrapping="Wrap"
                        Foreground="{DynamicResource TextPrimaryBrush}"
-                       Visibility="{Binding Item.ShowArticleTitle, Converter={StaticResource BoolToVis}}" LineHeight="{DynamicResource Lh230}" />
-
+                       Visibility="{Binding Item.ShowArticleTitle, Converter={StaticResource BoolToVis}}" LineHeight="{DynamicResource Lh230}"
+                       Cursor="Hand" MouseLeftButtonUp="OnArticleClick"
+                       ToolTip="打开专栏阅读页" />
             <controls:DynamicImageGrid Margin="0,12,0,0" UseDetail="True" ShowAll="True"
                                        ItemsSource="{Binding Item.Images}"
                                        Visibility="{Binding Item.HasImages, Converter={StaticResource BoolToVis}}" />
@@ -357,8 +358,7 @@
                                FontSize="{DynamicResource Fs120}" Margin="0,6,0,0" TextWrapping="Wrap"
                                Foreground="{DynamicResource DangerBrush}"
                                Visibility="{Binding DataContext.Error, ElementName=Comments,
-                                                    Converter={StaticResource StrToVis}}" LineHeight="{DynamicResource Lh190}" />
-                </StackPanel>
+                                                    Converter={StaticResource StrToVis}}" LineHeight="{DynamicResource Lh190}" />                </StackPanel>
             </Border>
 
             <Button x:Name="CommentFab" HorizontalAlignment="Right" VerticalAlignment="Bottom"

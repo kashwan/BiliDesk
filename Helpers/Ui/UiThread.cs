@@ -37,6 +37,25 @@ public static class UiThread
     /// 派发优先级。默认 <see cref="DispatcherPriority.Normal"/> —— 与 Invoke 的默认一致。
     /// 需要"等布局/渲染之后再跑"的场合显式传 Background/Loaded。
     /// </param>
+    /// <summary>
+    /// 在 UI 线程上**同步**执行(不在 UI 线程时阻塞等它做完)。
+    /// 改绑定集合、以及"改完立刻要被读"的状态必须用这个 —— 排队的话调用方紧接着读集合会读到旧值。
+    /// </summary>
+    public static void Invoke(Action action)
+    {
+        if (action == null) return;
+
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher == null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        try { dispatcher.Invoke(action); }
+        catch { /* Dispatcher 已停(进程正在退出): 丢掉这一次更新 */ }
+    }
+
     public static void Run(Action action, DispatcherPriority priority = DispatcherPriority.Normal)
     {
         if (action == null) return;
