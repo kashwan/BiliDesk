@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace BiliDesk.Models;
 
@@ -30,6 +32,16 @@ public sealed class SubtitleTrack
     public bool IsAi { get; set; }
     /// <summary>字幕本体 JSON 的下载地址(已补全 https:)</summary>
     public string Url { get; set; } = "";
+
+    /// <summary>本地字幕已经解析好的时间轴(离线播放用, 免得再走网络拉取)。</summary>
+    public List<SubtitleCue>? LocalCues { get; init; }
+
+    /// <summary>本地轨直接给已解析的 cues, 在线轨才走网络。</summary>
+    public Task<(bool ok, string? err, List<SubtitleCue> cues)> LoadCuesAsync(
+        Func<string, CancellationToken, Task<(bool ok, string? err, List<SubtitleCue> cues)>> fetch,
+        CancellationToken token) => LocalCues is { } cues
+            ? Task.FromResult((true, (string?)null, cues))
+            : fetch(Url, token);
 
     /// <summary>
     /// 弹层里显示的名字: 优先服务端的 lan_doc, AI 轨追加标注。

@@ -150,6 +150,18 @@ public partial class SettingsStore
     /// </summary>
     public string DownloadDir { get; set; } = "";
 
+    /// <summary>
+    /// 下载时是否随包保存弹幕(默认开)。与 <see cref="Models.AppSettings.DownloadSaveDanmaku"/>
+    /// 是读写契约; 下载窗的勾选默认值来自这里。
+    /// </summary>
+    public bool DownloadSaveDanmaku { get; set; } = true;
+
+    /// <summary>下载时是否随包保存字幕(默认开)。</summary>
+    public bool DownloadSaveSubtitles { get; set; } = true;
+
+    /// <summary>下载保存格式: 0 = 合并 MP4(默认), 1 = 音视频分轨。</summary>
+    public DownloadOutput DownloadOutput { get; set; } = DownloadOutput.MuxedMp4;
+
     /// <summary>弹幕开关(全局)</summary>
     public bool DanmakuEnabled { get; set; } = true;
 

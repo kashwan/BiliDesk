@@ -156,6 +156,13 @@ public partial class SettingsStore
         //     突然一个文件都没有(用户以为视频被删了)。宁可让用户重新设一次。
         DownloadDir = AppPaths.NormalizeDir(s.DownloadDir) ?? "";
 
+        // 下载附属文件与格式: 老配置缺字段 ⇒ 保持初始化值(全开 / 合并 MP4)。
+        DownloadSaveDanmaku = s.DownloadSaveDanmaku;
+        DownloadSaveSubtitles = s.DownloadSaveSubtitles;
+        DownloadOutput = s.DownloadOutput is DownloadOutput.Separate
+            ? DownloadOutput.Separate
+            : DownloadOutput.MuxedMp4;
+
         // 弹幕各项: 老配置缺字段时靠属性初始化值拿到默认(true / 25), 不需要版本兼容。
         DanmakuEnabled = s.DanmakuEnabled;
         DanmakuAreaPercent = Math.Clamp(s.DanmakuAreaPercent, 25, 100);
@@ -542,6 +549,9 @@ public partial class SettingsStore
         WheelSpeedPercent = WheelSpeedPercent,
         FollowCardWall = FollowCardWall,
         DownloadDir = DownloadDir,
+        DownloadSaveDanmaku = DownloadSaveDanmaku,
+        DownloadSaveSubtitles = DownloadSaveSubtitles,
+        DownloadOutput = DownloadOutput,
         DanmakuEnabled = DanmakuEnabled,
         DanmakuAreaPercent = DanmakuAreaPercent,
         DanmakuSmartFilter = DanmakuSmartFilter,

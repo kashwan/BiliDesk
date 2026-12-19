@@ -28,6 +28,39 @@ public sealed class DownloadedVideoEntry
 
     /// <summary>落盘时间(Unix 秒), 供界面排序兜底。</summary>
     public long SavedAt { get; set; }
+
+    // ---------------------------------------------------------------- 2026-12-13 增强字段
+    // ★ 老记录缺这些字段 ⇒ 反序列化保持默认(空串/0), 离线页按"没有附属文件"处理。
+
+    /// <summary>分 P/剧集序号(1 起; 0 = 旧记录没记)。</summary>
+    public int EpisodeIndex { get; set; }
+
+    /// <summary>分 P/剧集标题(可能为空)。</summary>
+    public string PartTitle { get; set; } = "";
+
+    /// <summary>视频 cid(离线播放重新取弹幕/字幕时用; 0 = 不知道)。</summary>
+    public long Cid { get; set; }
+
+    /// <summary>清晰度 qn。</summary>
+    public int Qn { get; set; }
+
+    /// <summary>视频编码短名(HEVC / AVC / AV1 / 单流)。</summary>
+    public string CodecLabel { get; set; } = "";
+
+    /// <summary>音质档位名(如 "192K" / "无损")。</summary>
+    public string AudioLabel { get; set; } = "";
+
+    /// <summary>随包弹幕 XML 的完整路径(空 = 没有)。</summary>
+    public string DanmakuPath { get; set; } = "";
+
+    /// <summary>随包字幕 SRT 的完整路径(可能多条)。</summary>
+    public List<string> SubtitlePaths { get; set; } = new();
+
+    /// <summary>随包封面图的完整路径(空 = 没有)。</summary>
+    public string CoverPath { get; set; } = "";
+
+    /// <summary>分轨任务的音轨文件路径(空 = 单文件/已合流)。</summary>
+    public string AudioPath { get; set; } = "";
 }
 
 /// <summary>
@@ -68,13 +101,27 @@ public sealed class DownloadedVideoStore
     }
 
     /// <summary>下载成功后登记一条(覆盖同路径的旧记录)。失败只写诊断日志。</summary>
-    public void Record(string path, VideoDownloadRequest req)
+    /// <param name="audioPath">分轨任务的音轨文件路径(单文件/已合流传 null)</param>
+    public void Record(string path, VideoDownloadRequest req, string? audioPath = null)
     {
         if (string.IsNullOrWhiteSpace(path)) return;
         try
         {
             lock (_gate)
             {
+                var directory = Path.GetDirectoryName(path) ?? AppPaths.DownloadDir;
+                var stem = Path.GetFileNameWithoutExtension(path);
+                var subtitles = new List<string>();
+                try
+                {
+                    foreach (var file in Directory.EnumerateFiles(directory, stem + ".*.srt"))
+                        if (DownloadSidecars.IsSubtitleFor(stem, file)) subtitles.Add(file);
+                }
+                catch
+                {
+                    // 附属文件扫描失败只是少几个路径, 不影响主记录
+                }
+
                 Map[Key(path)] = new DownloadedVideoEntry
                 {
                     Path = path,
@@ -84,6 +131,22 @@ public sealed class DownloadedVideoStore
                     QualityLabel = req.QualityLabel ?? "",
                     DurationMs = req.DurationMs,
                     SavedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    EpisodeIndex = req.EpisodeIndex,
+                    PartTitle = req.PartTitle ?? "",
+                    Cid = req.Cid,
+                    Qn = req.Qn,
+                    CodecLabel = req.CodecLabel ?? "",
+                    AudioLabel = AudioPreference.ShortLabelOf(req.AudioTier),
+                    DanmakuPath = File.Exists(Path.Combine(directory, stem + DownloadSidecars.DanmakuSuffix))
+                        ? Path.Combine(directory, stem + DownloadSidecars.DanmakuSuffix)
+                        : "",
+                    SubtitlePaths = subtitles,
+                    CoverPath = FindCoverPath(directory, stem),
+                    AudioPath = !string.IsNullOrEmpty(audioPath) && File.Exists(audioPath)
+                        ? audioPath
+                        : req.Output == DownloadOutput.Separate
+                            ? VideoTrackPaths.SplitAudioPath(path) ?? ""
+                            : ""
                 };
             }
             // ★ 落盘放后台: 这个方法在下载完成的 UI 续体上调用, 而排序淘汰/序列化放在
@@ -94,6 +157,17 @@ public sealed class DownloadedVideoStore
         {
             App.ReportError(ex);
         }
+    }
+
+    /// <summary>找随包封面(下载器写的是 &lt;stem&gt;.jpg/png/webp)。</summary>
+    private static string FindCoverPath(string directory, string stem)
+    {
+        foreach (var ext in new[] { ".jpg", ".png", ".webp" })
+        {
+            var candidate = Path.Combine(directory, stem + ext);
+            try { if (File.Exists(candidate)) return candidate; } catch { /* 查询失败按没有处理 */ }
+        }
+        return "";
     }
 
     /// <summary>
@@ -161,6 +235,25 @@ public sealed class DownloadedVideoStore
 
     /// <summary>同步把元数据写净(进程退出前由 App.OnExit 调用; 与后台写共用同一把锁)。</summary>
     public void Flush() => FlushSafe();
+
+    /// <summary>
+    /// 删除视频时一并清理随包附属文件(弹幕/字幕/封面)与分轨音轨。
+    /// 只删本应用写出的固定后缀, 不碰用户的其它文件。
+    /// </summary>
+    public void DeleteSidecars(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            DownloadSidecars.DeleteFor(path);
+            var audio = VideoTrackPaths.SplitAudioPath(path);
+            try { if (File.Exists(audio)) File.Delete(audio); } catch { /* 单个删不掉不影响其它 */ }
+        }
+        catch
+        {
+            // 清理失败只是留下几个附属文件
+        }
+    }
 
     /// <summary>后台写盘入口: 自己持锁, 异常只记日志。</summary>
     private void FlushSafe()
