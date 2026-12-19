@@ -498,6 +498,14 @@ public static class CardWall
     /// <summary>用户是否正拖着窗口边缘(Win32 的模态缩放循环)</summary>
     private static bool _modalResizing;
 
+    /// <summary>
+    /// 当前是不是"拖着窗口边缘"的模态缩放(见 <see cref="_modalResizing"/>)。
+    /// ★ 与 <see cref="IsResizing"/> 的区别: 后者还包含最大化/还原这种**一次性**的尺寸跳变。
+    ///   一次性跳变必须当帧做 ConvergeForResize(否则旧卡宽会在新墙宽下先折成错误列数);
+    ///   模态拖动每帧都在变, 不能逐帧做整段收敛(会重新变成"拖边缘很卡")。
+    /// </summary>
+    internal static bool IsModalResizing => _modalResizing;
+
     /// <summary>拖动期间的合流计时器(到点后把所有墙的目标值补算一遍)</summary>
     private static DispatcherTimer? _throttleTimer;
 

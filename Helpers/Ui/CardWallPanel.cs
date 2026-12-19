@@ -194,6 +194,19 @@ public class CardWallPanel : Panel
         if (CardWall.IsResizing)
         {
             _resizePending = true;
+
+            // ★★ 最大化/还原(非模态的一次性窗口尺寸跳变, 2026-12-19): 必须在本帧就收敛,
+            //   不能等 220ms 后的 ResizeSettled。否则墙已按新宽度排而卡片本地宽度还是旧的:
+            //   常规窗 1246(卡宽 268) → 最大化(墙 1446): 旧卡宽 5 张正好塞得下 ⇒ 先显示 5 列,
+            //   220ms 后才改回 4 列 —— 用户看到的就是"先五列再四列"。还原方向同理。
+            //   直接调 ConvergeForResize(从墙顶收敛到视野下沿), 不能只收可见带:
+            //   视野上方还是旧宽度的卡会按新墙宽重新折行, 把下方整段顶走。
+            //   windowResized 必须留着: 收敛过程中滚动条出现/消失会改墙宽, 那不是窗口缩放,
+            //   不挡掉会递归回到这里。模态拖动(WM_ENTERSIZEMOVE)仍靠 120ms 合流 + settle。
+            if (widthChanged && windowResized && !CardWall.IsModalResizing)
+            {
+                ConvergeForResize();
+            }
             return;
         }
 

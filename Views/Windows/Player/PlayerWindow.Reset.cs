@@ -789,6 +789,12 @@ public partial class PlayerWindow : FluentWindow
         nameof(_teardownStarted),
         //    窗口最大化记忆: 关窗时落盘为用户偏好, 与片源无关。
         nameof(_windowWasMaximized),
+        //    进全屏前是否常规最大化(2026-12-15): 窗口级显示态, 全屏里连播下一集也要保持 ——
+        //    退出全屏靠它决定回最大化还是回普通窗口(见 ApplyFullscreenLayout)。
+        nameof(_fullscreenReturnMaximized),
+        //    "上次是最大化"的待兑现标记(2026-12-15): 构造期置位、SourceInitialized 里兑现,
+        //    窗口生命周期内只会有一次, 与片源无关。
+        nameof(_restoreMaximizedPending),
     };
 
     /// <summary>

@@ -32,6 +32,29 @@ public sealed class UpdateInfo
 
     /// <summary>发布时间(Release 的 published_at; 拿不到时为 null)</summary>
     public DateTimeOffset? PublishedAt { get; init; }
+
+    /// <summary>
+    /// 该 Release 挂着的下载文件(安装器 / 便携包), 取自 GitHub API 的 assets, 供应用内下载安装包使用;
+    /// 由 <see cref="UpdateDownloader.PickAsset"/> 挑该装的那个。
+    /// Atom 备用源没有 assets 字段(见 <see cref="BuildConventionalAssets"/>), 那里按发版约定拼出候选地址。
+    /// </summary>
+    public IReadOnlyList<UpdateAsset> Assets { get; init; } = Array.Empty<UpdateAsset>();
+}
+
+/// <summary>
+/// Release 页上的一个下载文件(安装器 / 便携包)。
+/// <see cref="Url"/> 已套过更新镜像 —— 与 <see cref="UpdateInfo.ReleaseUrl"/> 同一套规则。
+/// </summary>
+public sealed class UpdateAsset
+{
+    /// <summary>资产文件名(如 <c>BiliDesk-2.0.2-setup.exe</c>)</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>下载地址(已套过更新镜像)</summary>
+    public string Url { get; init; } = "";
+
+    /// <summary>文件字节数; GitHub 没给时为 0(进度条退化成"已下载 X MB")</summary>
+    public long Size { get; init; }
 }
 
 /// <summary>检查失败的原因分类 —— 决定失败提示窗的文案与"值不值得重试"。</summary>
@@ -57,8 +80,7 @@ public enum UpdateCheckFailureKind
 }
 
 /// <summary>
-/// 检查更新失败。带"给用户看的短句"与失败分类 —— 关闭本程序前的旧实现把所有失败都压成
-/// 一个静默 catch, 用户完全看不出是 VPN 不通、超时还是 GitHub 限流。
+/// 检查更新失败。带"给用户看的短句"与失败分类, 让用户看得出是 VPN 不通、超时还是 GitHub 限流。
 /// </summary>
 public sealed class UpdateCheckException : Exception
 {
@@ -84,20 +106,22 @@ public sealed class UpdateCheckException : Exception
 /// <summary>
 /// 自动检查更新: 数据源 = GitHub Releases。
 ///
-/// 为什么只"检查 + 跳浏览器", 不做程序内下载安装:
-///   GitHub Release 页上只提供安装器, 怎么装是用户自己的选择 ——
-///   客户端替用户决定升级方式反而多出错面(自更新还要处理进程替换/权限, 与收益不成比例)。
-///   所以这里的职责边界很窄: 比版本号 → 有新版就弹窗 → 按钮跳系统浏览器。
+/// 职责边界: 比版本号 → 有新版就弹窗 → 用户选"应用内下载"或"跳浏览器"。
 ///
-/// 网络上的独立性: 这不是 B 站接口, **不走 ApiClient**(那里带 WBI/appkey 签名语义和风控
-/// 相关的默认值, 混进来只会互相牵连), 单独一个 HttpClient, 失败只影响"检查更新"这一件事。
+/// 本类只负责"检查 + 把 assets 读回来", 真正的下载/进度/取消在 <see cref="UpdateDownloader"/> 里
+/// (带实时速度与随时终止)。不做静默自更新: 下载完由用户点"立即安装"运行官方安装器, 进程替换交给 Inno,
+/// 客户端不自己覆盖 exe(权限/UAC/文件占用都会变成坑)。便携版 zip 也会被识别, 但默认推荐安装器 ——
+/// 见 <see cref="UpdateDownloader.PickAsset"/>。
 ///
-/// ★ 2026-11-21 起失败不再全静默:
+/// 网络上的独立性: 这不是 B 站接口, 不走 ApiClient(那里带 WBI/appkey 签名语义和风控相关的默认值,
+/// 混进来只会互相牵连), 单独一个 HttpClient, 失败只影响"检查更新"这一件事。
+///
+/// 失败不再静默:
 ///   · 失败按 <see cref="UpdateCheckFailureKind"/> 分类, 自动检查失败时弹提示窗
 ///     (见 AutoCheckAsync / NotifyFailureAsync), 但 24 小时内最多一次、完全断网不弹;
 ///   · api.github.com 不通时再用 Releases Atom 备用源试一次 —— Atom 不占匿名 API 限额,
 ///     对"共享 VPN 出口 IP 被限流"这种最常见的失败尤其有效。
-/// ★ 2026-11-28: 支持更新镜像源(设置 → 关于 → 更新镜像源), 默认仍直连 GitHub。
+/// 支持更新镜像源(设置 → 关于 → 更新镜像源), 默认仍直连 GitHub。
 /// </summary>
 public static class UpdateChecker
 {
@@ -118,9 +142,7 @@ public static class UpdateChecker
     public const string IssuesPageUrl =
         $"https://github.com/{RepoOwner}/{RepoName}/issues";
 
-    // ★ 这里曾经有一个"微云高速下载"镜像按钮(WeiYunShareUrl / WeiYunSharePwd 两个常量)。
-    //   2026-10-01 用户要求**下载全部走 GitHub**, 两个常量与那个按钮一起删掉了。
-    //   现在只做 GitHub 代理转发, 不维护云端副本; 默认直连。
+    // 下载全部走 GitHub, 只做 GitHub 代理转发, 不维护云端副本; 默认直连。
 
     private static readonly HttpClient Http = new()
     {
@@ -235,7 +257,8 @@ public static class UpdateChecker
                 // body 是 Markdown 源文本, 弹窗里由 MarkdownView 渲染(仅去掉开头重复的版本标题)
                 Notes = GetString(root, "body") ?? "",
                 ReleaseUrl = ApplyMirror(GetString(root, "html_url") ?? ReleasePageRawUrl),
-                PublishedAt = ParseDate(GetString(root, "published_at"))
+                PublishedAt = ParseDate(GetString(root, "published_at")),
+                Assets = ParseAssets(root, Svc.Settings.UpdateMirror)
             };
         }
         catch (JsonException ex)
@@ -347,7 +370,85 @@ public static class UpdateChecker
             // Atom 里只有 HTML 正文, 没有 Markdown 发布说明; 弹窗会显示"没有填写发布说明"占位。
             Notes = "",
             ReleaseUrl = MirrorUrl(mirror, string.IsNullOrWhiteSpace(link) ? ReleasePageRawUrl : link),
-            PublishedAt = ParseDate(entry.Element(ns + "updated")?.Value)
+            PublishedAt = ParseDate(entry.Element(ns + "updated")?.Value),
+            // Atom 不列 assets: 按发版约定拼出安装器/便携包的候选地址(见 BuildConventionalAssets)
+            Assets = BuildConventionalAssets(idTag, latest, mirror)
+        };
+    }
+
+    /// <summary>
+    /// 从 Release JSON 的 <c>assets</c> 数组里读下载文件清单。
+    ///
+    /// 抽成纯函数: 单测要能覆盖"没有 assets 字段"、"asset 缺 name/url"、"size 不是数字"
+    /// 这些代理/接口变形的分支 —— 这类字段缺失以前是直接抛异常整条检查失败的。
+    /// 名字或地址缺失的条目直接跳过(宁可少一个候选, 也不能给用户一个点不动的按钮)。
+    /// </summary>
+    public static IReadOnlyList<UpdateAsset> ParseAssets(JsonElement root, string? mirror = null)
+    {
+        if (root.ValueKind != JsonValueKind.Object) return Array.Empty<UpdateAsset>();
+        if (!root.TryGetProperty("assets", out var list) || list.ValueKind != JsonValueKind.Array)
+            return Array.Empty<UpdateAsset>();
+
+        var result = new List<UpdateAsset>();
+        foreach (var item in list.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            var name = GetString(item, "name");
+            var url = GetString(item, "browser_download_url");
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(url)) continue;
+
+            var size = item.TryGetProperty("size", out var sizeEl)
+                       && sizeEl.ValueKind == JsonValueKind.Number
+                       && sizeEl.TryGetInt64(out var bytes)
+                ? bytes
+                : 0;
+
+            result.Add(new UpdateAsset
+            {
+                Name = name.Trim(),
+                Url = MirrorUrl(mirror, url.Trim()),
+                Size = size
+            });
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Atom 备用源不提供 assets, 按发版约定(见仓库根的 发布.ps1 与 Publishinstaller.iss)拼出候选地址:
+    /// <c>BiliDesk-&lt;ver&gt;-setup.exe</c>(Inno 安装器)、<c>BiliDesk-&lt;ver&gt;-portable.zip</c>(完整便携包, 带内置字体)
+    /// 与 <c>BiliDesk-&lt;ver&gt;-portable-lite.zip</c>(精简便携包, 不嵌字体)。
+    ///
+    /// 为什么值得这么拼: 走 Atom 的正是"api.github.com 被墙/被限流"的用户, 他们恰恰最需要
+    /// 应用内(可镜像)的下载。文件名猜错时下载会明确报 HTTP 404 并保留「打开下载页」兜底,
+    /// 比"按钮直接消失"对用户更友好。
+    /// </summary>
+    public static IReadOnlyList<UpdateAsset> BuildConventionalAssets(string? tag, Version version,
+        string? mirror = null)
+    {
+        var v = version.ToString();
+        var tagName = string.IsNullOrWhiteSpace(tag) ? "v" + v : tag.Trim();
+
+        // 没有 size: 进度条按响应头 Content-Length 走, 拿不到就只显示已下载量
+        return new[]
+        {
+            new UpdateAsset
+            {
+                Name = $"BiliDesk-{v}-setup.exe",
+                Url = MirrorUrl(mirror,
+                    $"https://github.com/{RepoOwner}/{RepoName}/releases/download/{tagName}/BiliDesk-{v}-setup.exe")
+            },
+            new UpdateAsset
+            {
+                Name = $"BiliDesk-{v}-portable.zip",
+                Url = MirrorUrl(mirror,
+                    $"https://github.com/{RepoOwner}/{RepoName}/releases/download/{tagName}/BiliDesk-{v}-portable.zip")
+            },
+            new UpdateAsset
+            {
+                Name = $"BiliDesk-{v}-portable-lite.zip",
+                Url = MirrorUrl(mirror,
+                    $"https://github.com/{RepoOwner}/{RepoName}/releases/download/{tagName}/BiliDesk-{v}-portable-lite.zip")
+            }
         };
     }
 
@@ -378,8 +479,8 @@ public static class UpdateChecker
     /// 启动后的自动检查: 设置里开着才查; 用户对**这个版本**点过「跳过此版本」就不再打扰
     /// (跳过只对当次发版有效, 下一个新版本照常弹)。
     ///
-    /// ★ 失败不再静默(2026-11-21): VPN/代理、GitHub 被干扰、DNS 异常、共享出口 IP 被限流
-    ///   时用户需要知道"自动检查没完成", 否则会以为功能坏了。提示本身有节流, 见 NotifyFailureAsync。
+    /// 失败不再静默: VPN/代理、GitHub 被干扰、DNS 异常、共享出口 IP 被限流时
+    /// 用户需要知道"自动检查没完成", 否则会以为功能坏了。提示本身有节流, 见 NotifyFailureAsync。
     /// </summary>
     public static async Task AutoCheckAsync()
     {
@@ -409,20 +510,21 @@ public static class UpdateChecker
         if (string.Equals(Svc.Settings.SkippedVersion, info.Version.ToString(),
                 StringComparison.Ordinal)) return;
 
-        await ShowOwnedAsync(new Views.Windows.UpdatePromptWindow(info));
-    }
-
-    /// <summary>从线程池回到 UI 线程, 以主窗口为 owner 显示弹窗。</summary>
-    private static Task ShowOwnedAsync(System.Windows.Window win)
-        => App.Current.Dispatcher.InvokeAsync(() =>
+        // 从线程池回到 UI 线程再弹窗 —— 弹窗是 UI 对象
+        await App.Current.Dispatcher.InvokeAsync(() =>
         {
             var owner = App.Current.MainWindow;
-            win.Owner = owner;
-            win.WindowStartupLocation = owner is null
-                ? System.Windows.WindowStartupLocation.CenterScreen
-                : System.Windows.WindowStartupLocation.CenterOwner;
+            var win = new Views.Windows.UpdatePromptWindow(info)
+            {
+                Owner = owner,
+                WindowStartupLocation =
+                    owner is null
+                        ? System.Windows.WindowStartupLocation.CenterScreen
+                        : System.Windows.WindowStartupLocation.CenterOwner
+            };
             win.Show();
-        }).Task;
+        });
+    }
 
     /// <summary>
     /// 自动检查失败后的提示流程。
@@ -449,12 +551,33 @@ public static class UpdateChecker
 
         try
         {
-            await ShowOwnedAsync(new Views.Windows.UpdateCheckFailedWindow(ex));
+            await App.Current.Dispatcher.InvokeAsync(() =>
+            {
+                var owner = App.Current.MainWindow;
+                var win = new Views.Windows.UpdateCheckFailedWindow(ex)
+                {
+                    Owner = owner,
+                    WindowStartupLocation =
+                        owner is null
+                            ? System.Windows.WindowStartupLocation.CenterScreen
+                            : System.Windows.WindowStartupLocation.CenterOwner
+                };
+                win.Show();
+            });
         }
         catch (Exception uiEx)
         {
             // 提示窗都弹不出来只能是应用正在退出之类的场景, 记日志即可
             App.ReportError(uiEx);
         }
+    }
+
+    /// <summary>用系统浏览器打开链接(弹窗按钮的落点都是网页, 程序内不传大文件)</summary>
+    public static void OpenInBrowser(string url)
+    {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url)
+        {
+            UseShellExecute = true
+        });
     }
 }
