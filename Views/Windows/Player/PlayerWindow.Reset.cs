@@ -38,6 +38,11 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private void ResetForNewMedia()
     {
+        // 底部进度线的"目标显隐"与图层的瞬时状态属于上一条视频: 先归零并收掉,
+        // 再按当前控制栏状态重算(若换片时控制栏恰好收着, 底部进度会在新片里接着出现)。
+        ResetMiniProgressForNewMedia();
+        RefreshMiniProgressVisibility(animate: false);
+
         // 历史换片已在调用前写好新 bvid 并 BeginInfoScrollRestore，快照要保留；
         // 其它换片入口(推荐卡/连播/合集/直播/本地)则必须作废旧快照并撤掉占位。
         if (_infoScrollRestore is { } restore && restore.Bvid != _currentBvid)
@@ -537,6 +542,8 @@ public partial class PlayerWindow : FluentWindow
         nameof(_commentReleasesSinceTrim),
         nameof(_effectiveCommentSort),
         nameof(_suppressSingleClick), nameof(_controlsHidden), nameof(_isFullscreen),
+        // 底部进度线的目标显隐: 与 _controlsHidden 绑定, 换片时由 ResetMiniProgressForNewMedia 复位。
+        nameof(_miniProgressShown),
         // ---- 2026-10-31 补登记(此前 errors.txt 里一直被自检点名) ----
         nameof(_descExpanded),          // 简介折叠态: UpdateUiFromDetail 每片复位
         nameof(_relatedGen),            // 相关视频加载代次: LoadRelatedAsync 自增

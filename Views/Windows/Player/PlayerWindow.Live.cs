@@ -98,6 +98,8 @@ public partial class PlayerWindow : FluentWindow
             // 注意 UpdateProgressUi 里有 `Length > 0` 的判断, 直播的 Length 一直是 0,
             // 所以它本来就不会去覆盖这里显示的文案。
             ProgressSlider.IsEnabled = false;
+            // 直播没有进度: 控制栏收起时的底部进度线也必须立即收掉。
+            RefreshMiniProgressVisibility(animate: false);
             TimeText.Text = "直播中";
             // 直播清晰度: 档位要等取流接口返回才知道(g_qn_desc), 先清空,
             // 否则按钮/弹层里还挂着上一条点播视频的档位。
