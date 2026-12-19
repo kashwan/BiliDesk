@@ -438,6 +438,10 @@ public partial class SettingsViewModel : ObservableObject
         // ★ 缓存位置变化也可能来自别处(将来别的入口/多窗口), 统一在这里跟一次 ——
         //   只靠"点了按钮自己刷", 换个入口就会看到界面上的路径是旧的。
         Svc.Settings.DownloadDirChanged += RefreshCacheLocation;
+        // 外部窗口的太阳/月亮按钮改主题、或「我的」页无痕按钮改状态时，设置页控件跟着刷新。
+        Svc.Theme.PlayerChromeChanged += OnExternalThemeChanged;
+        Svc.Theme.ImageViewerThemeChanged += OnExternalThemeChanged;
+        Svc.Incognito.Changed += OnIncognitoChangedExternally;
         _ = RefreshUserAsync();
         UpdateCacheSizeText();
         UpdateVideoCacheSizeText();

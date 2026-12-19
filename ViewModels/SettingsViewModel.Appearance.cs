@@ -235,6 +235,25 @@ public partial class SettingsViewModel : ObservableObject
         _ => "跟随上面的「应用主题」; 浅色主题下查看器是浅色, 深色主题下是深色"
     };
 
+    /// <summary>
+    /// 播放器/图片查看器的主题也可能在各自窗口的太阳/月亮按钮上被改，
+    /// 设置页下拉必须跟着刷新（否则回到设置页还显示旧值，要切 Tab 才变）。
+    /// </summary>
+    private void OnExternalThemeChanged()
+    {
+        OnPropertyChanged(nameof(PlayerChromeSelected));
+        OnPropertyChanged(nameof(PlayerChromeHint));
+        OnPropertyChanged(nameof(ImageViewerThemeSelected));
+        OnPropertyChanged(nameof(ImageViewerThemeHint));
+    }
+
+    /// <summary>无痕状态也可能在「我的」页标题行按钮上被改，设置页开关要跟着同步。</summary>
+    private void OnIncognitoChangedExternally()
+    {
+        OnPropertyChanged(nameof(IncognitoEnabled));
+        OnPropertyChanged(nameof(IncognitoHint));
+    }
+
     // ---------------- 窗口背景材质(2026-10-06 合并为四选一) ----------------
     //
     // ★★★ 为什么合并: 原来"亚克力背景"是个开关、云母/云母Alt 是它下面的子选项 ——

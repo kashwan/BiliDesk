@@ -13,6 +13,28 @@ namespace BiliDesk.ViewModels;
 /// <summary>设置页 ViewModel: 外观 + 账户 + 数据 + 关于</summary>
 public partial class SettingsViewModel : ObservableObject
 {
+    /// <summary>
+    /// 当前是否处于无痕模式（含仅本次）。设置页勾选 = 开启并保存为永久；取消 = 退出无痕。
+    /// ★ 与「我的」页「我的收藏」标题行的无痕按钮读写同一个 IncognitoService 状态。
+    /// </summary>
+    public bool IncognitoEnabled
+    {
+        get => Svc.Incognito.IsActive;
+        set
+        {
+            if (value == Svc.Incognito.IsActive) return;
+            Svc.Incognito.SetEnabled(value, permanent: value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(IncognitoHint));
+        }
+    }
+
+    public string IncognitoHint => Svc.Incognito.IsActive
+        ? (Svc.Incognito.IsPermanent
+            ? "已开启（永久）· 搜索与观看记录不落盘，关闭后恢复"
+            : "已开启（仅本次）· 搜索与观看记录不落盘，关闭后恢复")
+        : "搜索不携带身份信息，不产生搜索/观看记录；点赞、收藏、评论等主动操作照常";
+
     /// <summary>进入设置页时刷新</summary>
     public void OnNavigated()
     {

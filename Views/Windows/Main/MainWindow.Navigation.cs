@@ -24,6 +24,7 @@ public partial class MainWindow : FluentWindow
 {
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        using var _op = DiagnosticsState.BeginUiOperation("主窗口首次加载");
         // 主界面窗口记忆: 构造期的定位在 PerMonitorV2 高缩放下可能是偏的(与播放器同因),
         // 实体化后再套一次, 再按真实显示器做一次"副屏被拔"的可见性兜底。
         ReapplyRememberedMainPlacement();

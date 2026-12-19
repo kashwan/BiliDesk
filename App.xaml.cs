@@ -281,6 +281,7 @@ public partial class App : Application
             Svc.Settings.AcceptDisclaimer();
         }
 
+        using var operation = DiagnosticsState.BeginUiOperation("主窗口创建");
         var main = new MainWindow();
         ReportNote("MainWindow constructed");
         SvcWindow.Main = main;
@@ -289,7 +290,7 @@ public partial class App : Application
         // (声明窗口已经占过一次 MainWindow 的位置, 这里不重新指认的话关掉主窗口不会退出程序)
         MainWindow = main;
         ShutdownMode = ShutdownMode.OnMainWindowClose;
-        main.Show();
+        using (DiagnosticsState.BeginUiOperation("主窗口首次显示")) main.Show();
         ReportNote("MainWindow shown");
 
 #if DEBUG

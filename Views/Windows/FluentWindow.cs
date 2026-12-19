@@ -177,6 +177,7 @@ public class FluentWindow : Window, IWindowStateTransitionAware
     // protected: 播放器退出全屏时要主动把窗口底色从"全屏黑"还原成主题色
     protected void ApplyChrome()
     {
+        using var _op = Services.DiagnosticsState.BeginUiOperation("窗口 Chrome 应用");
         try
         {
             var dark = ThemeService.Instance.IsDark;

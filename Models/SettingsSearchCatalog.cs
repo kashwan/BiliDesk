@@ -219,6 +219,8 @@ public static class SettingsSearchCatalog
                 "短视频 下载 缓存 清理 合流 占用"),
             new(TabData, TabTitles[TabData], "评论", "记录评论",
                 "评论 回复 评论记录 历史 本机 saveReply comment"),
+            new(TabData, TabTitles[TabData], "隐私", "无痕浏览模式",
+                "无痕 隐私 隐身 不留痕迹 incognito 临时 不记录 搜索 播放 历史"),
 
             // ==================== 关于 ====================
             new(TabAbout, TabTitles[TabAbout], "更新", "自动检查更新",

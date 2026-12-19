@@ -2,7 +2,7 @@
 
 基线：`mpv-core` = `ea05870`（12-19 同步批次之后）
 上游参考：`ABING1111/BiliDesk@main` = `657e188`（12-19 晚）
-本分支现状：`07d5d62`（安装包即基于此提交构建；之后仅本报告文档有更新）
+本分支现状：`07d5d62` 起包含第二轮实机修复（见 §六；安装包基于修复后的新提交构建）
 
 ## 一、本分支已落地的同步（4 个提交）
 
@@ -101,3 +101,27 @@
   - 构建代码基点：`07d5d62`（报告补齐提交仅改本文件，不影响安装包内容）。
 - 上游回馈分支已用同一命令构建通过（`BiliDesk.Tests` 0 error；仅上游既有 `UiFontTests` 不可达代码警告）。
 - 静态复核（本机脚本）：`SettingsSearchCatalog` 与 `SettingsTabs.xaml` 标题一一对应（无缺失/无重复、旧「控制栏配色」已不存在）、`PlayerWindow.Reset` 字段清单两表无交集且新字段已登记、`PlayerThemeEntryTests` 判据均满足。
+
+## 六、第二轮 Windows 实机验证（2026-12-20）与对应修正
+
+实机依据 `temp/windows-real-test-report-20261220-round2.md`；被测安装包即 §五 的 `07d5d62` 包。
+
+### 通过项
+
+- A 无痕模式：入口/仅本次/保存为永久/重启持久/退出恢复/搜索历史不写入/播放进度不写入 均通过
+- B 评论记录：发表与楼中楼回复记录、记录页展示、打开来源定位、只删本机、B 站删除后自动移除、重启持久 均通过
+- C 评论详情徽标收起与恢复、D 播放器主题改名/选项/顶栏太阳月亮/持久化/跟随应用主题实时联动、E 底部进度线与章节刻度显示 均通过
+
+### 修正项（本轮代码/文档）
+
+1. **设置页「播放器主题」下拉与顶栏按钮不同步（问题 3）**
+   - 根因：顶栏太阳/月亮调用 `ThemeService.SetPlayerChrome` 只改配置并广播 `PlayerChromeChanged`，设置页 `SettingsViewModel` 没订阅该事件，ComboBox 未重读 getter。
+   - 修复：`SettingsViewModel` 构造订阅 `PlayerChromeChanged` / `ImageViewerThemeChanged`（图片查看器主题按钮同病一并修）与 `Incognito.Changed`；外部改动后刷新 `PlayerChromeSelected/Hint`、`ImageViewerThemeSelected/Hint`、`IncognitoEnabled/Hint`。
+2. **设置搜索「无痕」无结果（问题 2）**
+   - 修复：在设置 → 数据管理新增「隐私 → 无痕浏览模式」开关（与「我的 → 我的收藏」标题行无痕按钮读写同一个 `IncognitoService` 状态：勾选=开启并保存为永久，取消=退出），并在 `SettingsSearchCatalog` 登记索引；搜「无痕」「隐私」「隐身」可命中。
+3. **关闭播放器后的 UI 冻结（问题 1，部分缓解 + 补诊断）**
+   - 根因排查：关闭播放器后主窗口仍在屏幕上，但 `PlayerWindow.OnClosed` 仍以 `windowVisible: false` 调 `MemoryTrim.RequestIdleRelease`，会在 800ms 后于定时器线程排一次阻塞式 GC + LPT 压缩 + EmptyWorkingSet，是唯一与「关窗」强相关的重活。改为传 `windowVisible: true`（走后台并发回收，不再阻塞主界面）。
+   - 补充冻结标记：`主窗口创建`、`主窗口首次显示`、`主窗口首次加载`、`首页首次挂载`、`窗口 Chrome 应用`、`卡片墙可见刷新`（此前 `卡片墙封面扫描` 只包住扫描，未包住前置 `UpdateLayout()`）。下次冻结时 `errors.txt` 的「UI 线程当前操作」会指出具体路径。
+   - 仍待实机验证：启动后空跑 274.6s 等长冻结未定位；测试方式大量使用 UI Automation（单次遍历约 1.4s，WPF UIA provider 跨进程同步回调是已知高发卡顿来源）。下一轮建议：(a) 先不带 UIA 连接空跑 10 分钟对比冻结是否仍出现；(b) 若仍出现，取 `%LocalAppData%\BiliDesk\errors.txt` 冻结报告段的 `UI 线程当前操作` + 心跳 + 事件流水；(c) 按「启动 × N / 开关播放器 × 20 / 换片 × 20」压测记录冻结次数。
+4. **B8 说明**：设置搜索「评论记录」「播放器主题」原先已命中；「无痕」经上述新增设置项后已可搜索命中（入口仍是「我的」页标题行按钮，设置页新开关与之同源）。
+5. **未覆盖项**（A5 未登录无痕提示、B6 关闭记录评论后不落盘、C3 动画逐帧、E2–E5 手势/瞬换/直播/聆听/播完页隐藏、F 长时内存/GC、迷你小窗等）保留到下一轮验证清单。

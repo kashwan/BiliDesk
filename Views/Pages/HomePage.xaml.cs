@@ -150,6 +150,7 @@ public partial class HomePage : UserControl, IRefreshable
     /// </summary>
     private void OnPageFirstLoaded(object sender, RoutedEventArgs e)
     {
+        using var _op = DiagnosticsState.BeginUiOperation("首页首次挂载");
         Loaded -= OnPageFirstLoaded;
         // 构造函数里 RecommendTab.IsChecked=true 触发 ShowTab 时 DataContext 还没赋, EnsureFill
         // 早退了 —— 这里(DataContext 已就绪)补上当前 tab 的分帧填充器, 让首次推荐流也走分帧。

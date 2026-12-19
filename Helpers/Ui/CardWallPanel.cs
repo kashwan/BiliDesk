@@ -123,6 +123,7 @@ public class CardWallPanel : Panel
         {
             if (e.NewValue is true)
             {
+                using var _visibleScope = Services.DiagnosticsState.BeginUiOperation("卡片墙可见刷新");
                 // ★ 缩放期间在别的 tab / 别的页面上攒下的宽度变化, 回到这一屏时补一次收敛。
                 //   放在 UpdateLayout 之前: ConvergeForResize 自己会付清布局并补锚点。
                 if (_resizePending && !CardWall.IsResizing)

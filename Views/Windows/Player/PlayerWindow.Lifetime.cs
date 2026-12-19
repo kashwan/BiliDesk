@@ -296,7 +296,11 @@ public partial class PlayerWindow : FluentWindow
         //   表现就是越来越卡、最后像死机。
         //   ⇒ 改走带**冷却(60s)与水位(180MB)** 的空闲回收: 同一次连关只会真收一两次,
         //     其余时候只是普通托管回收; 用户不再操作后仍有那一次真正的交还。
-        MemoryTrim.RequestIdleRelease(windowVisible: false);
+        // ★ 2026-12-20: 关闭播放器时**主窗口仍在屏幕上**，这里必须传 windowVisible: true
+        //   (走后台并发回收)，不能传 false 去排阻塞式 gen2 + WaitForPendingFinalizers + EmptyWorkingSet。
+        //   实机报告：关播放器后多次出现 15~32s 的 UI 冻结；阻塞式回收就排在此后 800ms 的定时器上，
+        //   是唯一与“关窗”强相关的重活。内存数字回落晚一点可以接受，主界面卡住不行。
+        MemoryTrim.RequestIdleRelease(windowVisible: true);
         // 把焦点/激活权交还主窗口, 避免关闭后主界面不响应输入。
         // 但如果此刻已经有新的播放器窗口接管(_window 已指向别人), 就绝不能抢焦点 ——
         // 否则新窗口会被挤到后台, 看起来就像"点了视频又立刻退出了"。

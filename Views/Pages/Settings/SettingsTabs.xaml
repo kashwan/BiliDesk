@@ -1663,6 +1663,31 @@
                     </Grid>
                 </StackPanel>
             </Border>
+
+            <ContentControl ContentTemplate="{StaticResource SectionHeaderTemplate}"
+                            Content="隐私" />
+
+            <Border Style="{StaticResource SettingsCardStyle}">
+                <StackPanel>
+                    <!-- 无痕浏览模式(与「我的 → 我的收藏」标题行按钮同一个状态):
+                         勾选 = 开启并保存为永久；取消 = 退出无痕。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="无痕浏览模式" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding IncognitoHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" TextWrapping="Wrap"
+                                       LineHeight="{DynamicResource Lh190}" />
+                        </StackPanel>
+                        <CheckBox Grid.Column="1" Style="{StaticResource SettingsToggleStyle}"
+                                  VerticalAlignment="Center"
+                                  IsChecked="{Binding IncognitoEnabled, Mode=TwoWay}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </DataTemplate>
 
