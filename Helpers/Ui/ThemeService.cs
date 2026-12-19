@@ -74,6 +74,12 @@ public class ThemeService
     /// <summary>主题切换事件(所有窗口监听以更新自身)</summary>
     public event Action? ThemeChanged;
 
+    /// <summary>播放器浮层配色变化(代码取色的那几处需要订阅方自己重刷)。</summary>
+    public event Action? PlayerChromeChanged;
+
+    /// <summary>播放器浮层配色模式, 默认跟随应用主题。</summary>
+    public PlayerChromeTheme PlayerChrome { get; private set; } = PlayerChromeTheme.FollowApp;
+
     public AppTheme Mode { get; private set; } = AppTheme.System;
     public bool IsDark { get; private set; }
 
@@ -297,6 +303,8 @@ public class ThemeService
         }
         ReadSystemTheme();
         LoadPalettes();
+        // 播放器浮层配色: 必须在 Apply 之前读, Apply 里会铺覆盖字典。
+        PlayerChrome = Svc.Settings.PlayerChromeTheme;
         // 图片查看器配色(2026-12-19): 必须在 Apply 之前读(ApplyThemeColors 里按它覆写键色)。
         ImageViewerTheme = Svc.Settings.ImageViewerTheme;
         Apply(animate: false);
@@ -442,6 +450,101 @@ public class ThemeService
         Svc.Settings.SetImageViewerTheme(mode);
         Apply();
         ImageViewerThemeChanged?.Invoke();
+        PlayerChromeChanged?.Invoke();
+    }
+
+    /// <summary>当前播放器浮层实际是不是浅色(把「跟随主题」解析成具体结果)。</summary>
+    public bool IsPlayerChromeLight => PlayerChrome switch
+    {
+        PlayerChromeTheme.Light => true,
+        PlayerChromeTheme.Dark => false,
+        _ => !IsDark
+    };
+
+    /// <summary>改播放器浮层配色并落盘, 立即生效。</summary>
+    public void SetPlayerChrome(PlayerChromeTheme mode)
+    {
+        if (mode == PlayerChrome)
+        {
+            ApplyPlayerChrome(animate: false);
+            return;
+        }
+        PlayerChrome = mode;
+        Svc.Settings.SetPlayerChromeTheme(mode);
+        ApplyPlayerChrome(animate: true, newEpoch: true);
+        PlayerChromeChanged?.Invoke();
+    }
+
+    private ResourceDictionary? _playerDict;
+
+    private static readonly string[] PlayerChromeKeys =
+    {
+        "PlayerChromePanelBrush", "PlayerChromePanelBorderBrush",
+        "PlayerChromePopupBrush", "PlayerChromePopupBorderBrush",
+        "PlayerChromeTextPrimaryBrush", "PlayerChromeTextSecondaryBrush",
+        "PlayerChromeTextTertiaryBrush", "PlayerChromeTextMutedBrush",
+        "PlayerChromeIconOffBrush",
+        "PlayerChromeHoverFillBrush", "PlayerChromePressedFillBrush",
+        "PlayerChromeItemHoverBrush", "PlayerChromeItemSelectedBrush",
+        "PlayerChromeDividerBrush",
+        "PlayerChromeTrackBrush", "PlayerChromeTrackFillBrush",
+        "PlayerChromeChipBrush", "PlayerChromeChipBorderBrush",
+        "PlayerChromeInputBrush", "PlayerChromeVideoBackdropBrush"
+    };
+
+    private void ApplyPlayerChrome(bool animate, bool newEpoch = false)
+    {
+        var app = Application.Current;
+        if (app == null) return;
+        EnsureDictionary(app);
+        if (_playerDict == null)
+        {
+            _playerDict = new ResourceDictionary();
+            app.Resources.MergedDictionaries.Add(_playerDict);
+        }
+        if (PlayerChrome == PlayerChromeTheme.FollowApp)
+        {
+            if (_playerDict.Count > 0)
+                foreach (var key in PlayerChromeKeys) _playerDict.Remove(key);
+            return;
+        }
+        var palette = PlayerChrome == PlayerChromeTheme.Dark ? _dark : _light;
+        if (newEpoch) ++_fadeEpoch;
+        var epoch = _fadeEpoch;
+        foreach (var key in PlayerChromeKeys)
+        {
+            if (!palette.TryGetValue(key, out var target)) continue;
+            if (!_playerDict.Contains(key))
+            {
+                _playerDict[key] = CreateLiveBrush(target);
+                continue;
+            }
+            if (_playerDict[key] is SolidColorBrush b) AnimateBrush(b, target, animate, epoch);
+        }
+    }
+
+    private void AnimateBrush(SolidColorBrush brush, Color target, bool animate, int epoch)
+    {
+        if (!animate)
+        {
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, IdentityAnimation(target));
+            brush.Color = target;
+            return;
+        }
+        var from = brush.Color;
+        if (from == target) return;
+        var anim = new ColorAnimation(from, target, TimeSpan.FromMilliseconds(FadeMs))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.HoldEnd
+        };
+        anim.Completed += (_, _) =>
+        {
+            if (epoch != _fadeEpoch) return;
+            brush.BeginAnimation(SolidColorBrush.ColorProperty, IdentityAnimation(target));
+            brush.Color = target;
+        };
+        brush.BeginAnimation(SolidColorBrush.ColorProperty, anim);
     }
 
     private void Apply(bool animate)
@@ -465,6 +568,7 @@ public class ThemeService
         EnsureDictionary(app);
         ApplyThemeColors(animate);
         ApplyAccentColors();
+        ApplyPlayerChrome(animate);
 
         // 通知所有窗口重建 chrome(标题栏深浅色 / 窗口底色)
         ThemeChanged?.Invoke();

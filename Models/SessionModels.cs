@@ -63,6 +63,11 @@ public class AppSettings
     public AppTheme ThemeMode { get; set; } = AppTheme.System;
 
     /// <summary>
+    /// 播放器浮层配色(深色/浅色/跟随主题)。与 SettingsStore 同名属性是读写契约。
+    /// </summary>
+    public PlayerChromeTheme PlayerChromeTheme { get; set; } = PlayerChromeTheme.FollowApp;
+
+    /// <summary>
     /// 图片查看器配色(2026-12-19)。与 <see cref="ThemeMode"/> 独立,
     /// 理由见 <see cref="ImageViewerTheme"/> 的说明。
     /// ★ 与 SettingsStore 的同名属性是**读写契约**, 两处必须一致。

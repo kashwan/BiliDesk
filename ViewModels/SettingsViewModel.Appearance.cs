@@ -178,6 +178,29 @@ public partial class SettingsViewModel : ObservableObject
     // ★ 默认「跟随应用主题」, 老配置缺字段时就是这个值。
 
     /// <summary>下拉框的 ItemsSource。顺序必须与 <see cref="ImageViewerTheme"/> 的枚举值一致。</summary>
+    // ---------------- 播放器浮层配色 ----------------
+    public string[] PlayerChromeOptions { get; } = { "跟随主题", "深色", "浅色" };
+
+    public string PlayerChromeSelected
+    {
+        get => PlayerChromeOptions[(int)Svc.Theme.PlayerChrome];
+        set
+        {
+            var idx = Array.IndexOf(PlayerChromeOptions, value);
+            if (idx < 0 || (int)Svc.Theme.PlayerChrome == idx) return;
+            Svc.Theme.SetPlayerChrome((PlayerChromeTheme)idx);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PlayerChromeHint));
+        }
+    }
+
+    public string PlayerChromeHint => Svc.Theme.PlayerChrome switch
+    {
+        PlayerChromeTheme.Dark => "控制栏、弹层与提示气泡始终用深色半透明底 + 白字",
+        PlayerChromeTheme.Light => "控制栏、弹层与提示气泡始终用白底 + 深字, 适合亮色画面",
+        _ => "跟随上面的颜色模式; 深色主题下是半透明深底, 浅色主题下是白底"
+    };
+
     public string[] ImageViewerThemeOptions { get; } = { "跟随应用主题", "深色", "浅色" };
 
     /// <summary>

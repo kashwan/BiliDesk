@@ -107,6 +107,9 @@ public partial class SettingsStore
     private void ApplySanitized(AppSettings s)
     {
         ThemeMode = s.ThemeMode;
+        PlayerChromeTheme = Enum.IsDefined(typeof(PlayerChromeTheme), s.PlayerChromeTheme)
+            ? s.PlayerChromeTheme
+            : PlayerChromeTheme.FollowApp;
         ImageViewerTheme = Enum.IsDefined(typeof(ImageViewerTheme), s.ImageViewerTheme)
             ? s.ImageViewerTheme
             : ImageViewerTheme.FollowApp;
@@ -537,6 +540,7 @@ public partial class SettingsStore
     private AppSettings Snapshot() => new()
     {
         ThemeMode = ThemeMode,
+        PlayerChromeTheme = PlayerChromeTheme,
         ImageViewerTheme = ImageViewerTheme,
         AcrylicMaterial = AcrylicMaterial,
         AcrylicBackground = AcrylicBackground,

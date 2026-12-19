@@ -12,6 +12,14 @@ namespace BiliDesk.Services;
 /// <summary>应用设置存储(settings.json)</summary>
 public partial class SettingsStore
 {
+    /// <summary>改播放器浮层配色并落盘</summary>
+    public void SetPlayerChromeTheme(PlayerChromeTheme mode)
+    {
+        if (PlayerChromeTheme == mode) return;
+        PlayerChromeTheme = mode;
+        Save();
+    }
+
     /// <summary>改"关闭时最小化到托盘"并落盘</summary>
     public void SetCloseToTray(bool value)
     {

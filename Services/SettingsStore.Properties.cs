@@ -14,6 +14,9 @@ public partial class SettingsStore
 {
     public AppTheme ThemeMode { get; set; } = AppTheme.System;
 
+    /// <summary>播放器浮层(控制栏/弹层/气泡/OSD/小窗栏)配色, 默认跟随应用主题。</summary>
+    public PlayerChromeTheme PlayerChromeTheme { get; set; } = PlayerChromeTheme.FollowApp;
+
     /// <summary>
     /// 图片查看器的配色(2026-12-19, 默认跟随应用主题)。
     /// ★ 老配置缺这个字段 ⇒ 反序列化保留初始化值 FollowApp ⇒ 跟随应用主题。

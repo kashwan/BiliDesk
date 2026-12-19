@@ -169,6 +169,8 @@ public static class SettingsSearchCatalog
                 "详情栏 信息栏 展开 把手 铺满 评论 简介"),
             new(TabPlayback, TabTitles[TabPlayback], "播放页", "点楼中楼直接打开详情卡",
                 "评论 楼中楼 详情 卡片 弹出 楼层"),
+            new(TabPlayback, TabTitles[TabPlayback], "播放页", "控制栏配色",
+                "控制栏 进度条 弹幕栏 播放器 浅色 深色 白色 黑色 配色 主题"),
             new(TabPlayback, TabTitles[TabPlayback], "字幕", "自动显示字幕",
                 "字幕 cc ai 字幕 自动"),
             new(TabPlayback, TabTitles[TabPlayback], "字幕", "字幕字号",
