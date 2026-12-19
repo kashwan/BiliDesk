@@ -84,6 +84,7 @@ public partial class PlayerWindow : FluentWindow
             PubDateText.Text = "直播中";
             UpNameText.Text = "直播间 " + roomId;
             UpDescText.Text = "B 站直播";
+            DescText.Segments = null;
             DescText.Text = "这是一个直播间。弹幕实时来自直播间, 没有进度条与历史记录, 互动按钮在直播中不可用。";
             // 直播没有"相关视频"(接口只认视频稿件 bvid), 直接把整块藏掉,
             // 否则会停在上一片残留的推荐列表上 —— 那是**别的视频**的推荐。

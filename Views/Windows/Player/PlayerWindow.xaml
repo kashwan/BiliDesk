@@ -2992,6 +2992,7 @@
                                     <controls:LinkText x:Name="DescText"
                                              Background="Transparent" BorderThickness="0" Padding="0"
                                              Foreground="{DynamicResource TextSecondaryBrush}"
+                                             MentionForeground="{DynamicResource AccentTextBrush}"
                                              FontSize="{DynamicResource Fs120}" Cursor="IBeam"
                                              Text="加载中…"
                                              MaxHeight="{StaticResource DescCollapsedHeight}" />

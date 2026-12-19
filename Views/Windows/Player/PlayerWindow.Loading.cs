@@ -794,7 +794,18 @@ public partial class PlayerWindow : FluentWindow
         RestartOnlineViewers();
         UpNameText.Text = string.IsNullOrEmpty(detail.Owner) ? "UP 主" : detail.Owner;
         UpDescText.Text = "UP 主 mid: " + detail.OwnerMid;
-        DescText.Text = string.IsNullOrEmpty(detail.Desc) ? "这个 UP 主很懒, 什么都没写~" : detail.Desc;
+        // 简介富文本(2026-12-19): 有 desc_v2 分段就带上(替 @提及染强调色、点进主页),
+        // 没有或正文为空就清空分段退回纯文本, 免得串到上一条视频的提及。
+        if (string.IsNullOrEmpty(detail.Desc))
+        {
+            DescText.Segments = null;
+            DescText.Text = "这个 UP 主很懒, 什么都没写~";
+        }
+        else
+        {
+            DescText.Segments = detail.DescSegments.Count > 0 ? detail.DescSegments : null;
+            DescText.Text = detail.Desc;
+        }
         // ★ 换片 ⇒ 折叠态必须复位: 否则在 A 片点开简介, 换到 B 片时它是展开的,
         //   而 B 片简介很短 —— 展开按钮又不显示, 用户会以为"按钮坏了"。
         _descExpanded = false;

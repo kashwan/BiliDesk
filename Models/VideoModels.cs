@@ -405,6 +405,19 @@ public class VideoItem : System.ComponentModel.INotifyPropertyChanged
     }
 }
 
+/// <summary>
+/// 视频简介里的一段(view 接口 <c>desc_v2</c> 的一项, 2026-12-19)。
+/// ★ <see cref="IsMention"/> 为 true 时 <see cref="Text"/> 是**不带 @ 的昵称**,
+///   显示文字走 <see cref="Helpers.VideoDescParser.MentionDisplayText"/>。
+/// </summary>
+public sealed class VideoDescSegment
+{
+    public string Text { get; set; } = "";
+    public bool IsMention { get; set; }
+    /// <summary>提及对象的 mid(仅 IsMention 时有意义); 0 = 只能染色、不能点。</summary>
+    public long Mid { get; set; }
+}
+
 /// <summary>视频详情</summary>
 public class VideoDetail
 {
@@ -415,6 +428,13 @@ public class VideoDetail
     public long OwnerMid { get; set; }
     public string OwnerFace { get; set; } = "";
     public string Desc { get; set; } = "";
+
+    /// <summary>
+    /// 简介的富文本分段(view 接口的 <c>desc_v2</c>): @提及段带对方 mid, 界面用来染强调色/点进主页。
+    /// 空列表 = 接口没给或全是空段, 调用方退回纯文本 <see cref="Desc"/>。
+    /// </summary>
+    public List<VideoDescSegment> DescSegments { get; set; } = new();
+
     public long ViewCount { get; set; }
     public long LikeCount { get; set; }
     public long DanmakuCount { get; set; }

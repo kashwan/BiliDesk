@@ -111,6 +111,7 @@ public partial class PlayerWindow : FluentWindow
             PubDateText.Text = "--";
             UpNameText.Text = "本地文件";
             UpDescText.Text = "离线缓存";
+            DescText.Segments = null;
             DescText.Text = "这是离线缓存里的本地文件, 没有在线视频的简介与评论。";
             ClearVideoTags();
             UpAvatarBox.Background = (Brush)FindResource("AccentSoftFillBrush");
