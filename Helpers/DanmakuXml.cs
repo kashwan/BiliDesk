@@ -38,9 +38,9 @@ public static class DanmakuXml
                 var color = item.Color == 0 ? 0xFFFFFF : item.Color;
                 sb.Append("<d p=\"")
                     .Append(time.ToString("0.000", CultureInfo.InvariantCulture))
+                    .Append(',')
                     .Append(mode.ToString(CultureInfo.InvariantCulture))
                     .Append(",25,")                      // 字号: B 站兼容格式固定 25
-                    .Append(',')
                     .Append(color.ToString(CultureInfo.InvariantCulture))
                     .Append(",0,0,0,0\">")
                     .Append(Escape(item.Text))
