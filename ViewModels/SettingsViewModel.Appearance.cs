@@ -178,8 +178,15 @@ public partial class SettingsViewModel : ObservableObject
     // ★ 默认「跟随应用主题」, 老配置缺字段时就是这个值。
 
     /// <summary>下拉框的 ItemsSource。顺序必须与 <see cref="ImageViewerTheme"/> 的枚举值一致。</summary>
-    // ---------------- 播放器浮层配色 ----------------
-    public string[] PlayerChromeOptions { get; } = { "跟随主题", "深色", "浅色" };
+    // ---------------- 播放器主题(2026-12-13; 从「控制栏配色」改名并搬到「通用 → 外观») ----------------
+    //
+    // ★ 与上面的"应用主题"独立: 播放器那一整套配色(控制栏/弹层/提示气泡/聆听画布)
+    //   压在视频画面上, 可读性场景与界面不同。名字改成「播放器主题」是因为它管的
+    //   远不止底部那一条控制栏。
+    // ★ 默认「跟随应用主题」, 老配置缺字段时就是这个值, 行为与新增本设置项之前一致。
+
+    /// <summary>下拉框的 ItemsSource。顺序必须与 <see cref="PlayerChromeTheme"/> 的枚举值一致。</summary>
+    public string[] PlayerChromeOptions { get; } = { "跟随应用主题", "深色", "浅色" };
 
     public string PlayerChromeSelected
     {
@@ -196,9 +203,9 @@ public partial class SettingsViewModel : ObservableObject
 
     public string PlayerChromeHint => Svc.Theme.PlayerChrome switch
     {
-        PlayerChromeTheme.Dark => "控制栏、弹层与提示气泡始终用深色半透明底 + 白字",
-        PlayerChromeTheme.Light => "控制栏、弹层与提示气泡始终用白底 + 深字, 适合亮色画面",
-        _ => "跟随上面的颜色模式; 深色主题下是半透明深底, 浅色主题下是白底"
+        PlayerChromeTheme.Dark => "控制栏、弹层、提示气泡与聆听画布始终用深色半透明底 + 白字",
+        PlayerChromeTheme.Light => "控制栏、弹层、提示气泡与聆听画布始终用白底 + 深字, 适合亮色画面",
+        _ => "跟随上面的「应用主题」; 深色主题下是半透明深底, 浅色主题下是白底"
     };
 
     public string[] ImageViewerThemeOptions { get; } = { "跟随应用主题", "深色", "浅色" };

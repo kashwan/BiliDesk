@@ -806,6 +806,21 @@
                                    FontSize="14" />
                     </Button>
 
+                    <!-- 播放器主题切换: 一颗太阳/月亮, 点一下就在浅色 / 深色播放器主题之间切换。
+                         ★ 位置紧跟在「铺满窗口」右边(上一集/下一集箭头之前)。
+                         ★ 切的是播放器主题(控制栏/弹层/提示气泡/聆听画布那一整套), 与应用主题是两件事;
+                           与「通用 → 外观 → 播放器主题」下拉框读写同一个配置。
+                         ★ 图标画**当前状态**: 太阳 E706 = 浅色, 月亮 E708 = 深色(E70B 是一页纸, 别当月亮)。
+                         ★ 初值只是占位, 真实状态由 UpdatePlayerThemeButton 在 Loading 阶段同步。 -->
+                    <Button x:Name="BtnPlayerTheme" Style="{StaticResource BareIconButtonStyle}"
+                            Width="34" Height="34"
+                            ToolTip="播放器主题" Click="OnPlayerThemeToggleClick"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <TextBlock x:Name="PlayerThemeGlyph" Text="&#xE706;"
+                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                   FontSize="17" />
+                    </Button>
+
                     <!-- 上一个 / 下一个视频(2026-11-25, 用户要求: 箭头表示 —— 左 = 上一个, 右 = 下一个;
                          位置由用户指定: 顶栏「铺满窗口」右边)。
                          ★ 语义是浏览器式后退/前进(记录见 PlayerHistoryStack): 左箭头回到上一条看过的,
@@ -937,6 +952,44 @@
                                            TextWrapping="Wrap" TextAlignment="Center"
                                            MaxWidth="900" LineHeight="{DynamicResource Lh310}" />
                             </Border>
+
+                            <!-- ============ 控制栏收起时的底部进度 ============
+                                 控制栏自动收起后, 播放进度不能跟着一起消失: 在视频区下沿常驻一条细进度线,
+                                 移动鼠标唤出控制栏时淡出。只负责"看得见现在播到哪", 不接管点击/拖动。
+                                 · IsHitTestVisible=False: 绝不能挡住单击暂停/双击全屏/滚轮等手势;
+                                 · 轨道底衬与填充压在视频上, 故意不跟 PlayerChrome 主题走;
+                                 · 已播段取 AccentBrush(与章节刻度芯同色), 品牌色切换自动跟上;
+                                 · 声明在聆听/加载/失败/播完遮罩之前: 那些遮罩会自然盖住它;
+                                   控制栏在它之后声明, 显示时压在它上面。
+                                 · 章节刻度画在 MiniChapterMarks 上, 与轨道对齐; 无章节时为空。 -->
+                            <Grid x:Name="MiniProgressLayer" VerticalAlignment="Bottom" Height="32"
+                                  IsHitTestVisible="False" Visibility="Collapsed" Opacity="0"
+                                  ClipToBounds="True">
+                                <!-- 底部渐变压暗: 把进度线从任意亮度的视频里"托"出来。 -->
+                                <Border Height="32" VerticalAlignment="Bottom" IsHitTestVisible="False">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#00000000" Offset="0" />
+                                            <GradientStop Color="#33000000" Offset="0.45" />
+                                            <GradientStop Color="#99000000" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                </Border>
+                                <!-- 未播轨道: 半透明白; 6px 粗。 -->
+                                <Border x:Name="MiniProgressTrack" Height="6" VerticalAlignment="Bottom"
+                                        Background="#66FFFFFF" IsHitTestVisible="False" />
+                                <!-- 已播段: 宽度=整条轨道(由代码设), 比例走 ScaleX 补间。 -->
+                                <Border x:Name="MiniProgressFill" Height="6" Width="0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                        Background="{DynamicResource AccentBrush}" IsHitTestVisible="False">
+                                    <Border.RenderTransform>
+                                        <ScaleTransform x:Name="MiniProgressFillScale" ScaleX="0" ScaleY="1" />
+                                    </Border.RenderTransform>
+                                </Border>
+                                <!-- 章节节点: 与进度条上的双色刻度同一套画法, 位置按整宽换算。 -->
+                                <Canvas x:Name="MiniChapterMarks" Height="12" VerticalAlignment="Bottom"
+                                        IsHitTestVisible="False" ClipToBounds="True" />
+                            </Grid>
 
                             <!-- ===== 「听视频」聆听态画面(2026-10-06 新增) =====
                                  ★ 为什么必须是**一层盖住视频的浮层**而不是"隐藏 VideoView":

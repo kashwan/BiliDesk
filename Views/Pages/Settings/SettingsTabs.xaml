@@ -151,6 +151,30 @@
                     </Grid>
                     <Border Style="{StaticResource SettingsRowDivider}" />
 
+                    <!-- 播放器主题(原「控制栏配色」, 从「播放」Tab 的「播放页」组搬来):
+                         它管的不止控制栏 —— 控制栏/弹层/提示气泡/聆听态画布是同一套配色整体切换。
+                         这是配色/外观选择, 与上面的「应用主题」一对(一个管界面、一个管播放器);
+                         已打开的播放器立即生效(ThemeService.PlayerChromeChanged); 播放器右上角
+                         的太阳/月亮按钮也读写同一个配置。 -->
+                    <Grid Style="{StaticResource SettingsRowStyle}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                            <TextBlock Text="播放器主题" Style="{StaticResource SettingsRowTitleStyle}" />
+                            <TextBlock Text="{Binding PlayerChromeHint}"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                            <TextBlock Text="播放器右上角的太阳/月亮按钮也能随时切换本项"
+                                       Style="{StaticResource SettingsRowDescStyle}" />
+                        </StackPanel>
+                        <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"
+                                  Width="170" VerticalAlignment="Center"
+                                  ItemsSource="{Binding PlayerChromeOptions}"
+                                  SelectedItem="{Binding PlayerChromeSelected, Mode=TwoWay}" />
+                    </Grid>
+                    <Border Style="{StaticResource SettingsRowDivider}" />
+
                     <!-- 图片查看器主题(2026-12-19): 与「应用主题」独立的一套配置。
                          查看器是整窗整体浅色/深色(画布、顶栏、底部工具条胶囊、文字图标一起变),
                          默认跟随应用主题; 查看器底部工具条里的太阳/月亮按钮读写同一个配置。 -->
@@ -993,23 +1017,6 @@
                     </Grid>
 
                     <Border Style="{StaticResource SettingsRowDivider}" />
-
-                    <!-- 控制栏配色: 只管压在视频画面上的控制栏/弹层/气泡, 与「通用」里的颜色模式分开。 -->
-                    <Grid Style="{StaticResource SettingsRowStyle}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                            <TextBlock Text="控制栏配色" Style="{StaticResource SettingsRowTitleStyle}" />
-                            <TextBlock Text="{Binding PlayerChromeHint}"
-                                       Style="{StaticResource SettingsRowDescStyle}" />
-                        </StackPanel>
-                        <ComboBox Grid.Column="1" Style="{StaticResource SettingsComboStyle}"
-                                  Width="130" VerticalAlignment="Center"
-                                  ItemsSource="{Binding PlayerChromeOptions}"
-                                  SelectedItem="{Binding PlayerChromeSelected, Mode=TwoWay}" />
-                    </Grid>
 
                     <!-- ★ 组五: 字幕(2026-11-15)
                          B 站的 CC/AI 字幕是"有人要"的增强功能, 默认关 —— 想要的用户

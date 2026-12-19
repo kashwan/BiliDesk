@@ -220,6 +220,8 @@ public partial class PlayerWindow : FluentWindow
         // 并把实际 Topmost 再套一次(状态是窗口级的, 换片不清)。
         UpdateAlwaysOnTopButton();
         ApplyTopmost();
+        // 顶栏「播放器主题」太阳/月亮: 复用到"上次是深色播放器主题"的窗口时, XAML 初值要换成月亮。
+        UpdatePlayerThemeButton();
         // ★ 这条路径(带 bvid 直接 new 出窗口)**不走 ResetForNewMedia**(与 ApplyPreferredQuality
         //   当年踩的是同一个坑), 所以「听视频」按钮的可用性也要在这里同步一次。
         //   位置在 LoadVideoAsync **之前**: UpdateListenButtonState 依赖 _isLive/_isLocalPlayback,

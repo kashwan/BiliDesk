@@ -450,7 +450,6 @@ public class ThemeService
         Svc.Settings.SetImageViewerTheme(mode);
         Apply();
         ImageViewerThemeChanged?.Invoke();
-        PlayerChromeChanged?.Invoke();
     }
 
     /// <summary>当前播放器浮层实际是不是浅色(把「跟随主题」解析成具体结果)。</summary>

@@ -154,6 +154,10 @@ public partial class PlayerWindow : FluentWindow
         // **代码算出来的数值**(见 ApplySpeedOsdRow —— 那里每次切档都整份覆盖 FontSize,
         // 用资源引用会被局部值永久压掉), 所以倍率变了要主动重刷一次。
         Svc.Settings.TextScaleChanged += OnTextScaleChanged;
+        // 播放器主题: 顶栏太阳/月亮图标随配色变化(应用主题变化也会影响 FollowApp 的生效值);
+        // OnClosed 里必须退订, 否则关闭过的窗口无法 GC。
+        Helpers.ThemeService.Instance.PlayerChromeChanged += OnPlayerThemeChanged;
+        Helpers.ThemeService.Instance.ThemeChanged += OnPlayerThemeChanged;
         // 外观三项(不透明度/字号/速度)在此**首次**从设置里读出来。
         // 构造函数里字段还是编译期默认值(80% / 100% / 适中), 不走这一步的话,
         // 那些把旧值存进配置的用户(比如不透明度存的是 40%)开播放器会先按默认值起播,
@@ -174,6 +178,8 @@ public partial class PlayerWindow : FluentWindow
         // 章节刻度与色块同理: 按像素摆的, 宽度一变(缩放/全屏/铺满/控制栏重排)就得重画。
         // 一章一个 Rectangle, 成本可忽略, 不做节流。
         ChapterMarks.SizeChanged += (_, _) => RenderChapterMarks();
+        // 控制栏收起时的底部进度线: 同一套刻度/填充按整宽换算, 尺寸一变就得重排。
+        MiniProgressLayer.SizeChanged += (_, _) => OnMiniProgressGeometryChanged();
         // 显示相关视频: 开关一变, 已打开的信息栏立即隐藏/重新加载(2026-11-14)
         Svc.Settings.RelatedVideosChanged += OnRelatedVideosSettingChanged;
         // 自动连播(2026-11-19): 开关一变, 已打开的播放器立刻收掉/补上连播队列
