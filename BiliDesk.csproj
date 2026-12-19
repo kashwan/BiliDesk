@@ -14,6 +14,12 @@
     <AssemblyTitle>BiliDesk</AssemblyTitle>
     <Product>BiliDesk</Product>
     <Version>1.9.7</Version>
+    <!--
+      EmbedFonts=false: 精简便携版专用 —— 不把 Assets\Fonts 里的内置字体嵌进程序集,
+      运行时回落系统字体(见 Helpers/Ui/UiFont.cs 的 HasBuiltinFonts / DefaultFamilyList)。
+      默认 true: 完整便携版与安装器都保留内置字体。
+    -->
+    <EmbedFonts Condition="'$(EmbedFonts)' == ''">true</EmbedFonts>
     <PlatformTarget>x64</PlatformTarget>
     <!--
       关闭 CET 兼容标记(.NET 10 + WPF 的 CoreCLR ExecutionEngineException 0x80131506)。
@@ -53,9 +59,15 @@
   </ItemGroup>
 
   <!-- 根目录展平后, 默认 Compile glob 会把同级 BiliDesk.Tests 的源码也算进主程序。 -->
-  <!-- 内置界面字体: 随程序集打包为资源, 运行时经 pack URI 解析(见 Helpers/UiFont.cs)。
-       字体文件与授权文本一并嵌入, 无需在用户机器上安装。 -->
-  <ItemGroup>
+  <!-- EmbedFonts=false 时给代码一个编译期开关: UiFont 用它决定默认字体栈与设置页文案。 -->
+  <PropertyGroup Condition="'$(EmbedFonts)' == 'false'">
+    <DefineConstants>$(DefineConstants);NO_BUILTIN_FONTS</DefineConstants>
+  </PropertyGroup>
+
+  <!-- 内置界面字体: 随程序集打包为资源, 运行时经 pack URI 解析(见 Helpers/Ui/UiFont.cs)。
+       字体文件与授权文本一并嵌入, 无需在用户机器上安装。
+       ★ 精简便携版以 -p:EmbedFonts=false 发布: 不嵌字体、回落系统字体; 完整版/安装器保持默认 true。 -->
+  <ItemGroup Condition="'$(EmbedFonts)' != 'false'">
     <Resource Include="Assets\Fonts\**\*.ttf" />
     <Resource Include="Assets\Fonts\**\*.txt" />
   </ItemGroup>
@@ -67,6 +79,60 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
   </ItemGroup>
+
+  <!--
+    瘦身 C 档（自包含发布）: 按文件名从发布输出里摘掉未使用的运行时程序集。
+    只对 SelfContained=true 生效: 框架依赖的安装器载荷不要动。
+  -->
+  <Target Name="TrimUnusedRuntimeAssemblies" AfterTargets="ComputeResolvedFilesToPublishList" BeforeTargets="ComputeFilesCopiedToPublishDir;_ComputeFilesToBundle">
+    <ItemGroup>
+      <_RuntimeTrimName Include="System.Windows.Forms.Design.dll" />
+      <_RuntimeTrimName Include="System.Windows.Forms.Design.resources.dll" />
+      <_RuntimeTrimName Include="System.Windows.Forms.Design.Editors.dll" />
+      <_RuntimeTrimName Include="System.Design.dll" />
+      <_RuntimeTrimName Include="System.Drawing.Design.dll" />
+      <_RuntimeTrimName Include="System.CodeDom.dll" />
+      <_RuntimeTrimName Include="Microsoft.Web.WebView2.WinForms.dll" />
+      <_RuntimeTrimName Include="System.Resources.Extensions.dll" />
+      <_RuntimeTrimName Include="System.Diagnostics.EventLog.Messages.dll" />
+      <_RuntimeTrimName Include="Microsoft.Win32.Registry.AccessControl.dll" />
+      <_RuntimeTrimName Include="System.Windows.Presentation.dll" />
+      <_RuntimeTrimName Include="Microsoft.VisualBasic.dll" />
+      <_RuntimeTrimName Include="Microsoft.VisualBasic.Core.dll" />
+      <_RuntimeTrimName Include="Microsoft.VisualBasic.Forms.dll" />
+      <_RuntimeTrimName Include="Microsoft.VisualBasic.Forms.resources.dll" />
+      <_RuntimeTrimName Include="System.Private.DataContractSerialization.dll" />
+      <_RuntimeTrimName Include="System.Runtime.Serialization.dll" />
+      <_RuntimeTrimName Include="System.Runtime.Serialization.Json.dll" />
+      <_RuntimeTrimName Include="System.Runtime.Serialization.Xml.dll" />
+      <_RuntimeTrimName Include="System.Runtime.Serialization.Primitives.dll" />
+      <_RuntimeTrimName Include="System.Net.Mail.dll" />
+      <_RuntimeTrimName Include="System.Net.HttpListener.dll" />
+      <_RuntimeTrimName Include="System.Threading.Tasks.Dataflow.dll" />
+      <_RuntimeTrimName Include="System.Linq.Parallel.dll" />
+      <_RuntimeTrimName Include="System.Diagnostics.PerformanceCounter.dll" />
+      <_RuntimeTrimName Include="System.Formats.Tar.dll" />
+      <_RuntimeTrimName Include="System.Net.Http.Json.dll" />
+      <_RuntimeTrimName Include="UIAutomationClient.dll" />
+      <_RuntimeTrimName Include="UIAutomationClientSideProviders.dll" />
+      <_RuntimeTrimName Include="UIAutomationClient.resources.dll" />
+      <_RuntimeTrimName Include="UIAutomationClientSideProviders.resources.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Aero.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.AeroLite.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Classic.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Fluent.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Luna.dll" />
+      <_RuntimeTrimName Include="PresentationFramework.Royale.dll" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(SelfContained)' == 'true'">
+      <_RuntimeTrimKeep Include="@(ResolvedFileToPublish)" />
+      <_RuntimeTrimKeep Remove="@(_RuntimeTrimName)" MatchOnMetadata="Filename" />
+      <_RuntimeTrimmed Include="@(ResolvedFileToPublish)" />
+      <_RuntimeTrimmed Remove="@(_RuntimeTrimKeep)" />
+      <ResolvedFileToPublish Remove="@(_RuntimeTrimmed)" />
+    </ItemGroup>
+    <Message Text="自包含运行时已裁剪: 摘掉 @(_RuntimeTrimmed->Count()) 个未使用程序集" Importance="high" Condition="'@(_RuntimeTrimmed)' != ''" />
+  </Target>
 
   <!-- 选择器/策略类的内部实现需要被测试工程直接覆盖 -->
   <ItemGroup>

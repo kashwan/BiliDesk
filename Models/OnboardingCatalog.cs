@@ -189,7 +189,9 @@ public static class OnboardingCatalog
         Slug = "font",
         Eyebrow = "外观 · 字体",
         Title = "界面用哪种字",
-        Body = "默认字体更圆润耐看，系统字体更紧凑。只影响客户端自己的界面，不改变视频与评论里的字。",
+        Body = UiFont.HasBuiltinFonts
+            ? "默认字体更圆润耐看，系统字体更紧凑。只影响客户端自己的界面，不改变视频与评论里的字。"
+            : "使用系统自带的微软雅黑；只影响客户端自己的界面，不改变视频与评论里的字。",
         Groups = new List<OnboardingGroup>
         {
             new()
@@ -197,7 +199,7 @@ public static class OnboardingCatalog
                 Columns = 2,
                 Options = new List<OnboardingOption>
                 {
-                    Option("font:default", "默认（抖音美好体）",
+                    Option("font:default", UiFont.HasBuiltinFonts ? "默认（抖音美好体）" : "默认（系统字体）",
                         () => string.IsNullOrEmpty(t.UiFont),
                         () => t.SetUiFont(""), preview: "font:default"),
                     Option("font:system", "系统字体（微软雅黑）",
