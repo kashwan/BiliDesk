@@ -61,6 +61,14 @@ public class BlockedUpEntry
 public class AppSettings
 {
     public AppTheme ThemeMode { get; set; } = AppTheme.System;
+
+    /// <summary>
+    /// 图片查看器配色(2026-12-19)。与 <see cref="ThemeMode"/> 独立,
+    /// 理由见 <see cref="ImageViewerTheme"/> 的说明。
+    /// ★ 与 SettingsStore 的同名属性是**读写契约**, 两处必须一致。
+    /// 老配置缺这个字段 ⇒ 保持初始化值 FollowApp ⇒ 跟随应用主题。
+    /// </summary>
+    public ImageViewerTheme ImageViewerTheme { get; set; } = ImageViewerTheme.FollowApp;
     /// <summary>
     /// 播放器音量(0~100)。用户调过一次就记住, 之后打开的每个视频都用它 ——
     /// 这就是"音量继承"(2026-11-12 用户要求"调节音量以后下一个视频的音量也一样")。

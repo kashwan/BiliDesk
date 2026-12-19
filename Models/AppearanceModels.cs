@@ -1,6 +1,28 @@
 namespace BiliDesk.Models;
 
 /// <summary>外观模式</summary>
+/// <summary>
+/// 图片查看器的配色模式(2026-12-19)。
+///
+/// ★ 与 AppTheme / 播放器主题都是独立的: 查看器是一整块画布 + 浮动工具条,
+///   浅色/深色要整体切换(画布底、顶栏、工具条胶囊、文字与图标一起变)。
+/// ★ 默认 <see cref="FollowApp"/>: 老配置缺字段时落到这里 —— 浅色应用主题下查看器是浅色,
+///   深色应用主题下保持深色。
+/// ★ 查看器底部工具条的太阳/月亮按钮写的是**显式** Light/Dark, 不走 FollowApp,
+///   否则应用主题一变就把用户的选择冲掉。
+/// </summary>
+public enum ImageViewerTheme
+{
+    /// <summary>跟随应用深浅色主题(默认)</summary>
+    FollowApp,
+
+    /// <summary>始终深色(近黑画布 + 白字)</summary>
+    Dark,
+
+    /// <summary>始终浅色(浅灰画布 + 深字)</summary>
+    Light
+}
+
 public enum AppTheme
 {
     System,

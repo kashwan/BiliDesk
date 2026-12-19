@@ -993,6 +993,11 @@
                                     <TextBlock Text="正在聆听 · 点击右上角「听视频」可退出" FontSize="{DynamicResource Fs120}"
                                                Foreground="#8A8A94" HorizontalAlignment="Center"
                                                Margin="0,10,0,0" />
+                                    <!-- 睡眠定时(2026-12-19): 到时暂停播放; 与播放器的 _sleepTimer 同一份状态。 -->
+                                    <Button x:Name="ListenSleepButton" Style="{StaticResource ListenGhostBtn}"
+                                            Foreground="#E8E8EA" HorizontalAlignment="Center"
+                                            Margin="0,14,0,0" Content="定时关闭" ToolTip="睡眠定时"
+                                            Click="OnListenSleepClick" />
                                 </StackPanel>
                             </Grid>
                             <!-- ===== 发弹幕输入面板 =====

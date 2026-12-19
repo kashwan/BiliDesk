@@ -105,6 +105,8 @@ public static class SettingsSearchCatalog
                 "主题 深色 浅色 夜间 暗色 跟随系统 颜色模式"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "主题色",
                 "强调色 配色 颜色 hex 调色盘 粉色 跟随系统"),
+            new(TabGeneral, TabTitles[TabGeneral], "外观", "图片查看器主题",
+                "图片 查看器 预览 看图 大图 画布 背景 浅色 深色 配色 主题 太阳 月亮"),
             new(TabGeneral, TabTitles[TabGeneral], "外观", "界面字体",
                 "字体 字形 导入字体 ttf otf 微软雅黑"),
             // 字号/行距(2026-12-05): 与「界面字体」相邻, 但用户常把它们混为一谈,

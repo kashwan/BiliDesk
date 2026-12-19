@@ -15,6 +15,13 @@ public partial class SettingsStore
     public AppTheme ThemeMode { get; set; } = AppTheme.System;
 
     /// <summary>
+    /// 图片查看器的配色(2026-12-19, 默认跟随应用主题)。
+    /// ★ 老配置缺这个字段 ⇒ 反序列化保留初始化值 FollowApp ⇒ 跟随应用主题。
+    /// ★ 与 <see cref="Models.AppSettings.ImageViewerTheme"/> 是读写契约, 两处必须一致。
+    /// </summary>
+    public ImageViewerTheme ImageViewerTheme { get; set; } = ImageViewerTheme.FollowApp;
+
+    /// <summary>
     /// 窗口背景材质的**可选定值**(设置页那四个胶囊; 顺序就是界面顺序)。
     /// ★ 把"无"放在第一个: 它等价于以前的"亚克力开关关掉", 用户一眼能找到关闭项。
     /// </summary>

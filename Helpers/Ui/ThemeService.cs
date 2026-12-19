@@ -76,6 +76,30 @@ public class ThemeService
 
     public AppTheme Mode { get; private set; } = AppTheme.System;
     public bool IsDark { get; private set; }
+
+    /// <summary>
+    /// 图片查看器的配色模式(2026-12-19)。默认跟随应用主题。
+    /// ★ 与 ThemeService.Mode / IsDark 独立: 查看器整窗整体浅色/深色(画布/顶栏/工具条胶囊/
+    ///   文字图标一起变)。
+    /// </summary>
+    public ImageViewerTheme ImageViewerTheme { get; private set; } = ImageViewerTheme.FollowApp;
+
+    /// <summary>
+    /// 图片查看器配色变化(显式浅/深色切换, 或跟随主题时随应用主题变化)。
+    /// 查看器里顶栏渐变与模糊铺底强度是代码取色, 不会因 DynamicResource 自动刷新, 由订阅方重刷。
+    /// </summary>
+    public event Action? ImageViewerThemeChanged;
+
+    /// <summary>图片查看器那套键名。两套色板必须都有, 少一个就会在另一套主题下露底。</summary>
+    private static readonly string[] ImageViewerKeys =
+    {
+        "ImageViewerCanvasBrush",
+        "ImageViewerTextPrimaryBrush", "ImageViewerTextSecondaryBrush",
+        "ImageViewerTextMutedBrush", "ImageViewerIconBrush",
+        "ImageViewerButtonHoverBrush", "ImageViewerButtonPressedBrush",
+        "ImageViewerGroupBrush", "ImageViewerGroupBorderBrush",
+        "ImageViewerStatusBrush", "ImageViewerStatusTextBrush",
+    };
     public bool IsSystemDark { get; private set; }
 
     // ---------------------------------------------------------------- 强调色
@@ -273,6 +297,8 @@ public class ThemeService
         }
         ReadSystemTheme();
         LoadPalettes();
+        // 图片查看器配色(2026-12-19): 必须在 Apply 之前读(ApplyThemeColors 里按它覆写键色)。
+        ImageViewerTheme = Svc.Settings.ImageViewerTheme;
         Apply(animate: false);
         HookSystemEvents();
     }
@@ -386,6 +412,38 @@ public class ThemeService
     /// <summary>应用主题: 把当前色板 + 材质覆盖色插值到笔刷上</summary>
     public void Apply() => Apply(animate: true);
 
+    /// <summary>
+    /// 当前图片查看器**实际**是不是浅色(把「跟随应用主题」解析成具体结果)。
+    /// ★ 别去读 ImageViewer*Brush 的颜色来判断 —— 换肤期间那支笔刷正被 ColorAnimation
+    ///   插值, 读到的会是中间色。
+    /// </summary>
+    public bool IsImageViewerLight => ImageViewerTheme switch
+    {
+        ImageViewerTheme.Light => true,
+        ImageViewerTheme.Dark => false,
+        _ => !IsDark
+    };
+
+    /// <summary>
+    /// 改图片查看器配色并落盘(2026-12-19)。
+    /// ★ 立即生效: 已打开的查看器靠 ImageViewerThemeChanged 重刷代码取色的那几处,
+    ///   XAML 里的 DynamicResource 则跟着共享笔刷自动刷新。
+    /// </summary>
+    public void SetImageViewerTheme(ImageViewerTheme mode)
+    {
+        if (mode == ImageViewerTheme)
+        {
+            // 与 SetMode 同款: 值没变也重放一次, 防止启动/外部流程留下不一致的笔刷色。
+            Apply(animate: false);
+            ImageViewerThemeChanged?.Invoke();
+            return;
+        }
+        ImageViewerTheme = mode;
+        Svc.Settings.SetImageViewerTheme(mode);
+        Apply();
+        ImageViewerThemeChanged?.Invoke();
+    }
+
     private void Apply(bool animate)
     {
         // ★ 诊断标记(2026-12-05): 换肤要遍历并改写一批共享笔刷的 Color, 每个笔刷都会
@@ -410,6 +468,8 @@ public class ThemeService
 
         // 通知所有窗口重建 chrome(标题栏深浅色 / 窗口底色)
         ThemeChanged?.Invoke();
+        // 图片查看器配色可能变了(顶栏渐变/铺底强度由查看器自己重刷)
+        ImageViewerThemeChanged?.Invoke();
     }
 
     /// <summary>建好那本**唯一**的动态字典(只做一次), 挂在 MergedDictionaries 最后。</summary>
@@ -465,6 +525,14 @@ public class ThemeService
 
         var targets = new Dictionary<string, Color>(palette.Count, StringComparer.Ordinal);
         foreach (var kv in palette) targets[kv.Key] = kv.Value;
+        // 图片查看器显式浅/深色(2026-12-19): 覆写 ImageViewer* 键, 压过应用主题;
+        // FollowApp 时不做覆盖, 让这些键直接跟随上面按应用主题选出的色板。
+        if (ImageViewerTheme != ImageViewerTheme.FollowApp)
+        {
+            var viewerPalette = ImageViewerTheme == ImageViewerTheme.Dark ? _dark : _light;
+            foreach (var key in ImageViewerKeys)
+                if (viewerPalette.TryGetValue(key, out var c)) targets[key] = c;
+        }
         // 材质覆盖色(云母/亚克力)优先级高于色板: 同键直接盖掉
         foreach (var kv in ComputeSurfaceColors()) targets[kv.Key] = kv.Value;
 

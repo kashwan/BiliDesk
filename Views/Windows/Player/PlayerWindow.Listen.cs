@@ -253,7 +253,12 @@ public partial class PlayerWindow : FluentWindow
     private void ApplyListenMode(bool on)
     {
         if (ListenOverlay != null)
+        {
             ListenOverlay.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            // 聆听面板里有可点控件(定时关闭): 仅聆听态接管鼠标命中, 退出去必须还回视频区手势。
+            ListenOverlay.IsHitTestVisible = on;
+        }
+        UpdateSleepTimerUi();
         // 字幕跟着藏/还(2026-11-15): 听视频只有声音, 字幕挂在聆听画面上是噪音;
         // 退出聆听态时不在这里硬还原 —— RefreshSubtitleNow 的下一跳心跳(100ms 内)
         // 会按 _subtitleOn 与当前文本自行决定显隐, 这里抢写会跟它打架。

@@ -678,6 +678,8 @@ public partial class PlayerWindow : FluentWindow
         //
         // 关闭流程标记(见字段声明处的说明): 窗口生命周期, 与片源无关
         nameof(_closing),
+        // 睡眠定时(2026-12-19): 窗口级计时器/在途闸, 跨片/跨听视频保持。
+        nameof(_sleepTimer), nameof(_sleepUiTimer), nameof(_sleepPausing),
         // 评论恢复请求的合并闸(+ 合并进来的 forceLayout): 描述的是"已排进 Dispatcher 的
         //   一次回调", 与片源无关 —— 回调自己会复位, 换片时清它反而会把正在排的那次丢掉。
         nameof(_restoreScheduled), nameof(_restoreForceLayout), nameof(_restoreRetryScheduled),

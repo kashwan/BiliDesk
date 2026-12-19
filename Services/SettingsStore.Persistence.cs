@@ -82,6 +82,18 @@ public partial class SettingsStore
     }
 
     /// <summary>
+    /// 改图片查看器配色并落盘(2026-12-19)。
+    /// ★ 生效走 ThemeService.SetImageViewerTheme, 由 ThemeService 的 ImageViewerThemeChanged
+    ///   通知已打开的查看器。设置页/查看器工具条按钮都只调它。
+    /// </summary>
+    public void SetImageViewerTheme(ImageViewerTheme mode)
+    {
+        if (ImageViewerTheme == mode) return;
+        ImageViewerTheme = mode;
+        Save();
+    }
+
+    /// <summary>
     /// 把一份(多半来自磁盘的)配置**规范化**后灌进本实例。
     ///
     /// ★ 这里是"读配置"与"写配置"之间**唯一的契约**: 写出去用 <see cref="Snapshot"/>,
@@ -95,6 +107,9 @@ public partial class SettingsStore
     private void ApplySanitized(AppSettings s)
     {
         ThemeMode = s.ThemeMode;
+        ImageViewerTheme = Enum.IsDefined(typeof(ImageViewerTheme), s.ImageViewerTheme)
+            ? s.ImageViewerTheme
+            : ImageViewerTheme.FollowApp;
 
         // ★★★ 材质迁移(2026-10-06: 旧的"亚克力开关 + 材质变体"合并成一个选择器):
         //   · 新配置带 AcrylicMaterial(可空) ⇒ 校验合法性后直接用;
@@ -515,6 +530,7 @@ public partial class SettingsStore
     private AppSettings Snapshot() => new()
     {
         ThemeMode = ThemeMode,
+        ImageViewerTheme = ImageViewerTheme,
         AcrylicMaterial = AcrylicMaterial,
         AcrylicBackground = AcrylicBackground,
         AcrylicOpacityLight = AcrylicOpacityLight,
