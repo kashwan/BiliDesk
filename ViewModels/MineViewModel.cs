@@ -139,6 +139,13 @@ public class MineViewModel : ObservableObject
         }
     }
 
+    /// <summary>当前是否处于无痕模式(「我的收藏」标题行的开关按钮据此高亮/换提示)。</summary>
+    public bool IsIncognito => Svc.Incognito.IsActive;
+
+    public string IncognitoToolTip => Svc.Incognito.IsActive
+        ? (Svc.Incognito.IsPermanent ? "无痕模式已开启（永久）· 点击退出" : "无痕模式已开启（仅本次）· 点击退出")
+        : "开启无痕模式";
+
     /// <summary>
     /// 收藏夹卡片的骨架(2026-12-13): 正在拉收藏夹、而且一个都没有。
     /// ★ 判据带"数量为空"这一项: 从别处返回本页时收藏夹往往已经加载好了,
@@ -181,6 +188,13 @@ public class MineViewModel : ObservableObject
     {
         // 骨架屏(2026-12-13): 收藏夹增删都要重算 ShowFolderSkeleton
         Folders.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ShowFolderSkeleton));
+
+        // 无痕模式徽标/提示随状态刷新(入口在「我的收藏」标题行)
+        Svc.Incognito.Changed += () =>
+        {
+            OnPropertyChanged(nameof(IsIncognito));
+            OnPropertyChanged(nameof(IncognitoToolTip));
+        };
 
         // 快捷入口: 直接走主导航(页面实例都在 MainWindow._pages 里缓存着)
         OpenCacheCommand = new RelayCommand(() => App.MainVm.Navigate(PageKey.Cache));

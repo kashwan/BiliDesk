@@ -123,6 +123,39 @@ public partial class MinePage : UserControl, IRefreshable
     private void OnSwitchAccountClick(object sender, RoutedEventArgs e)
         => App.MainVm.OpenAccountSwitcher();
 
+    private void OnOpenCommentRecordsClick(object sender, RoutedEventArgs e)
+        => App.MainVm.Navigate(PageKey.CommentRecords);
+
+    private void OnToggleIncognitoClick(object sender, RoutedEventArgs e)
+    {
+        if (Svc.Incognito.IsActive)
+        {
+            Svc.Incognito.SetEnabled(false);
+            Svc.Toast.Show("已退出无痕模式");
+            return;
+        }
+        if (!Svc.Session.HasLogin)
+        {
+            Svc.Toast.Show("登录后才能使用无痕模式");
+            return;
+        }
+        IncognitoPopup.IsOpen = true;
+    }
+
+    private void OnIncognitoTempClick(object sender, RoutedEventArgs e)
+    {
+        IncognitoPopup.IsOpen = false;
+        Svc.Incognito.SetEnabled(true, permanent: false);
+        Svc.Toast.Show("已进入无痕模式（仅本次）");
+    }
+
+    private void OnIncognitoPermanentClick(object sender, RoutedEventArgs e)
+    {
+        IncognitoPopup.IsOpen = false;
+        Svc.Incognito.SetEnabled(true, permanent: true);
+        Svc.Toast.Show("已进入无痕模式（已保存为永久）");
+    }
+
     /// <summary>刷新收藏夹。★ 必须 force —— 收藏夹默认只在第一次进本页时拉一次
     /// (见 MineViewModel._foldersLoaded 的说明), 不强制刷新的话这个按钮会"点了没反应"。</summary>
     private void OnRefreshFoldersClick(object sender, RoutedEventArgs e)

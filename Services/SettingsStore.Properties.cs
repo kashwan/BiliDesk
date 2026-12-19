@@ -461,6 +461,12 @@ public partial class SettingsStore
     /// </summary>
     public bool OpenVideoOnComments { get; set; }
 
+    /// <summary>发表评论/回复成功后是否保存到本机「评论记录」(默认开)。</summary>
+    public bool SaveReply { get; set; } = true;
+
+    /// <summary>无痕模式是否保存为永久 (默认关)。退出无痕时一起清掉。</summary>
+    public bool IncognitoPermanent { get; set; }
+
     /// <summary>
     /// 是否在播放器信息栏显示「相关视频」(默认开)。
     ///

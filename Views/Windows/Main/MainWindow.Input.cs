@@ -178,6 +178,7 @@ public partial class MainWindow : FluentWindow
             PageKey.WatchLater => new WatchLaterPage { DataContext = new WatchLaterViewModel() },
             // 我的订阅(也不在导航栏上): 入口是「我的」页的「我的订阅」/「查看更多」
             PageKey.Subscription => new SubscriptionPage { DataContext = new SubscriptionViewModel() },
+            PageKey.CommentRecords => new CommentRecordsPage { DataContext = new CommentRecordsViewModel() },
             // 新增 PageKey 必须在这里显式接上; 别用兜底静默落到某一页
             _ => throw new ArgumentOutOfRangeException(nameof(key), key, "未知页面")
         };

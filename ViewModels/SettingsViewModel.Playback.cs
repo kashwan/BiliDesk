@@ -269,6 +269,19 @@ public partial class SettingsViewModel : ObservableObject
     public string OpenVideoOnCommentsHint =>
         "关闭时先显示简介。切换分 P 时保留当前标签。";
 
+    /// <summary>「记录评论」: 发表成功的评论是否写入本机评论记录 (默认开)。</summary>
+    public bool SaveReply
+    {
+        get => Svc.Settings.SaveReply;
+        set
+        {
+            if (value == Svc.Settings.SaveReply) return;
+            Svc.Settings.SaveReply = value;
+            Svc.Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
     // ----------------- 点楼中楼直接开卡片(2026-12-04) -----------------
 
     /// <summary>

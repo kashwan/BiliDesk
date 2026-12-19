@@ -30,6 +30,7 @@ public static class PageBackPolicy
             or PageKey.Cache
             or PageKey.WatchLater
             or PageKey.Subscription
+            or PageKey.CommentRecords
             or PageKey.Messages => true,
         _ => false,
     };
@@ -45,7 +46,8 @@ public static class PageBackPolicy
             or PageKey.Favorites
             or PageKey.Cache
             or PageKey.WatchLater
-            or PageKey.Subscription => PageKey.Mine,
+            or PageKey.Subscription
+            or PageKey.CommentRecords => PageKey.Mine,
         _ => PageKey.Home,
     };
 

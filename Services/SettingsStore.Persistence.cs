@@ -288,6 +288,8 @@ public partial class SettingsStore
 
         // 打开视频时显示评论(2026-12-06): 老配置缺字段 ⇒ AppSettings 的初始化值 false(保持原有行为)。
         OpenVideoOnComments = s.OpenVideoOnComments;
+        SaveReply = s.SaveReply;
+        IncognitoPermanent = s.IncognitoPermanent;
 
         // 显示相关视频(2026-11-14): 老配置缺字段 ⇒ AppSettings 的初始化值 true(保持原有行为)。
         ShowRelatedVideos = s.ShowRelatedVideos;
@@ -601,6 +603,8 @@ public partial class SettingsStore
         PreferredAudioTier = PreferredAudioTier,
         AutoResume = AutoResume,
         OpenVideoOnComments = OpenVideoOnComments,
+        SaveReply = SaveReply,
+        IncognitoPermanent = IncognitoPermanent,
         ShowRelatedVideos = ShowRelatedVideos,
         SkeletonMotionMode = SkeletonMotionMode,
         ShowInfoExpandGrip = ShowInfoExpandGrip,
