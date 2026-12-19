@@ -97,6 +97,17 @@ public partial class HomePage : UserControl, IRefreshable
         if (DataContext is HomeViewModel vm) _ = vm.SwitchToBangumiAsync();
     }
 
+    /// <summary>
+    /// 点首页分段标签时的按压回弹(1 → 0.9 → 1)。
+    /// 只缩模板里的 ContentPresenter(Cp), 不缩 RadioButton 本体:
+    /// 下划线的位置按标签的布局坐标与宽度算, 缩标签本体可能让动画中途测量偏移。
+    /// </summary>
+    private void OnHomeTabClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton tab || !tab.IsLoaded) return;
+        TabPressFeedback.Play(tab.Template?.FindName("Cp", tab) as FrameworkElement);
+    }
+
     // ------------------------------------------------------------ 五个 tab 的列表(常驻, 不再摘挂)
 
     private enum HomeTabKind { Recommend, Popular, Movie, Live, Bangumi }

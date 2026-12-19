@@ -90,6 +90,9 @@ public partial class PlayerWindow : FluentWindow
         // 「返回评论列表」在**右下角悬浮工具列**(2026-11-05 从 tab 行搬走:
         // 它压在「热门 / 时间」排序按钮上, 排序点不到), 这里把它亮出来。
         TabCommentsText.Text = "评论详情";
+        // 详情态只显示「评论详情」四个字: 数量整块收起(不只是透明), 让 tab 实际宽度缩回文字宽,
+        // 底部横条才能严丝合缝地贴在文字下面; 返回列表时再按 _hasCommentCount 恢复。
+        if (CommentCountBadge != null) CommentCountBadge.Visibility = Visibility.Collapsed;
         // tab 变长了: 底部横条跟着变宽(见 UpdateContentTabIndicator)
         QueueContentTabIndicatorUpdate(animate: true);
         BtnBackToComments.Visibility = Visibility.Visible;
@@ -202,6 +205,7 @@ public partial class PlayerWindow : FluentWindow
         ClearReplyTarget();
         // tab 文案与右下角悬浮工具列里的返回按钮一起还原
         TabCommentsText.Text = "评论";
+        if (CommentCountBadge != null && _hasCommentCount) CommentCountBadge.Visibility = Visibility.Visible;
         // 文案缩回「评论」: 横条同步收窄
         QueueContentTabIndicatorUpdate(animate: true);
         BtnBackToComments.Visibility = Visibility.Collapsed;

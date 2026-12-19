@@ -95,32 +95,7 @@ public partial class PlayerWindow : FluentWindow
     private void OnContentTabClick(object sender, RoutedEventArgs e)
     {
         if (sender is not RadioButton tab || !tab.IsLoaded) return;
-        if (tab.Template?.FindName("Cp", tab) is not FrameworkElement content) return;
-        // ★ 模板里不放 ScaleTransform: 模板共享的 Freezable 会被冻结, BeginAnimation 会抛异常。
-        //   第一次点击时给这颗 ContentPresenter 挂一个自己的。
-        if (content.RenderTransform is not ScaleTransform scale || scale.IsFrozen)
-        {
-            scale = new ScaleTransform(1, 1);
-            content.RenderTransformOrigin = new Point(0.5, 0.5);
-            content.RenderTransform = scale;
-        }
-
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var press = TimeSpan.FromMilliseconds(55);
-        scale.BeginAnimation(ScaleTransform.ScaleXProperty,
-            new DoubleAnimation(1, 0.9, press)
-            {
-                AutoReverse = true,
-                EasingFunction = ease,
-                FillBehavior = FillBehavior.Stop
-            });
-        scale.BeginAnimation(ScaleTransform.ScaleYProperty,
-            new DoubleAnimation(1, 0.9, press)
-            {
-                AutoReverse = true,
-                EasingFunction = ease,
-                FillBehavior = FillBehavior.Stop
-            });
+        TabPressFeedback.Play(tab.Template?.FindName("Cp", tab) as FrameworkElement);
     }
 
     /// <summary>
@@ -237,23 +212,28 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 0 / 未知一律收起标签: 挂个"0"既没信息量, 又容易让人以为评论没加载出来。
     /// ★ 标签出现/消失会改 tab 的实测宽度, 底部横条要跟着重新对一次(无动画)。
     /// </summary>
+    /// <summary>tab 上是否已经有评论总数(供评论接口"缺失才兜底"的判断用; 与详情态显隐无关)。</summary>
+    private bool _hasCommentCount;
+
     private void UpdateCommentCountBadge(long count)
     {
         if (CommentCountBadge == null || CommentCountBadgeText == null) return;
-        if (count <= 0)
+        _hasCommentCount = count > 0;
+        if (!_hasCommentCount)
         {
             CommentCountBadge.Visibility = Visibility.Collapsed;
             QueueContentTabIndicatorUpdate(animate: false);
             return;
         }
         CommentCountBadgeText.Text = VideoItem.FormatCount(count);
-        CommentCountBadge.Visibility = Visibility.Visible;
+        // 详情态只显示「评论详情」: 数量必须真正 Collapsed, 不能只把 Opacity 压到 0 ——
+        // 否则它仍占着布局宽度, 底部横条按 ActualWidth 量出来会往右多出一截。
+        CommentCountBadge.Visibility = IsCommentDetailOpen ? Visibility.Collapsed : Visibility.Visible;
         QueueContentTabIndicatorUpdate(animate: false);
     }
 
     /// <summary>标签当前是否已经有数字(供评论接口"缺失才兜底"的判断用)。</summary>
-    private bool HasCommentCountBadge =>
-        CommentCountBadge != null && CommentCountBadge.Visibility == Visibility.Visible;
+    private bool HasCommentCountBadge => _hasCommentCount;
 
     /// <summary>tab 行首次布局完成: 无动画地把横条摆到初始选中项下面(窗口复用时不会重入)。</summary>
     private void OnContentTabRowLoaded(object sender, RoutedEventArgs e)

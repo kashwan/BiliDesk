@@ -1735,7 +1735,7 @@
                          20px 几乎横跨整个文字)。 -->
                     <Grid Background="Transparent">
                         <Border Padding="{TemplateBinding Padding}">
-                            <ContentPresenter
+                            <ContentPresenter x:Name="Cp"
                                 HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                 TextElement.Foreground="{TemplateBinding Foreground}">

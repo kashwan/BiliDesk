@@ -440,6 +440,7 @@ public partial class PlayerWindow : FluentWindow
         nameof(_sponsorKey),     // 空降片段的"这份数据属于哪个视频", 换片必须换 key(见 PlayerWindow.Sponsor.cs)
         nameof(_listenUsable),       // 当前片源是否支持「听视频」, 换片时由 UpdateListenButtonState 重算
         nameof(_aid), nameof(_ownerMid), nameof(_ownerName), nameof(_ownerFace),
+        nameof(_hasCommentCount),
         nameof(_videoTitle), nameof(_currentQn), nameof(_currentBvid),
         nameof(_coverUrl),           // 封面属于"这一片"(聆听态的画面锚点)
         // 「听视频」的音轨地址与恢复进度: 换片后要重新取, 留着上一条的会播错东西
