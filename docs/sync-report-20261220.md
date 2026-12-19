@@ -2,7 +2,7 @@
 
 基线：`mpv-core` = `ea05870`（12-19 同步批次之后）
 上游参考：`ABING1111/BiliDesk@main` = `657e188`（12-19 晚）
-本分支现状：`416f0ee`（在本报告提交之前）
+本分支现状：`07d5d62`（安装包即基于此提交构建；之后仅本报告文档有更新）
 
 ## 一、本分支已落地的同步（4 个提交）
 
@@ -12,6 +12,7 @@
 | `6e84a77` | 上游 `657e188` | **评论详情下划线修复 + 首页标签按压回弹**。抽出 `Helpers/TabPressFeedback.cs` 供播放器简介/评论 tab 与首页分段标签共用；评论详情态数量徽标改为 `Visibility.Collapsed`（不再仅压透明度），返回列表恢复；`_hasCommentCount` 已登记进 `PlayerWindow.Reset` 字段自检名单 |
 | `aab9531` | 上游 `016b18c` | **播放器主题改名迁位 + 顶栏太阳/月亮切换**。设置项「控制栏配色」（播放页）→「播放器主题」（通用 → 外观），下拉首项改「跟随应用主题」；播放器顶栏「铺满窗口」右侧新增太阳/月亮按钮（显式 Light/Dark），与设置页读写同一配置；修复 `ThemeService.SetImageViewerTheme` 中误挂的 `PlayerChromeChanged` 调用 |
 | `416f0ee` | 上游 `543f9ec` | **控制栏收起时的底部进度线 + 章节刻度增强**。控制栏自动收起后视频区下沿显示细进度线（随心跳 500ms 匀速补间，不接管鼠标；聆听态/播完页/直播退场）；章节刻度改「5×12 深色底衬 + 3×12 AccentBrush 芯」，落点规则抽到 `Helpers/ProgressMarkLayout.cs`，进度条与底部进度线共用 |
+| `07d5d62` | CI 修复 | 修复 `ea05870` 留下的两处 RED：`DanmakuXml.Write` 补上时间与模式之间的逗号（此前写出后无法解析）；`UiTextScale` 登记文章页用到的 `Fs260/Fs300` 与 `Lh400`（行高基准 40/47） |
 
 ### 适配说明（本分支与上游差异）
 
@@ -30,8 +31,8 @@
 
 基于 `origin/main`（`657e188`）的本地分支 `upstream-sync-20261220`，2 个提交：
 
-- `85ce193` `fix(download)`: `DanmakuXml` 字号字段 1 → 25，修正解析时第 2/3 位（模式/字号）读反；补测试。
-- `844a20a` `fix(player)`: `MpvOptionsBuilder` 硬化——`curl-http-version=1.1`、`curl-max-request-size=32MiB`、`stream-lavf-o` 断流重连、`keep-open`/`keep-open-pause`、硬解后端到 GPU 上下文映射（Vulkan/NVDEC → `gpu-api=vulkan` + `gpu-context=winvk`，`d3d11va*` → `gpu-context=d3d11`，HDR 提示优先 d3d11）；补测试。
+- `5728766` `fix(download)`: `DanmakuXml` 字号字段 1 → 25，修正写出的字段顺序与解析时第 2/3 位（模式/字号）读反；补测试。
+- `4edf7c6` `fix(player)`: `MpvOptionsBuilder` 硬化——`curl-http-version=1.1`、`curl-max-request-size=32MiB`、`stream-lavf-o` 断流重连、`keep-open`/`keep-open-pause`、硬解后端到 GPU 上下文映射（Vulkan/NVDEC → `gpu-api=vulkan` + `gpu-context=winvk`，`d3d11va*` → `gpu-context=d3d11`，HDR 提示优先 d3d11）；补测试。
 - 说明：`audio-files` vs `audio-add`、`vd-lavc-threads` 两处按约定需 Windows 实机核对后再决定是否提上游，本次未动。
 
 ## 四、Windows 实机验证清单（给 Windows 端 agent）
@@ -92,6 +93,11 @@
 ## 五、构建与验证状态
 
 - 本机（Linux）已执行：`/home/kash/dotnet-sdk/dotnet build BiliDesk.sln -c Release -p:EnableWindowsTargeting=true` → **0 warning / 0 error**（`BiliDesk` + `BiliDesk.Tests` 均生成成功）。
-- 本机无法执行 `dotnet test`：缺少 `Microsoft.WindowsDesktop.App 10.0.0` 运行时（实测 `dotnet test --no-build` 报错），测试结果以 Windows CI/实机为准。
+- **Windows CI（`ci.yml`，windows-latest）已通过**：run `50490690201` → Build ✅ + Test ✅，`Passed: 2179, Failed: 0, Skipped: 0`（修复 `07d5d62` 之后的全量结果）。
+- **安装包已由 Windows CI 生成**：`package.yml` run `50490876827` 全绿（取最新稳定版 libmpv、构建、Inno Setup 编译安装器）。
+  - 本地路径：`Publish/ci-20261220/BiliDesk-1.9.7-setup.exe`（51,463,271 字节）
+  - SHA-256：`692557e1da333dd26ee13c932e53c4d13a0489a7c1140f709c7b896eb7193e7c`
+  - provenance：`Publish/ci-20261220/libmpv-provenance.json`（mpv `v0.42.0-269-gafd386480`，ffmpeg `N-129782-ga08586ab6`，asset `mpv-dev-x86_64-v3-20261210-git-afd386480c.7z`）
+  - 构建代码基点：`07d5d62`（报告补齐提交仅改本文件，不影响安装包内容）。
 - 上游回馈分支已用同一命令构建通过（`BiliDesk.Tests` 0 error；仅上游既有 `UiFontTests` 不可达代码警告）。
 - 静态复核（本机脚本）：`SettingsSearchCatalog` 与 `SettingsTabs.xaml` 标题一一对应（无缺失/无重复、旧「控制栏配色」已不存在）、`PlayerWindow.Reset` 字段清单两表无交集且新字段已登记、`PlayerThemeEntryTests` 判据均满足。
