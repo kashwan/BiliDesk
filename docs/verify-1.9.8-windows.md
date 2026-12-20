@@ -4,6 +4,22 @@
 `dotnet test` 与真实播放都必须在这台 Windows 机器上跑。**请把每一项的结果写进报告**，
 不要只写"通过"——失败项要带日志片段与复现步骤。
 
+## 已知的构建产物
+
+| 项 | 值 |
+| --- | --- |
+| 分支 / commit | `mpv-core` @ `6d72994` |
+| 版本 | `1.9.8` |
+| pre-release tag | `v1.9.8-mpv-pre-20261220-1` |
+| 安装包 | `BiliDesk-1.9.8-setup.exe`（Release 附件） |
+| CI（Build + Test） | `ci.yml` run `50617933113` — **success**（1m42s） |
+| libmpv | `mpv v0.42.0-269-gafd386480` / `FFmpeg N-129782-ga08586ab6`（shinchiro x86-64-v3，需 AVX2） |
+
+> CI 只跑了 Build + Test（不含 libmpv 的实机播放）。下面的清单是实机部分。
+> 若你是在**本地源码**上验证：`git checkout 6d72994` 后按 §0 走一遍即可；
+> 若直接装 `BiliDesk-1.9.8-setup.exe`：跳过 §0 的构建，但仍建议跑一遍
+> `%TEMP%\player-debug.txt` 的检查。
+
 ## 0. 先做：环境与构建
 
 ```powershell
