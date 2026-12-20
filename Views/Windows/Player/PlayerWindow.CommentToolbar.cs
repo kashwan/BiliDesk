@@ -31,8 +31,60 @@ public partial class PlayerWindow : FluentWindow
 
     // ------------------------------------------------------------ Tab
 
+    /// <summary>简介/评论各自的滚动位置(2026-12-19 固定标签栏): [0]=简介, [1]=评论。</summary>
+    private readonly double[] _infoTabScrollOffsets = new double[2];
+    /// <summary>当前显示的 tab: -1=尚未同步, 0=简介, 1=评论。</summary>
+    private int _lastInfoTab = -1;
+    /// <summary>切 tab 到位置恢复完成之间为 true: 压住 ScrollChanged 的自动补页/位置捕获。</summary>
+    private bool _tabScrollSwitchInProgress;
+    /// <summary>切 tab 恢复滚动位置的代次, 连续点两个 tab 时旧的 Loaded 回调作废。</summary>
+    private int _tabScrollGen;
+
+    /// <summary>
+    /// 切换「简介 / 评论」时保存旧 tab 的滚动位置、安排新 tab 恢复(2026-12-19)。
+    /// ★ 必须在改 IntroPanel/CommentsPanel 的 Visibility **之前**调用。
+    /// ★ 恢复排到 Loaded: 两个面板切换后新内容的 extent 要先算出来。
+    /// </summary>
+    private void BeginTabScrollSwitch(int newTab)
+    {
+        if (InfoScroll == null) return;
+        var oldTab = _lastInfoTab;
+        if (oldTab >= 0 && oldTab <= 1 && oldTab != newTab)
+            _infoTabScrollOffsets[oldTab] = InfoScroll.VerticalOffset;
+
+        _lastInfoTab = newTab;
+        _tabScrollSwitchInProgress = true;
+        ClosePagesPopup();
+
+        var target = _infoTabScrollOffsets[newTab];
+        var gen = ++_tabScrollGen;
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (_closing || gen != _tabScrollGen) return;
+            _tabScrollSwitchInProgress = false;
+            if (InfoScroll != null)
+            {
+                InfoScroll.UpdateLayout();
+                var max = Math.Max(0, InfoScroll.ExtentHeight - InfoScroll.ViewportHeight);
+                InfoScroll.ScrollToVerticalOffset(Math.Min(target, max));
+            }
+            if (newTab == 1) UpdateCommentBackToTop(InfoScroll);
+        }));
+    }
+
+    /// <summary>换片时清掉两个 tab 的滚动记忆与在途恢复(由 ResetForNewMedia 调用)。</summary>
+    private void ResetInfoTabScrollState()
+    {
+        _infoTabScrollOffsets[0] = 0;
+        _infoTabScrollOffsets[1] = 0;
+        _tabScrollSwitchInProgress = false;
+        _tabScrollGen++;
+        _lastInfoTab = TabComments?.IsChecked == true ? 1 : 0;
+    }
+
     private void TabIntro_Checked(object sender, RoutedEventArgs e)
     {
+        BeginTabScrollSwitch(0);
         IntroPanel.Visibility = Visibility.Visible;
         PlayContentTabEnter(IntroPanel);
         // 切走评论 tab: 根评论列表整块隐藏, 它的 RichTextBox/FlowDocument 没必要常驻。
@@ -54,6 +106,7 @@ public partial class PlayerWindow : FluentWindow
 
     private async void TabComments_Checked(object sender, RoutedEventArgs e)
     {
+        BeginTabScrollSwitch(1);
         IntroPanel.Visibility = Visibility.Collapsed;
         CommentsPanel.Visibility = Visibility.Visible;
         PlayContentTabEnter(CommentsPanel);

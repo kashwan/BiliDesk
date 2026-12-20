@@ -1561,5 +1561,7 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
         SyncSpeedOsdChips(animate: false);
+        // 130% 及以上: 右栏六项操作从单行切成 3×2(见 PlayerInfoLayoutPolicy)。
+        ApplyActionBarLayout();
     }
 }

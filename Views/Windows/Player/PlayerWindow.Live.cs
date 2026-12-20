@@ -91,6 +91,10 @@ public partial class PlayerWindow : FluentWindow
             ClearRelatedPanel();
             // 直播也没有标签: 别让上一个视频的 tag 留在信息栏里
             ClearVideoTags();
+            // 直播的说明文字不作为可展开简介(没有相关视频/标签, 不占首屏)。
+            _descHasContent = false;
+            _descExpanded = false;
+            UpdateDescFold();
             UpAvatarBox.Background = (Brush)FindResource("AccentSoftFillBrush");
             UpAvatarFallback.Visibility = Visibility.Visible;
 

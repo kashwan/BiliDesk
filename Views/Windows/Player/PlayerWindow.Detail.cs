@@ -39,75 +39,31 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>简介是否处于"展开"态。默认 false = 折叠(短简介看不出来, 长简介默认收起)。</summary>
     private bool _descExpanded;
 
+    /// <summary>当前视频是否有真实简介正文(空简介的占位文案不算; 标签另按 TagList.Items.Count 判)。</summary>
+    private bool _descHasContent;
+
     /// <summary>相关视频的加载代次: 换片后作废上一片的在飞请求</summary>
     private int _relatedGen;
 
     /// <summary>
-    /// 「展开简介」按钮。
+    /// 「展开简介」按钮与简介正文区的显隐同步(2026-12-19 重排版)。
     ///
-    /// ★ 折叠判据抽在 <see cref="DescFoldPolicy"/>: "要不要折 / 按钮出不出现 / MaxHeight 给多大"
-    ///   是**一组**结论, 拆开写必然自相矛盾(比如按钮藏了但 MaxHeight 还夹着 108)。
-    ///
-    /// ★★ 测量部分必须遵守两条顺序约束:
-    ///   ① 判据是"文本**不限高**时需要多高", 所以 Measure 之前**必须先把 MaxHeight 摘掉**:
-    ///      WPF 的 Measure 会遵守 MaxHeight —— 折叠态下 MaxHeight 就是 108,
-    ///      于是 DesiredSize.Height 拿回来恒等于 108, 与阈值比较永远不成立
-    ///      ⇒ 按钮**永远不出现**(实测: 40 行简介 + 展开按钮 Collapsed + DesiredHeight=108)。
-    ///   ② try/finally 不能省: Measure 抛异常时若没装回去, 简介就会永远失去高度上限(撑满整屏)。
-    /// ★ 另一个容易写错的替代品是读 ActualHeight: 折叠态下它也被 MaxHeight 夹住,
-    ///   同样永远判不出"超没超"。必须用无上限的那次测量。
-    /// ★ 宽度未知(窗口还没布局)时直接隐藏按钮: 那时的 0 宽度会算出 0 高度,
-    ///   判成"不溢出"就对了, 但纯属巧合, 所以这里显式处理而不是让它自然走完。
-    /// ★★ 关掉「显示相关视频」时**在宽度判据之前**就展开: 此时简介不再需要为下方的
-    ///   推荐列表让位置(用户 2026-11-16 报的"关了相关视频, 简介还是折着")。
-    ///   提前处理也保证"在评论 tab 上改设置"时同样生效 —— 那一刻宽度是 0, 走宽度早退
-    ///   会把旧的 MaxHeight 留在那里, 切回简介 tab 先看到一个仍然折着的简介。
+    /// ★ 判定在 <see cref="DescFoldPolicy"/>: 有简介/标签才给按钮; 关掉相关视频时强制展开且不给按钮;
+    ///   其余情况按用户的展开意图显示/隐藏 DescPanel。
+    /// ★ 不再测量文本高度: 简介默认整段收起, 只有展开态才显示, 不存在"6 行阈值"。
+    ///   标签异步到达后由 LoadVideoTagsAsync 再调用一次这里, 按钮就会出现。
     /// </summary>
     private void UpdateDescFold()
     {
-        if (DescText == null || BtnDescFold == null) return;
+        if (DescText == null || BtnDescFold == null || DescPanel == null) return;
 
-        if (!Svc.Settings.ShowRelatedVideos)
-        {
-            // 不测量(needed 传 0 即可): 结果与简介多长无关, 永远是"整段展开 + 无按钮"。
-            ApplyDescFoldResult(DescFoldPolicy.Decide(relatedVisible: false, _descExpanded, 0));
-            return;
-        }
+        var hasTags = TagList != null && TagList.Items.Count > 0;
+        var result = DescFoldPolicy.Decide(
+            relatedVisible: Svc.Settings.ShowRelatedVideos,
+            expanded: _descExpanded,
+            hasContent: _descHasContent || hasTags);
 
-        var width = DescText.ActualWidth;
-        if (width <= 1)
-        {
-            // 还没量到宽度: 先不显示。等布局跑完由 SizeChanged 再调一次。
-            BtnDescFold.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        // ★ 临时摘掉 MaxHeight 再量 —— 见方法说明。try/finally 不能省。
-        var needed = 0d;
-        try
-        {
-            DescText.MaxHeight = double.PositiveInfinity;
-            DescText.Measure(new Size(width, double.PositiveInfinity));
-            needed = DescText.DesiredSize.Height;
-        }
-        finally
-        {
-            // 先装回折叠态的上限; 真正的值由下面 ApplyDescFoldResult 统一写。
-            // 不装回的话, 一旦下面抛异常, 简介就永远没有高度上限了。
-            DescText.MaxHeight = DescFoldPolicy.CollapsedHeight;
-        }
-
-        ApplyDescFoldResult(DescFoldPolicy.Decide(relatedVisible: true, _descExpanded, needed));
-    }
-
-    /// <summary>
-    /// 应用 <see cref="DescFoldPolicy"/> 的结论(状态 + MaxHeight + 按钮可见性 + 文案)。
-    /// ★ 三个值一起写: 只改其中一个就会出现"按钮藏了简介还折着"这类半截状态。
-    /// </summary>
-    private void ApplyDescFoldResult(DescFoldPolicy.Result result)
-    {
-        _descExpanded = result.Expanded;
-        DescText.MaxHeight = result.MaxHeight;
+        DescPanel.Visibility = result.Expanded ? Visibility.Visible : Visibility.Collapsed;
         BtnDescFold.Visibility = result.ShowButton ? Visibility.Visible : Visibility.Collapsed;
         ApplyDescFoldText();
     }
@@ -136,9 +92,9 @@ public partial class PlayerWindow : FluentWindow
     {
         _descExpanded = !_descExpanded;
         UpdateDescFold();
-        // 展开后要把焦点挪开: 按钮在浅色主题下有焦点框, 停在上挺难看;
-        // 而且按空格(播放/暂停)会打在按钮上而不是视频。
-        DescText.Focus();
+        // 展开后把焦点从按钮移开: 避免焦点框常驻, 也避免按空格(播放/暂停)打在按钮上。
+        // 不再 Focus DescText(只读富文本框会亮插入点, 收起时它又不可见)。
+        Keyboard.ClearFocus();
     }
 
     // ------------------------------------------------------------ 视频标签(issue #98)
@@ -161,10 +117,13 @@ public partial class PlayerWindow : FluentWindow
         {
             TagList.ItemsSource = null;
             TagList.Visibility = Visibility.Collapsed;
+            UpdateDescFold();
             return;
         }
         TagList.ItemsSource = tags;
         TagList.Visibility = Visibility.Visible;
+        // 标签也属于简介展开区: 没正文但有标签时「展开简介」仍要出现。
+        UpdateDescFold();
     }
 
     /// <summary>换片 / 直播 / 本地文件时先把标签收掉, 免得停在上一片视频的 tag 上。</summary>
@@ -173,6 +132,7 @@ public partial class PlayerWindow : FluentWindow
         if (TagList == null) return;
         TagList.ItemsSource = null;
         TagList.Visibility = Visibility.Collapsed;
+        UpdateDescFold();
     }
 
     /// <summary>
@@ -372,8 +332,14 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing) return;
         if (sender is not ScrollViewer sv) return;
-        if (e.VerticalChange != 0 && PagesPopup != null && PagesPopup.IsOpen)
-            PagesPopup.IsOpen = false;
+        // 切 tab 的过渡帧(面板显隐 + 旧偏移被夹取)不算用户滚动: 不捕获位置、不触发补页。
+        if (_tabScrollSwitchInProgress) return;
+        // 分P 弹层: 信息栏自身滚动时收起; 嵌套列表自己的 ScrollChanged 冒泡上来不算。
+        if (ReferenceEquals(e.OriginalSource, sv) && Math.Abs(e.VerticalChange) > 0.5)
+            ClosePagesPopup();
+        // 记住当前 tab 的滚动位置(切 tab 回来时恢复); 嵌套列表/弹层的滚动不算。
+        if (ReferenceEquals(e.OriginalSource, sv) && _lastInfoTab >= 0 && _lastInfoTab <= 1)
+            _infoTabScrollOffsets[_lastInfoTab] = sv.VerticalOffset;
         // 历史换片保持位置期间，占位高度与新列表的 extent 变化都是程序性的。
         // 这时不能顺手补页/加载评论，否则会在恢复前继续改变新列表高度。
         if (IsRestoringInfoScrollForCurrentVideo)

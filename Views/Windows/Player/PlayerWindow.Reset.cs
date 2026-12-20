@@ -48,6 +48,11 @@ public partial class PlayerWindow : FluentWindow
         if (_infoScrollRestore is { } restore && restore.Bvid != _currentBvid)
             CancelInfoScrollRestore();
 
+        // 换到另一条片源时把信息栏滚回顶部(历史前进/后退仍交给恢复逻辑)。
+        if (_infoScrollRestore == null) InfoScroll?.ScrollToTop();
+        // 换片后简介/评论各自的滚动记忆归零(上面已把真实 ScrollViewer 滚回顶部)。
+        ResetInfoTabScrollState();
+
         // 「N 人正在看」属于"这一条视频": 换片/进直播/开本地文件一律先停表并隐藏,
         // 否则旧数字会挂在新片上, 或在直播/本地文件上残留一个无意义的人数。
         StopOnlineViewers();
@@ -90,6 +95,11 @@ public partial class PlayerWindow : FluentWindow
         _myDanmaku.Clear();
         CloseDanmakuSendPanel();
         DanmakuDraft?.Clear();
+        // 简介默认回到收起态, 且不把上一条视频的简介/标签算进"可展开内容"里。
+        ClearVideoTags();
+        _descExpanded = false;
+        _descHasContent = false;
+        UpdateDescFold();
         // 相关视频同属"上一条视频"的界面内容: 换片瞬间就必须清掉, 不能等新片的
         // 异步请求回来 —— 那中间几百毫秒里, 界面上挂着的还是**上一条**的推荐,
         // 用户一点就跳到一个跟当前标题完全对不上的视频。
@@ -545,7 +555,9 @@ public partial class PlayerWindow : FluentWindow
         // 底部进度线的目标显隐: 与 _controlsHidden 绑定, 换片时由 ResetMiniProgressForNewMedia 复位。
         nameof(_miniProgressShown),
         // ---- 2026-10-31 补登记(此前 errors.txt 里一直被自检点名) ----
-        nameof(_descExpanded),          // 简介折叠态: UpdateUiFromDetail 每片复位
+        nameof(_descExpanded),          // 简介折叠态: UpdateUiFromDetail / ResetForNewMedia 每片复位
+        nameof(_descHasContent),        // 当前视频是否有真实简介正文: 换片清零, 等新详情回填
+        nameof(_lastInfoTab),           // 当前信息栏 tab(简介/评论): 换片时与滚动记忆一起归零
         nameof(_relatedGen),            // 相关视频加载代次: LoadRelatedAsync 自增
         nameof(_relatedShown),          // 相关视频已展示条数: LoadRelatedAsync/ClearRelatedPanel 复位
         nameof(_relatedRevealScheduled),// 相关视频"逐条补上"的调度闸(2026-11-21): 换片必须放开
@@ -611,6 +623,8 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private static readonly string[] PersistentFields =
     {
+        // 切 tab 恢复滚动位置的在途标记与代次(窗口级瞬态, 由 ResetInfoTabScrollState 兜底复位)。
+        nameof(_tabScrollSwitchInProgress), nameof(_tabScrollGen),
         nameof(_volumeCache),        // 音量是用户偏好, 换片不该重置
         nameof(_wheelAccum),         // 滚轮音量累计, 瞬时量
         nameof(_danmakuOn),          // 弹幕总开关是设置项

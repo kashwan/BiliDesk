@@ -22,8 +22,7 @@
 
 ## 二、未做项
 
-- **上游 `549aaab` 右侧信息栏重排（参考 BiliSail：固定简介/评论标签栏、摘要改 UP 主→标题→数据→六项操作栏、合集/分P 移入简介区、相关推荐去掉标题、铺满模式内容限宽 720 居中）未移植。**
-  原因：该提交含 1279 行 `PlayerWindow.xaml` 重写；与本分支 XAML 父版本已有约 2800 行差异（89 个 hunk），需要人工逐块重排且属纯视觉交互改版，必须在 Windows 实机上边看边合，不能靠盲合。
+- ~~上游 `549aaab` 右侧信息栏重排未移植~~ → **已完成移植（见 §七，待 Windows 实机复测）**。
 - 上游 `8d51515`（BufferPolicy 缓存映射）、`a27ee2c`（MediaStats 清理）、`6b17a0d`（软解线程封顶）、`ab80736`/`fe32928`（音轨重选）或本分支已自有一版或属 LibVLC 专属；未整块搬。
 - 上游 `PlaybackCacheService` 本地回放缓存等大模块未纳入本轮。
 
@@ -134,3 +133,18 @@
   - provenance：`Publish/ci-round2/libmpv-provenance.json`
   - 由 `package.yml` run `50525066834` 在 Windows runner 生成（最新稳定版 libmpv）
 - 下一轮实机重点：问题 3（顶栏切换后设置页下拉即时同步）、问题 2（设置→数据管理→隐私→无痕浏览模式 + 搜索「无痕」命中）、问题 1（关闭播放器后冻结是否消失；启动后空跑及不带 UIA 对比；如仍冻结请取 `errors.txt` 冻结段含新标记的 `UI 线程当前操作` + 心跳 + 事件流水）
+
+
+## 七、补做：上游 `549aaab` 右侧信息栏重排（参考 BiliSail）
+
+本轮继续开发移植内容（尚未做 Windows 实机验证）：
+
+- **固定「简介 / 评论」标签栏**移到滚动区之外（`InfoTabBar` + `ContentTabRow`），两个 tab 各自记忆滚动位置（`_infoTabScrollOffsets` / `_lastInfoTab` / `_tabScrollSwitchInProgress` / `_tabScrollGen`；换片时 `ResetInfoTabScrollState` 归零并滚回信息栏顶部）。
+- **简介摘要重排**：UP 主 → 标题（右侧「展开简介 / 收起简介」带按压动画 `DescFoldButtonStyle`）→ 数据行（图标 + 文本，无分隔点）→ 单行六项操作栏 `ActionGrid`（图标在上、计数/短标签在下；`PlayersInfoLayoutPolicy` 在 130% 字号起整条切 3×2）；UP 主卡片底色/爱心图标去掉，对齐上游新样式。
+- **简介/标签默认收起**：`DescFoldPolicy` 新语义（有简介或标签才给按钮；关掉相关视频强制展开不显示按钮）；`_descHasContent` 随详情/直播/本地文件/换片维护；标签到达后重算按钮。
+- **合集 / 分P / 播放顺序**入口从 tab 行移到简介内容区的 `CollectionEntryBar`（胶囊样式 `InfoEntryChipStyle`），相关推荐去掉「相关视频」标题直接接列表（状态控件保留在隐藏容器），相关卡片放大到 128×72。
+- **铺满窗口（详情栏展开）**内容列限宽 688 + 两侧 16 边距 = 720 居中，右下 FAB 与评论输入面板由 `UpdateInfoChromeAlignment` 对齐内容列右边。
+- 本分支差异适配：保留图片查看器提示徽标 `Collapsed` 修复（657e188）；保留本分支原有 `OnInfoScrollChanged` 的 `RequestRestoreVisibleCommentCards`（DataBind 合并闸，避免 PTS FailFast）；保留 `Hairline*` 细线资源与 `AppBackgroundBrush` 背景。
+- 相关文件：`Helpers/DescFoldPolicy.cs`、`Helpers/PlayerInfoLayoutPolicy.cs`、`Views/Windows/Player/PlayerWindow.{xaml,Detail,Ctor,CommentToolbar,Fullscreen,Danmaku,OnlineViewers,Reset,Actions,Loading,Live,LocalFile}.cs` 与对应测试 `DescFoldPolicyTests` / `PlayerInfoLayoutPolicyTests`。
+
+验证状态：本机跨平台构建 `0 warning / 0 error`；纯逻辑单测随 Windows CI 验证；视觉/交互效果（固定标签栏、简介折叠、操作栏单行/3×2 切换、合集/分P/播放顺序入口、相关推荐、铺满模式居中、FAB 对齐）需在下一轮 Windows 实机按清单确认。

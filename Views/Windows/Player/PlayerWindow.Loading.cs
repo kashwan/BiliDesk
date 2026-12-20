@@ -808,10 +808,9 @@ public partial class PlayerWindow : FluentWindow
             DescText.Segments = detail.DescSegments.Count > 0 ? detail.DescSegments : null;
             DescText.Text = detail.Desc;
         }
-        // ★ 换片 ⇒ 折叠态必须复位: 否则在 A 片点开简介, 换到 B 片时它是展开的,
-        //   而 B 片简介很短 —— 展开按钮又不显示, 用户会以为"按钮坏了"。
+        // ★ 换片 ⇒ 回到收起态: 新视频的简介默认不占首屏, 需要时点标题旁的「展开简介」。
         _descExpanded = false;
-        // 宽度可能还没变(信息栏列宽随软件缩放变), SizeChanged 这次不会触发, 得主动判一次
+        _descHasContent = !string.IsNullOrEmpty(detail.Desc);
         UpdateDescFold();
 
         // 相关视频: 与详情一起取, 走后台, 不挡起播(见 LoadRelatedAsync 的代次闸门)
