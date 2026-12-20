@@ -156,3 +156,25 @@
 - `Playback/Mpv/MpvOptions.cs`：`MpvGlobalOptions` 增加 `ProcessorCount`（默认 `Environment.ProcessorCount`，便于单测覆写）；当 `Hwdec == "no"`（显式软件解码）时写入 `vd-lavc-threads`，硬解路径不写（保持 mpv 默认）。
 - 新增 `BiliDesk.Tests/SoftwareDecodePolicyTests.cs` 与 `MpvOptionsTests` 软解封顶断言。
 - 说明：上游软件解码回退链路（`PlaybackCompatibility.ShouldDisableHardwareDecoding` / 画面冻结后自动切软解）本分支与上游实现不同，本轮仅先落地“软解线程封顶”这一条不依赖回退链路的确定性改进（仍需后续评估是否引入自动软解回退）。
+
+
+## 九、继续开发：画面输出冻结自愈 + 自动软解回退（对齐上游 Vout/兼容性策略）
+
+- 新增 `Playback/VoutFreezePolicy.cs`（适配 mpv `estimated-frame-number`）：音频继续而画面帧序号持续不涨（≥4s 且媒体时钟推进 ≥2.5s）判定画面冻结；每片最多自动恢复 2 次，之后 GiveUp 给用户提示；带沉降期、暂停/拖动/缓冲不计时、统计不可用保护。
+- 新增 `Playback/SoftwareDecodeFallbackPolicy.cs` 与 `Services/PlaybackCompatibility.cs`（适配本分支 `HwdecMode` 设置）：首次画面冻结自动切软解保证当场恢复；稳定播放 ≥10 分钟后允许恢复硬解；恢复后再冻住才消耗重试额度，最多重试 2 次。
+- 引擎侧：`MpvEngine.FrameNumber` 暴露帧序号；`MpvEngineHost.ForceSoftwareDecode` / `MpvEngine.ForceSoftwareDecode` 每次 load 走 `options/hwdec` 与 `options/vd-lavc-threads` 写全（硬件/软解切换不残留粘性配置），软解时自动套用 `SoftwareDecodePolicy` 2~4 线程封顶。
+- `Views/Windows/Player/PlayerWindow.VoutRecovery.cs`：挂在 500ms 进度心跳上（采样降频 1s）调用冻结判定与稳定播放累计；恢复动作复用卡顿自愈的地址保鲜/重建链路（`RebuildMediaAndSeek` + `PlaybackCompatibility`）。
+- 测试：新增 `VoutFreezePolicyTests`、`SoftwareDecodeFallbackPolicyTests`（来自上游，适配命名空间）。
+
+验证：本机跨平台构建 `0 warning / 0 error`；行为与阈值逻辑待 Windows 实机验证。
+
+
+## 十、继续开发：点播本地回放缓存（移植上游 issue #67 PlaybackCacheService）
+
+- 新增 `Services/PlaybackCacheService.cs` / `PlaybackCacheEntry.cs` / `PlaybackCacheSession.cs`：仅监听 `127.0.0.1` 随机端口的极简 HTTP 代理，支持 GET/HEAD + 单 Range，读穿本地缓存文件；单流上限 1.5GiB、单窗口上限 4GiB（超预算淘汰闲置旧条目）；环境变量 `BILIDESK_PLAY_CACHE=0` 可整体关闭，失败一律回退直连；原 URL 为缓存键，重建/切清晰度复用同一缓存文件。
+- 新增 `Helpers/ByteRangeSet.cs`、`Helpers/HttpRangeHeader.cs` 及对应测试；`Services/AppPaths.cs` 增加 `PlayCacheDir`（`%LocalAppData%\BiliDesk\pcache`）并纳入建目录/ResetCacheRoot；`App` 启动 `PruneStale`、退出 `Shutdown`。
+- `PlayerWindow.Loading.BuildMedia` 把远端 http 流（点播视频/音轨）注册到本窗口 `PlaybackCacheSession` 并换成代理 URL，本地文件与直播直连；`PlayerWindow.OnClosed` 在原生引擎释放后销毁会话并删本窗口缓存文件；`_playCacheSessionTried` 登记 `PersistentFields`（每窗口只尝试建一次）。
+- 与 upstream 的差异：upstream 的说明基于 libVLC，但代理对 mpv 的 HTTP 拉流同样适用；本分支集成落在平铺后的 `PlayerWindow.Loading/Lifetime/Reset`。
+- 待实机验证：回退拖动是否明显减少 CDN 重拉、窗口关闭后 pcache 目录是否清空、异常退出后启动 PruneStale 是否清理残留、`BILIDESK_PLAY_CACHE=0` 回退直连。
+
+验证：本机跨平台构建 `0 warning / 0 error`；功能与网络代理行为待 Windows 实机验证。

@@ -42,6 +42,7 @@ public partial class PlayerWindow : FluentWindow
         // 再按当前控制栏状态重算(若换片时控制栏恰好收着, 底部进度会在新片里接着出现)。
         ResetMiniProgressForNewMedia();
         RefreshMiniProgressVisibility(animate: false);
+        ResetVoutFreezeForNewMedia();
 
         // 历史换片已在调用前写好新 bvid 并 BeginInfoScrollRestore，快照要保留；
         // 其它换片入口(推荐卡/连播/合集/直播/本地)则必须作废旧快照并撤掉占位。
@@ -558,6 +559,10 @@ public partial class PlayerWindow : FluentWindow
         nameof(_descExpanded),          // 简介折叠态: UpdateUiFromDetail / ResetForNewMedia 每片复位
         nameof(_descHasContent),        // 当前视频是否有真实简介正文: 换片清零, 等新详情回填
         nameof(_lastInfoTab),           // 当前信息栏 tab(简介/评论): 换片时与滚动记忆一起归零
+        // 画面输出冻结自愈与软解恢复累计: 采样时刻/在途闸/放弃提示/稳定时长都属于"这一片"。
+        nameof(_lastVoutSampleAt), nameof(_voutRecoveryInFlight),
+        nameof(_voutGiveUpToasted), nameof(_voutStatsUnavailableLogged),
+        nameof(_vodStableMs), nameof(_vodStableLastTick),
         nameof(_relatedGen),            // 相关视频加载代次: LoadRelatedAsync 自增
         nameof(_relatedShown),          // 相关视频已展示条数: LoadRelatedAsync/ClearRelatedPanel 复位
         nameof(_relatedRevealScheduled),// 相关视频"逐条补上"的调度闸(2026-11-21): 换片必须放开
@@ -625,6 +630,8 @@ public partial class PlayerWindow : FluentWindow
     {
         // 切 tab 恢复滚动位置的在途标记与代次(窗口级瞬态, 由 ResetInfoTabScrollState 兜底复位)。
         nameof(_tabScrollSwitchInProgress), nameof(_tabScrollGen),
+        // 播放缓存会话「每窗口只尝试建一次」的在途闸: 与窗口级的 _playCacheSession 配对, 换片不清。
+        nameof(_playCacheSessionTried),
         nameof(_volumeCache),        // 音量是用户偏好, 换片不该重置
         nameof(_wheelAccum),         // 滚轮音量累计, 瞬时量
         nameof(_danmakuOn),          // 弹幕总开关是设置项

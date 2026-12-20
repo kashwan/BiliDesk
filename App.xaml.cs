@@ -243,6 +243,8 @@ public partial class App : Application
         // 平时每次合流完都会清一次, 这里再补一道: 用户如果从此不再看短视频,
         // 那批文件就再也没机会被清理了。放线程池里跑, 不占启动时间。
         _ = System.Threading.Tasks.Task.Run(ShortVideoCache.Prune);
+        // 播放缓存(pcache, 会话级临时缓存)的残留清理: 正常关窗会删, 这里兜底上次崩溃/强杀留下的目录。
+        _ = System.Threading.Tasks.Task.Run(PlaybackCacheService.Instance.PruneStale);
 
         // 下载队列(2026-12-13): 上次退出时还在"下载中"的任务降级为"暂停", 等用户显式继续。
         // ★ 必须在任何下载入口可用之前跑完(它是同步的且很快), 否则界面会先看到
@@ -599,6 +601,8 @@ public partial class App : Application
         // 退出时 Dispatcher 已经在停, 探测线程会一直等一个永远不会来的派发。
         Svc.FreezeWatchdog?.Stop();
         Svc.UiLatency?.Stop();
+        // 播放缓存: 停掉回环监听、销毁残留会话。
+        PlaybackCacheService.Instance.Shutdown();
         // 悬停预览有一个独立的无窗 mpv 实例: 退出前先拆渲染上下文与引擎, 别让原生资源漏在进程里。
         VideoPreviewService.Instance.Shutdown();
         base.OnExit(e);

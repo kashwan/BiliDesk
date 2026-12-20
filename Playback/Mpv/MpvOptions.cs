@@ -30,6 +30,12 @@ public sealed record MpvMediaRequest
 
     /// <summary>解复用器回退缓存上限(MiB)。0 = 直播不保留回退缓存。</summary>
     public int DemuxerMaxBackBytesMb { get; init; } = 64;
+
+    /// <summary>本次加载使用的 hwdec 取值（空 = 不写，沿用引擎初始化时的全局值）。</summary>
+    public string Hwdec { get; init; } = "";
+
+    /// <summary>软解时 `vd-lavc-threads` 封顶值；0 = 写回 "0"(恢复自动)。</summary>
+    public int VdLavcThreads { get; init; }
 }
 
 /// <summary>播放器(进程级)选项。</summary>
@@ -179,6 +185,13 @@ public static class MpvOptions
         // 精确 seek + 变速不变调
         list.Add(Pair("hr-seek", "yes"));
         list.Add(Pair("audio-pitch-correction", "yes"));
+
+        // 硬解 / 软解解码线程：每次 load 都写全，避免上一次软解回退的粘性值残留。
+        // ★ 初始化后必须走 options/ 属性路径（mpv_set_property_string 才能生效）；
+        //   裸写 hwdec 在初始化后不是可写属性。
+        if (!string.IsNullOrEmpty(r.Hwdec)) list.Add(Pair("options/hwdec", r.Hwdec));
+        list.Add(Pair("options/vd-lavc-threads",
+            r.VdLavcThreads > 0 ? r.VdLavcThreads.ToString(CultureInfo.InvariantCulture) : "0"));
 
         // 视频流被 CDN 掐断时尽快重连(mpv 默认等 3~7 秒, 期间画面冻住、声音还在走)
         list.Add(Pair("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=2"));

@@ -229,6 +229,8 @@ public partial class PlayerWindow : FluentWindow
         _engine.EndReached += OnEndReached;
         // 2026-11-22(mpv): 拖动后视频流重连、时间还在走但画面冻结的兜底(见 HandleVideoStalled)
         _engine.VideoStalled += (_, _) => OnEngineEvent(HandleVideoStalled);
+        // 本次运行若已因画面冻结回退软解，新窗口/新 input 继续沿用（只影响之后新建的 input）。
+        _engine.ForceSoftwareDecode = PlaybackCompatibility.ForceSoftwareDecode;
         // ★ 2026-12: 外挂音轨时间戳错乱是"视频解码器被连坐"的病因, 先原地重 seek 冲掉陈旧包;
         //   压不住时 DecodeErrorPolicy 会直接升级成 VideoStalled 的重建(见 HandleAudioPtsResetDamaged)。
         _engine.AudioPtsResetDamaged += (_, _) => OnEngineEvent(HandleAudioPtsResetDamaged);

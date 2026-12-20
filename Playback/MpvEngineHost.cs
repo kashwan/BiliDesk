@@ -32,6 +32,22 @@ public sealed class MpvEngineHost : IDisposable
     /// <summary>硬件解码模式(mpv --hwdec), 由 PlayerWindow 在构造时从设置里取。</summary>
     public string Hwdec { get; init; } = "auto";
 
+    private bool _forceSoftwareDecode;
+
+    /// <summary>本次运行自动回退软解：写透给已建/待建的 MpvEngine（下一次 load 生效）。</summary>
+    public bool ForceSoftwareDecode
+    {
+        get => _forceSoftwareDecode;
+        set
+        {
+            _forceSoftwareDecode = value;
+            if (_engine != null) _engine.ForceSoftwareDecode = value;
+        }
+    }
+
+    /// <summary>当前已渲染帧序号（-1 = 未创建/不可用），供画面冻结判定采样。</summary>
+    public long FrameNumber => _engine?.FrameNumber ?? -1;
+
     /// <summary>暂停时保持音频流(mpv --audio-stream-silence)。</summary>
     public bool AudioStreamSilence { get; init; }
 
@@ -198,7 +214,8 @@ public sealed class MpvEngineHost : IDisposable
             SmoothMotion = SmoothMotion,
             VerboseLog = verbose,
             Log = _log,
-        });
+        })
+        { ForceSoftwareDecode = _forceSoftwareDecode };
 
         _engine.TimeChanged += (_, e) => TimeChanged?.Invoke(this, e);
         _engine.LengthChanged += (_, e) => LengthChanged?.Invoke(this, e);

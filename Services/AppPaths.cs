@@ -36,6 +36,9 @@ public static class AppPaths
     public static string CacheDir => Path.Combine(CacheRoot, "imgcache");
     public static string VideoCacheDir => Path.Combine(CacheRoot, "vcache");
 
+    /// <summary>点播播放缓存(pcache): 会话级临时缓存, 只在播放窗口存活期间有效, 启动时 PruneStale 兜底清空。</summary>
+    public static string PlayCacheDir => Path.Combine(CacheRoot, "pcache");
+
     /// <summary>
     /// 用户导入的字体文件(2026-11-14 新增, 见 Helpers.UiFont)。
     /// 每次导入一个独立子目录, 同一时刻只有一个生效; 内部目录, 不暴露给用户。
@@ -122,6 +125,7 @@ public static class AppPaths
             Directory.CreateDirectory(DataDir);
             Directory.CreateDirectory(CacheDir);
             Directory.CreateDirectory(VideoCacheDir);
+            Directory.CreateDirectory(PlayCacheDir);
             Directory.CreateDirectory(WebView2Dir);
             Directory.CreateDirectory(FontDir);
             Directory.CreateDirectory(AccountsDir);
@@ -185,6 +189,7 @@ public static class AppPaths
         {
             Directory.CreateDirectory(CacheDir);
             Directory.CreateDirectory(VideoCacheDir);
+            Directory.CreateDirectory(PlayCacheDir);
         }
         catch
         {

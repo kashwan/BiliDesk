@@ -25,6 +25,10 @@ public sealed class MpvEngine : IDisposable
     private readonly TimeChangeThrottle _timeThrottle = new();
     private readonly Action<string>? _log;
     private readonly DecodeErrorPolicy _decodeStall = new();
+    private readonly string _hwdecOption;
+
+    /// <summary>本次运行被自动回退为软件解码时置真（由上层 PlaybackCompatibility 驱动）。</summary>
+    public bool ForceSoftwareDecode { get; set; }
     private bool _isLive;
     private readonly bool _smoothMotion;
     private bool _pausedForCache;
@@ -40,6 +44,7 @@ public sealed class MpvEngine : IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         _log = options.Log;
+        _hwdecOption = options.Hwdec;
         _smoothMotion = options.SmoothMotion && !options.Headless;
         _player = new MpvPlayer(
             new MpvGlobalOptions
@@ -158,6 +163,7 @@ public sealed class MpvEngine : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(media);
 
+        var software = ForceSoftwareDecode || _hwdecOption == "no";
         var request = new MpvMediaRequest
         {
             Url = media.Url,
@@ -169,6 +175,10 @@ public sealed class MpvEngine : IDisposable
             CacheSecs = media.Buffer.ForwardCacheSeconds,
             DemuxerMaxBytesMb = media.Buffer.DemuxerMaxBytesMb,
             DemuxerMaxBackBytesMb = media.Buffer.DemuxerMaxBackBytesMb,
+            Hwdec = software ? "no" : _hwdecOption,
+            VdLavcThreads = software
+                ? SoftwareDecodePolicy.ThreadCount(Environment.ProcessorCount)
+                : 0,
         };
 
         _state = PlayerState.Opening;
@@ -258,8 +268,11 @@ public sealed class MpvEngine : IDisposable
         }
     }
 
-    /// <summary>当前已渲染的帧序号(现读属性, 仅用于诊断快照)。</summary>
+    /// <summary>当前已渲染的帧序号(现读属性; 用于诊断与画面冻结判定)。</summary>
     private long ReadFrameNumber() => _player.GetLong("estimated-frame-number");
+
+    /// <summary>当前已渲染帧序号（-1 = 不可用）。</summary>
+    public long FrameNumber => _disposed ? -1 : ReadFrameNumber();
 
     /// <summary>
     /// 首帧/seek 后播放恢复。

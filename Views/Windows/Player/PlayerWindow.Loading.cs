@@ -620,6 +620,17 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private PlayerMedia BuildMedia(string url, string? audioUrl)
     {
+        // issue #67: 远端流的 URL 换成「本地回放缓存代理」（本地文件/直播不经过这里）。
+        var mediaUrl = url;
+        var mediaAudio = audioUrl;
+        if (url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && !_isLive)
+        {
+            mediaUrl = TryRegisterPlayCacheUrl(url) ?? url;
+            if (!string.IsNullOrEmpty(audioUrl) &&
+                audioUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+                mediaAudio = TryRegisterPlayCacheUrl(audioUrl) ?? audioUrl;
+        }
+
         // 单文件源(本地 / durl 合流)没有外部音轨; 看门狗仍用这个判据决定要不要重建兜底
         var isListenAudio = _isListenMode &&
                             string.Equals(url, _listenAudioUrl, StringComparison.Ordinal);
@@ -638,8 +649,8 @@ public partial class PlayerWindow : FluentWindow
 
         return new PlayerMedia
         {
-            Url = url,
-            AudioUrl = audioUrl,
+            Url = mediaUrl,
+            AudioUrl = mediaAudio,
             IsLive = _isLive,
             Referer = _isLive ? "https://live.bilibili.com/" + _liveRoomId : "https://www.bilibili.com/",
             UserAgent = PlayerUserAgent,

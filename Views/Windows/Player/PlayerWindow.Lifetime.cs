@@ -245,6 +245,9 @@ public partial class PlayerWindow : FluentWindow
             try { _engine?.Dispose(); } catch { }
             try { VideoView?.Dispose(); } catch { }
         }
+        // 播放缓存(issue #67): 窗口关闭 = 整条视频结束, 此时才清掉本窗口的本地缓存。
+        // 放在原生播放器释放之后: 确保代理上不再有在途请求, 再删文件才不会撞占用。
+        DisposePlayCacheSession();
         Svc.Toast.Shown -= OnToast;
         if (_nonClientResizeHookSource != null)
         {

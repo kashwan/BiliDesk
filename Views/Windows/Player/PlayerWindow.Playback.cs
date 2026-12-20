@@ -280,6 +280,10 @@ public partial class PlayerWindow : FluentWindow
         // 这里只作为"看门狗提前放行"时的兜底 —— 见 SeekGraceMs 的说明。
         var inSeekGrace = Environment.TickCount64 < _seekGraceUntil;
 
+        // 画面输出冻结自愈 / 稳定播放累计(挂 500ms 心跳, 采样内部降频到 1s)。
+        UpdateVoutFreezeDetector(inSeekGrace);
+        NoteStablePlayback();
+
         // ---- 跳转看门狗: 目标迟迟没到位就重发 seek, 等待久了给缓冲提示 ----
         if (_pendingSeekMs >= 0 && !_isSeeking && !_ended && _engine.Length > 0)
         {
