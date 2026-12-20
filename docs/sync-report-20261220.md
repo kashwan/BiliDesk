@@ -148,3 +148,11 @@
 - 相关文件：`Helpers/DescFoldPolicy.cs`、`Helpers/PlayerInfoLayoutPolicy.cs`、`Views/Windows/Player/PlayerWindow.{xaml,Detail,Ctor,CommentToolbar,Fullscreen,Danmaku,OnlineViewers,Reset,Actions,Loading,Live,LocalFile}.cs` 与对应测试 `DescFoldPolicyTests` / `PlayerInfoLayoutPolicyTests`。
 
 验证状态：本机跨平台构建 `0 warning / 0 error`；纯逻辑单测随 Windows CI 验证；视觉/交互效果（固定标签栏、简介折叠、操作栏单行/3×2 切换、合集/分P/播放顺序入口、相关推荐、铺满模式居中、FAB 对齐）需在下一轮 Windows 实机按清单确认。
+
+
+## 八、继续开发：软解帧级线程封顶（对齐上游 SoftwareDecodePolicy）
+
+- 新增 `Playback/SoftwareDecodePolicy.cs`：按 CPU 逻辑核数取 `核数 / 4` 并夹在 2~4 条（16 核 → 4、8 核 → 2、4 核及以下 → 2），纯静态可单测。
+- `Playback/Mpv/MpvOptions.cs`：`MpvGlobalOptions` 增加 `ProcessorCount`（默认 `Environment.ProcessorCount`，便于单测覆写）；当 `Hwdec == "no"`（显式软件解码）时写入 `vd-lavc-threads`，硬解路径不写（保持 mpv 默认）。
+- 新增 `BiliDesk.Tests/SoftwareDecodePolicyTests.cs` 与 `MpvOptionsTests` 软解封顶断言。
+- 说明：上游软件解码回退链路（`PlaybackCompatibility.ShouldDisableHardwareDecoding` / 画面冻结后自动切软解）本分支与上游实现不同，本轮仅先落地“软解线程封顶”这一条不依赖回退链路的确定性改进（仍需后续评估是否引入自动软解回退）。

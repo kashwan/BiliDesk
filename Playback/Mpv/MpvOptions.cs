@@ -44,6 +44,9 @@ public sealed record MpvGlobalOptions
     /// <summary>硬解: auto / no / d3d11va ...</summary>
     public string Hwdec { get; init; } = "auto";
 
+    /// <summary>软解时 `vd-lavc-threads` 封顶用的逻辑核数(默认取 Environment.ProcessorCount, 便于单测覆写)。</summary>
+    public int ProcessorCount { get; init; } = Environment.ProcessorCount;
+
     public bool VerboseLog { get; init; }
 
     /// <summary>暂停时保持音频流(--audio-stream-silence)。</summary>
@@ -110,6 +113,14 @@ public static class MpvOptions
             Pair("audio-stream-silence", o.AudioStreamSilence ? "yes" : "no"),
             Pair("network-timeout", "15"),
         };
+
+        if (o.Hwdec == "no")
+        {
+            // 软解给 FFmpeg 帧级解码线程封顶 2~4(硬解不写, 保持 mpv 默认 auto)。
+            list.Add(Pair("vd-lavc-threads",
+                Playback.SoftwareDecodePolicy.ThreadCount(o.ProcessorCount)
+                    .ToString(CultureInfo.InvariantCulture)));
+        }
 
         if (!o.Headless)
         {

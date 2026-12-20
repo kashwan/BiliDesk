@@ -144,6 +144,19 @@ public class MpvOptionsTests
     }
 
     [Fact]
+    public void 软解时给vd_lavc_threads封顶_硬解不写该选项()
+    {
+        var software = MpvOptions.BuildGlobal(new MpvGlobalOptions { Hwdec = "no", ProcessorCount = 16 });
+        Assert.Contains(software, kv => kv.Key == "vd-lavc-threads" && kv.Value == "4");
+
+        var few = MpvOptions.BuildGlobal(new MpvGlobalOptions { Hwdec = "no", ProcessorCount = 4 });
+        Assert.Contains(few, kv => kv.Key == "vd-lavc-threads" && kv.Value == "2");
+
+        var hw = MpvOptions.BuildGlobal(new MpvGlobalOptions { Hwdec = "auto", ProcessorCount = 16 });
+        Assert.DoesNotContain(hw, kv => kv.Key == "vd-lavc-threads");
+    }
+
+    [Fact]
     public void 网络后端强制HTTP11以减少CDN的HTTP2断流()
     {
         // 实机日志：B 站 CDN 上 curlStream/HTTP2 framing 错误频繁，伴随卡顿与 A/V desync。
