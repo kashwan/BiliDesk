@@ -49,7 +49,7 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj --filter "DisplayName~音轨时
 | `BILIDESK_DEV_BVID=<bvid>` | 直接打开在线视频（走完整 DASH 取流路径） |
 | `BILIDESK_DEV_LIVE=<roomId>` | 直接打开直播间 |
 | `BILIDESK_DEV_LOCAL=<path>` | 直接播放本地文件（不联网） |
-| `BILIDESK_DEV_STALL_AT=<秒>` | 到点强制触发一次画面冻结自愈（仅 Debug 构建） |
+| `BILIDESK_DEV_STALL_AT=<秒>` | 到点强制触发一次视频流损坏自愈（仅 Debug 构建） |
 | `BILIDESK_DEV_MULTI=1` | 允许启动多个实例 |
 
 例：

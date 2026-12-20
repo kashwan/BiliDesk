@@ -147,7 +147,7 @@ public partial class PlayerWindow : FluentWindow
         {
             var target = _pendingSeekMs;
             long time;
-            try { time = _engine.Time; } catch { time = -1; }
+            try { time = _engine.TimeMs; } catch { time = -1; }
             if (time >= 0 && SeekLandingPolicy.IsPinnedNearTarget(time, target, SeekSettledToleranceMs))
             {
                 ClearSeekWatchdog();
@@ -159,6 +159,10 @@ public partial class PlayerWindow : FluentWindow
         _mpvCachePercent = -1;
         _mpvCachePercentAt = 0;
         HideBufferingIfShown();
+        // ★ IsPlaying 现在由快照派生(要求 !core-idle), 而 core-idle 到 playback-restart 才翻转 ——
+        //   Playing(FILE_LOADED)那一刻它还是 true, 按钮会停在“播放”图标。
+        //   这里补刷一次(暂停→恢复、起播、seek 落地都走这条路)。
+        UpdatePlayButton();
     }
 
     /// <summary>

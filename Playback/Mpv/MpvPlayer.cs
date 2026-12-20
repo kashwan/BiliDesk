@@ -49,14 +49,22 @@ public sealed class MpvLogEventArgs : EventArgs
 
 public sealed class MpvEndFileEventArgs : EventArgs
 {
-    public MpvEndFileEventArgs(int reason, int error)
+    public MpvEndFileEventArgs(int reason, int error, bool wasBuffering = false)
     {
         Reason = reason;
         Error = error;
+        WasBuffering = wasBuffering;
     }
 
     public int Reason { get; }
     public int Error { get; }
+
+    /// <summary>
+    /// END_FILE 之前是否处于「等缓存」态。
+    /// ★ 必须由事件携带: 快照里的 PausedForCache 在发事件前就被清掉了,
+    ///   上层要靠这个值补发一条「缓冲结束」, 否则缓冲遮罩会一直盖着。
+    /// </summary>
+    public bool WasBuffering { get; }
 
     /// <summary>正常播完(区别于用户 stop / 切片 / 出错)。</summary>
     public bool IsEof => Reason == MpvNative.EndFileEof;
@@ -117,6 +125,56 @@ public sealed class MpvPlayer : IDisposable
     /// </summary>
     private readonly MpvLogDeduper _logDeduper = new();
 
+    /// <summary>
+    /// 观察属性的缓存(唯一状态真源)。
+    ///
+    /// ★ 为什么必须缓存: <c>mpv_get_property</c> 要拿 mpv 核心锁 —— 加载/seek/缓冲期间
+    ///   会阻塞调用线程, 而读时间/时长的都是 UI 线程的进度心跳。所有上层要用的属性
+    ///   都在构造期 observe 过, mpv 会主动推变更, 缓存下来读就是纯内存操作。
+    /// ★ 写入只在事件线程(PropertyChanged / StartFile / EndFile), 读取可来自任意线程。
+    /// </summary>
+    private readonly object _snapshotGate = new();
+    private MpvPlaybackSnapshot _snapshot = new();
+
+    /// <summary>当前播放状态快照(线程安全; 纯内存副本, 不调任何原生接口)。</summary>
+    public MpvPlaybackSnapshot Snapshot
+    {
+        get { lock (_snapshotGate) return _snapshot; }
+    }
+
+    /// <summary>用某个字段的新值改写快照(事件线程调用; 保持记录不可变, 读方拿到的是完整副本)。</summary>
+    private void UpdateSnapshot(Func<MpvPlaybackSnapshot, MpvPlaybackSnapshot> change)
+    {
+        lock (_snapshotGate) _snapshot = change(_snapshot);
+    }
+
+    /// <summary>
+    /// 清掉「每个文件一组」的快照字段(换片时用)。
+    /// ★ 全局属性(speed/volume/mute/display-fps)不清 —— 它们跨文件保留。
+    /// </summary>
+    private void ResetPerFileSnapshot()
+    {
+        UpdateSnapshot(s => s with
+        {
+            TimePos = double.NaN,
+            Duration = double.NaN,
+            PausedForCache = false,
+            EofReached = false,
+            CoreIdle = true,
+            CacheBufferingState = -1,
+            TrackCount = -1,
+            AudioTrackIds = Array.Empty<int>(),
+            AudioTrackId = null,
+            VideoCodec = null,
+            AudioCodec = null,
+            HwdecCurrent = null,
+            CurrentAo = null,
+            FileLoaded = false,
+            FileEnded = false,
+            EndReason = -1,
+        });
+    }
+
     /// <summary>把一条 mpv 原生日志写出去, 刷屏的消息会被折叠。</summary>
     private void EmitLog(string prefix, string text)
     {
@@ -161,13 +219,15 @@ public sealed class MpvPlayer : IDisposable
                      ("volume", MpvNative.FormatDouble),
                      ("mute", MpvNative.FormatFlag),
                      ("eof-reached", MpvNative.FormatFlag),
-                     ("idle-active", MpvNative.FormatFlag),
+                     ("core-idle", MpvNative.FormatFlag),
                      ("paused-for-cache", MpvNative.FormatFlag),
                      ("cache-buffering-state", MpvNative.FormatInt64),
-                     // ★ 不要 observe estimated-frame-number: 它不在 mpv 的属性通知表里
-                     //   (只有 TICK/VIDEO_RECONFIG 等列出的属性才会推变更), observe 只会拿到
-                     //   一次初始值(那时还在 Idle, 不可用 ⇒ -1), 之后永远不动。
-                     //   诊断快照里的帧号是现读的(见 MpvEngine.GetDiagnostics)。
+                     ("track-list/count", MpvNative.FormatInt64),
+                     ("aid", MpvNative.FormatString),
+                     ("current-ao", MpvNative.FormatString),
+                     ("video-codec", MpvNative.FormatString),
+                     ("audio-codec-name", MpvNative.FormatString),
+                     ("hwdec-current", MpvNative.FormatString),
                  })
         {
             MpvNative.mpv_observe_property(_handle, 0, name, format);
@@ -199,6 +259,11 @@ public sealed class MpvPlayer : IDisposable
     public int Load(MpvMediaRequest request)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        // 新 input 立刻清掉上一片的每文件状态: 否则在 START_FILE 到达前, 上层读到的
+        // 还是上一片 "FileLoaded/FileEnded" 的快照(换片瞬间会报一次错状态)。
+        // START_FILE 到达时再清一次(幂等) —— 那条路覆盖非 Load 驱动的换文件。
+        ResetPerFileSnapshot();
 
         foreach (var kv in MpvOptions.BuildStreamOptions(request))
         {
@@ -292,10 +357,17 @@ public sealed class MpvPlayer : IDisposable
         return rc;
     }
 
-    public double TimePos => GetDouble("time-pos");
-    public double Duration => GetDouble("duration");
-    public bool IsPaused => GetFlag("pause");
-    public bool EofReached => GetFlag("eof-reached");
+    /// <summary>当前播放位置(秒, 快照读; 不可用为 NaN)。★ 不现读原生属性。</summary>
+    public double TimePos => Snapshot.TimePos;
+
+    /// <summary>总时长(秒, 快照读; 不可用为 NaN)。★ 不现读原生属性。</summary>
+    public double Duration => Snapshot.Duration;
+
+    /// <summary>是否暂停(快照读)。</summary>
+    public bool IsPaused => Snapshot.Paused;
+
+    /// <summary>是否已到 EOF(快照读)。</summary>
+    public bool EofReached => Snapshot.EofReached;
 
     public double Speed
     {
@@ -316,6 +388,11 @@ public sealed class MpvPlayer : IDisposable
     }
 
     public void SetPause(bool pause) => SetFlag("pause", pause);
+
+    /// <summary>选音轨(<c>aid</c>): "no" = 禁用, 否则为轨道 id 字符串。</summary>
+    public void SetAudioTrack(string track) =>
+        MpvNative.mpv_set_property_string(_handle, "aid",
+            string.IsNullOrWhiteSpace(track) ? "auto" : track.Trim());
 
     public double GetDouble(string name) =>
         _disposed ? 0 : (MpvNative.mpv_get_property_double(_handle, name, MpvNative.FormatDouble, out var v) >= 0 ? v : 0);
@@ -403,6 +480,8 @@ public sealed class MpvPlayer : IDisposable
                         // 当前 input 的代次: END_FILE 靠它判断"这是不是上一条的尾巴"。
                         // ★ 取当下最新的 loadSerial, 不跟音轨队列的 serial 绑定(见 _inputSerial)。
                         _inputSerial = Volatile.Read(ref _loadSerial);
+                        // 新 input: 清掉上一片的每文件属性(与 mpv 的 START_FILE 通知对齐)。
+                        ResetPerFileSnapshot();
                         break;
                     }
                     case MpvNative.EventFileLoaded:
@@ -419,9 +498,12 @@ public sealed class MpvPlayer : IDisposable
                             if (!hasAudio && !string.IsNullOrEmpty(audio))
                                 AttachExternalAudio(audio, serial);
                         }
+                        UpdateSnapshot(s => s with { FileLoaded = true });
+                        RefreshAudioTracks();
                         Raise(FileLoaded);
                         break;
                     case MpvNative.EventPlaybackRestart:
+                        RefreshAudioTracks();
                         Raise(PlaybackRestarted);
                         break;
                     case MpvNative.EventSeek:
@@ -456,7 +538,16 @@ public sealed class MpvPlayer : IDisposable
                             break;
                         }
                         var end = Marshal.PtrToStructure<MpvNative.MpvEventEndFile>(ev.Data);
-                        EndFile?.Invoke(this, new MpvEndFileEventArgs(end.Reason, end.Error));
+                        // 先取出旧值再清快照: 上层要拿 WasBuffering 补发「缓冲结束」。
+                        var wasBuffering = Snapshot.PausedForCache;
+                        UpdateSnapshot(s => s with
+                        {
+                            FileEnded = true,
+                            EndReason = end.Reason,
+                            PausedForCache = false,
+                            CacheBufferingState = -1,
+                        });
+                        EndFile?.Invoke(this, new MpvEndFileEventArgs(end.Reason, end.Error, wasBuffering));
                         break;
                     }
                     case MpvNative.EventLogMessage when ev.Data != IntPtr.Zero:
@@ -518,7 +609,64 @@ public sealed class MpvPlayer : IDisposable
                 _ => null,
             };
         }
+        // 先更新快照, 再发事件: 订阅方在事件里读 Snapshot 要能拿到这一次的值。
+        ApplyToSnapshot(name, value);
+        // track-list 变化(换片/挂上外挂音轨)后重建音轨 id 缓存 —— 读取只在这里做,
+        // 绝不在 UI 线程调 mpv_get_property。
+        if (name is "track-list/count" or "aid")
+            RefreshAudioTracks();
         PropertyChanged?.Invoke(this, new MpvPropertyEventArgs(name, value));
+    }
+
+    /// <summary>把一条属性变更写进快照(未知属性忽略)。</summary>
+    private void ApplyToSnapshot(string name, object? value)
+    {
+        UpdateSnapshot(s => name switch
+        {
+            "time-pos" => s with { TimePos = value is double d ? d : double.NaN },
+            "duration" => s with { Duration = value is double dur ? dur : double.NaN },
+            "pause" => s with { Paused = value is true },
+            "paused-for-cache" => s with { PausedForCache = value is true },
+            "eof-reached" => s with { EofReached = value is true },
+            "core-idle" => s with { CoreIdle = value is not false },
+            "speed" => s with { Speed = value is double sp ? sp : 1 },
+            "volume" => s with { Volume = value is double vol ? vol : 100 },
+            "mute" => s with { Mute = value is true },
+            "cache-buffering-state" => s with { CacheBufferingState = value is long cbs ? (int)cbs : -1 },
+            "track-list/count" => s with { TrackCount = value is long tc ? tc : -1 },
+            "aid" => s with { AudioTrackId = value as string },
+            "current-ao" => s with { CurrentAo = value as string },
+            "video-codec" => s with { VideoCodec = value as string },
+            "audio-codec-name" => s with { AudioCodec = value as string },
+            "hwdec-current" => s with { HwdecCurrent = value as string },
+            _ => s,
+        });
+    }
+
+    /// <summary>
+    /// 在事件线程上重建音轨 id 缓存(不含禁用哨兵)。
+    /// ★ 这是本类唯一会在事件线程上读 track-list 的地方: 它由属性变更触发,
+    ///   UI 线程只读快照里的缓存结果。
+    /// </summary>
+    private void RefreshAudioTracks()
+    {
+        var count = Snapshot.TrackCount;
+        if (count <= 0)
+        {
+            UpdateSnapshot(s => s with { AudioTrackIds = Array.Empty<int>() });
+            return;
+        }
+        var ids = new List<int>((int)Math.Min(count, 16));
+        for (long i = 0; i < count; i++)
+        {
+            var prefix = "track-list/" + i.ToString(CultureInfo.InvariantCulture);
+            var type = GetString(prefix + "/type");
+            if (!string.Equals(type, "audio", StringComparison.OrdinalIgnoreCase)) continue;
+            var id = GetLong(prefix + "/id");
+            if (id >= 0) ids.Add((int)id);
+        }
+        var next = ids.ToArray();
+        UpdateSnapshot(s => s with { AudioTrackIds = next });
     }
 
     private void Raise(EventHandler? handler)

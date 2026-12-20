@@ -13,11 +13,17 @@ namespace BiliDesk.Playback;
 /// 以及把 mpv 的事件/属性翻译回上层熟悉的事件(TimeChanged / LengthChanged / Playing /
 /// Paused / EndReached / EncounteredError)。
 ///
+/// ★ 状态真源是 <see cref="MpvPlayer.Snapshot"/>(观察属性缓存), 本类**不维护**第二份
+///   状态机: State/IsPlaying/TimeMs/LengthMs 全部从快照派生。这样只有一处可能与 mpv
+///   失同步, 而不是散落在若干 bool 字段里。
+///   读快照是纯内存操作 —— UI 线程的心跳/进度条不会再碰到 mpv 核心锁。
+///
 /// 与 VLC 实现的行为差异(有意为之, 也是迁移收益):
 ///   · 没有 input-slave / start-time / demuxer 选项 —— 双流靠 FILE_LOADED 后的 audio-add,
 ///     起播定位靠起播后的精确 seek;
 ///   · 没有 seek 看门狗重建补偿 —— mpv 的 exact seek 直接落在目标上;
-///   · 没有音轨自愈 —— mpv 没有 VLC 那个"seek 后音轨掉线"的竞态。
+///   · 没有「seek 后音轨掉线」那个竞态, 但仍保留音频链掉线兜底(判据不同, 见
+///     <see cref="AudioOutagePolicy"/> 与 PlayerWindow.AudioRecovery)。
 /// </summary>
 public sealed class MpvEngine : IDisposable
 {
@@ -27,16 +33,14 @@ public sealed class MpvEngine : IDisposable
     private readonly DecodeErrorPolicy _decodeStall = new();
     private readonly string _hwdecOption;
 
-    /// <summary>本次运行被自动回退为软件解码时置真（由上层 PlaybackCompatibility 驱动）。</summary>
-    public bool ForceSoftwareDecode { get; set; }
     private bool _isLive;
     private readonly bool _smoothMotion;
-    private bool _pausedForCache;
-    private int _cachePercent;
     private bool _endRaised;
-    private bool _fileLoadedForCurrent;
     private bool _hwdecLoggedForCurrent;
-    private PlayerState _state = PlayerState.Idle;
+    /// <summary>暂停发生在缓冲期间(被抑制): 缓冲结束后补发一条 Paused, 否则 UI 一直显示播放中。</summary>
+    private bool _pauseSuppressedDuringBuffer;
+    /// <summary>是否已经起播过至少一次(用于把"还没 Play"与 Opening 区分开)。</summary>
+    private bool _hasPlayed;
     private bool _disposed;
     private int _disposeStarted;
 
@@ -68,37 +72,80 @@ public sealed class MpvEngine : IDisposable
 
     public static bool IsAvailable => MpvPlayer.IsAvailable;
 
-    public PlayerState State => _state;
+    /// <summary>当前播放状态快照(纯内存, 可在任意线程读)。</summary>
+    public MpvPlaybackSnapshot Snapshot => _player.Snapshot;
 
-    public bool IsPlaying => _state == PlayerState.Playing;
+    /// <summary>
+    /// 播放状态(由快照派生, 不自己维护状态机)。
+    /// 与 mpv 内部的判定同源: 结束态看 END_FILE 的 reason, 其余看 pause/core-idle/eof。
+    /// </summary>
+    public PlayerState State
+    {
+        get
+        {
+            if (_disposed) return PlayerState.Idle;
+            var s = _player.Snapshot;
+            if (s.FileEnded)
+            {
+                // stop/quit 是"用户停了"而不是"播完了": 旧状态机在这里返回 Idle,
+                // 上层(卡顿判定/日志)靠这个区分"自然播完"与"主动停流"。
+                // redirect 也不是"播完"(mpv 自己跳到了另一个文件) —— 归到 Idle,
+                // 否则 PlaybackEndPolicy / 自动连播会把它当播完处理。
+                return s.EndReason switch
+                {
+                    MpvNative.EndFileError => PlayerState.Error,
+                    MpvNative.EndFileStop or MpvNative.EndFileQuit => PlayerState.Idle,
+                    MpvNative.EndFileRedirect => PlayerState.Idle,
+                    _ => PlayerState.Ended,
+                };
+            }
+            if (!_hasPlayed) return PlayerState.Idle;
+            if (!s.FileLoaded) return PlayerState.Opening;
+            if (s.Paused) return PlayerState.Paused;
+            if (s.EofReached) return PlayerState.Ended;
+            if (s.PausedForCache || s.CoreIdle) return PlayerState.Buffering;
+            return PlayerState.Playing;
+        }
+    }
 
+    /// <summary>是否真的在出帧/出声(与 mpv 的 playback_active 同源)。</summary>
+    public bool IsPlaying => !_disposed && _player.Snapshot.IsPlaying;
+
+    /// <summary>当前播放位置(毫秒)。纯快照读, 不碰原生接口。</summary>
     public long TimeMs
     {
         get
         {
-            var pos = _player.TimePos;
+            var pos = _player.Snapshot.TimePos;
             return double.IsNaN(pos) || pos <= 0 ? 0 : (long)Math.Round(pos * 1000.0);
         }
     }
 
+    /// <summary>总时长(毫秒)。直播没有总时长语义, 恒为 0。</summary>
     public long LengthMs
     {
         get
         {
-            // ★ 2026-11-22: 直播没有"总时长"语义。mpv 对 HLS/FLV 直播会给出一个
-            //   滚动窗口的 duration(实测 17s), App 会把它当成点播时长显示
-            //   "00:00 / 00:17" 且进度条可拖 —— 与 main 分支的直播行为不一致。
+            // ★ 直播没有"总时长"语义。mpv 对 HLS/FLV 直播会给出一个滚动窗口的
+            //   duration(实测 17s), 会被当成点播时长显示 "00:00 / 00:17" 且进度条可拖。
             if (_isLive) return 0;
-            var duration = _player.Duration;
+            var duration = _player.Snapshot.Duration;
             return double.IsNaN(duration) || duration <= 0 ? 0 : (long)Math.Round(duration * 1000.0);
         }
     }
 
-    public float Rate => (float)_player.Speed;
+    public float Rate
+    {
+        get
+        {
+            var r = _player.Snapshot.Speed;
+            return double.IsFinite(r) && r > 0 ? (float)r : 1.0f;
+        }
+    }
 
-    public int Volume => (int)Math.Round(_player.Volume);
+    public int Volume => (int)Math.Round(_player.Snapshot.Volume);
 
-    public bool Mute => _player.Mute;
+    public bool Mute => _player.Snapshot.Mute;
 
     public event EventHandler<PlayerTimeChangedEventArgs>? TimeChanged;
     public event EventHandler<PlayerLengthChangedEventArgs>? LengthChanged;
@@ -129,9 +176,13 @@ public sealed class MpvEngine : IDisposable
     /// </summary>
     public event EventHandler? AudioPtsResetDamaged;
 
-    /// <summary>诊断快照(写日志/用户反馈用): 一次给出引擎侧关键状态。</summary>
+    /// <summary>
+    /// 诊断快照(写日志/用户反馈用): 一次给出引擎侧关键状态。
+    /// ★ 这里允许现读原生属性 —— 它是低频诊断路径, 不在心跳里。
+    /// </summary>
     public string GetDiagnostics()
     {
+        var s = Snapshot;
         var sb = new StringBuilder();
         sb.Append("state=").Append(State)
           .Append(" pos=").Append(TimeMs)
@@ -140,15 +191,14 @@ public sealed class MpvEngine : IDisposable
           .Append(" volume=").Append(Volume)
           .Append(" mute=").Append(Mute)
           .Append(" avsync=").Append(_player.GetString("avsync"))
-          .Append(" frames=").Append(ReadFrameNumber())
           .Append('\n');
-        sb.Append("video=").Append(_player.GetString("video-codec"))
-          .Append(" audio=").Append(_player.GetString("audio-codec-name"))
-          .Append(" tracks=").Append(_player.GetString("track-list/count"))
+        sb.Append("video=").Append(s.VideoCodec)
+          .Append(" audio=").Append(s.AudioCodec)
+          .Append(" tracks=").Append(s.TrackCount)
           .Append(" cache=").Append(_player.GetString("demuxer-cache-duration"))
-          .Append(" buffering=").Append(_player.GetString("cache-buffering-state"))
-          .Append(" pausedForCache=").Append(_player.GetString("paused-for-cache"))
-          .Append(" hwdec=").Append(_player.GetString("hwdec-current"))
+          .Append(" buffering=").Append(s.CacheBufferingState)
+          .Append(" pausedForCache=").Append(s.PausedForCache)
+          .Append(" hwdec=").Append(s.HwdecCurrent)
           .Append('\n');
         sb.Append("drop=").Append(_player.GetString("frame-drop-count"))
           .Append(" decDrop=").Append(_player.GetString("decoder-frame-drop-count"))
@@ -162,8 +212,9 @@ public sealed class MpvEngine : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(media);
+        media.Validate();
 
-        var software = ForceSoftwareDecode || _hwdecOption == "no";
+        var software = _hwdecOption == "no";
         var request = new MpvMediaRequest
         {
             Url = media.Url,
@@ -175,22 +226,23 @@ public sealed class MpvEngine : IDisposable
             CacheSecs = media.Buffer.ForwardCacheSeconds,
             DemuxerMaxBytesMb = media.Buffer.DemuxerMaxBytesMb,
             DemuxerMaxBackBytesMb = media.Buffer.DemuxerMaxBackBytesMb,
-            Hwdec = software ? "no" : _hwdecOption,
+            Hwdec = _hwdecOption,
             VdLavcThreads = software
                 ? SoftwareDecodePolicy.ThreadCount(Environment.ProcessorCount)
                 : 0,
         };
 
-        _state = PlayerState.Opening;
         _isLive = media.IsLive;
         _decodeStall.Reset();
-        _pausedForCache = false;
-        _cachePercent = 0;
         _endRaised = false;
-        _fileLoadedForCurrent = false;
         _hwdecLoggedForCurrent = false;
+        _pauseSuppressedDuringBuffer = false;
         _timeThrottle.Reset();
-        return _player.Load(request) >= 0;
+        // ★ 只有 load 真的被受理才算“已经起播过”: 被拒时保持 Idle,
+        //   否则 State 会一直停在 Opening(上层会以为还在加载)。
+        if (_player.Load(request) < 0) return false;
+        _hasPlayed = true;
+        return true;
     }
 
     public void Pause()
@@ -209,7 +261,6 @@ public sealed class MpvEngine : IDisposable
     {
         if (_disposed) return;
         _player.CommandAsync("stop");
-        _state = PlayerState.Idle;
     }
 
     public void SeekTo(long ms)
@@ -242,6 +293,13 @@ public sealed class MpvEngine : IDisposable
         _player.Mute = mute;
     }
 
+    /// <summary>选音轨: <paramref name="id"/> &lt; 0 表示禁用(<c>aid=no</c>), 否则写轨道 id。</summary>
+    public void SetAudioTrack(int id)
+    {
+        if (_disposed) return;
+        _player.SetAudioTrack(id < 0 ? "no" : id.ToString(CultureInfo.InvariantCulture));
+    }
+
     /// <summary>
     /// 用 mpv 自己的 warn 兜底: 解码器连续报错 / mpv 自己报音画失步
     /// 都说明视频流已经被 CDN 的断流/重连弄坏了
@@ -268,12 +326,6 @@ public sealed class MpvEngine : IDisposable
         }
     }
 
-    /// <summary>当前已渲染的帧序号(现读属性; 用于诊断与画面冻结判定)。</summary>
-    private long ReadFrameNumber() => _player.GetLong("estimated-frame-number");
-
-    /// <summary>当前已渲染帧序号（-1 = 不可用）。</summary>
-    public long FrameNumber => _disposed ? -1 : ReadFrameNumber();
-
     /// <summary>
     /// 首帧/seek 后播放恢复。
     ///
@@ -287,7 +339,7 @@ public sealed class MpvEngine : IDisposable
         {
             _hwdecLoggedForCurrent = true;
             var requested = _player.GetString("hwdec");
-            var current = _player.GetString("hwdec-current");
+            var current = Snapshot.HwdecCurrent;
             var interop = _player.GetString("hwdec-interop");
             _log?.Invoke($"[mpv] hwdec 实际生效: {current}" +
                          (string.IsNullOrEmpty(interop) ? "" : $" interop={interop}") +
@@ -309,13 +361,12 @@ public sealed class MpvEngine : IDisposable
         //   (切清晰度 / 自愈 / 重播)会让新文件停在暂停态, 而 UI 按 Playing 收遮罩、
         //   把按钮切成"播放中" —— 用户点播放键也没反应(pause 本来就是 true,
         //   不会发变更事件)。新 input 一律以播放态起, 与上层"起播即播放"的模型一致。
-        if (_player.IsPaused) _player.SetPause(false);
+        if (Snapshot.Paused) _player.SetPause(false);
         // ★ 旧 input 的日志可能在换片瞬间还在事件队列里; 它们不能算到新片的判定窗口上
         //   (否则一次旧日志爆发就会让新片立刻触发自愈)。真正开始解码从这里起算。
         _decodeStall.Reset();
-        _state = PlayerState.Playing;
-        _fileLoadedForCurrent = true;
-        _log?.Invoke($"[mpv] file-loaded codec={_player.GetString("video-codec")} " +
+        var s = Snapshot;
+        _log?.Invoke($"[mpv] file-loaded codec={s.VideoCodec} " +
                      $"audio-stream-silence={_player.GetString("audio-stream-silence")}\n");
         Playing?.Invoke(this, EventArgs.Empty);
     }
@@ -323,14 +374,14 @@ public sealed class MpvEngine : IDisposable
     private void OnEndFile(object? sender, MpvEndFileEventArgs e)
     {
         if (_disposed) return;
-        var wasBuffering = _pausedForCache;
-        _pausedForCache = false;
-        _cachePercent = 0;
-        if (wasBuffering)
+        // 结束前若在缓冲态, 补一条“缓冲结束”: 否则上层的缓冲遮罩会一直盖着
+        // (新 input 不会有 paused-for-cache=false 的变更事件来收它)。
+        // ★ 用事件携带的 WasBuffering, 不用快照 —— 快照在发事件前已被清空。
+        if (e.WasBuffering)
             BufferingChanged?.Invoke(this, new PlayerBufferingEventArgs(false, 0));
+        _pauseSuppressedDuringBuffer = false;
         if (e.IsEof)
         {
-            _state = PlayerState.Ended;
             if (!_endRaised)
             {
                 _endRaised = true;
@@ -339,19 +390,15 @@ public sealed class MpvEngine : IDisposable
         }
         else if (e.Reason == MpvNative.EndFileError)
         {
-            _state = PlayerState.Error;
             EncounteredError?.Invoke(this, new PlayerErrorEventArgs(MpvPlayer.ErrorText(e.Error)));
         }
-        else
-        {
-            // 用户 stop / 换片: 不触发 EndReached(与 VLC 语义一致)
-            _state = PlayerState.Idle;
-        }
+        // 用户 stop / 换片: 不触发 EndReached(与 VLC 语义一致)
     }
 
     private void OnPropertyChanged(object? sender, MpvPropertyEventArgs e)
     {
         if (_disposed) return;
+        var s = Snapshot;
         switch (e.Name)
         {
             case "time-pos":
@@ -375,25 +422,30 @@ public sealed class MpvEngine : IDisposable
                 var paused = e.Value is true;
                 if (paused)
                 {
-                    // ★ 2026-12: 缓存不足带来的暂停不是用户暂停。mpv 会先置 pause,
-                    //   随后 paused-for-cache=true; 这里也主动读一次该属性,
-                    //   避免那一瞬间把播放器显示成“已暂停”。
-                    if (_pausedForCache || _player.GetFlag("paused-for-cache"))
+                    // ★ 缓存不足带来的暂停不是用户暂停。mpv 内部把 paused_for_cache 也计入
+                    //   “内部暂停”(get_internal_paused = opts->pause || paused_for_cache),
+                    //   所以缓冲时 pause 属性也可能被翻成 true。
+                    //   ★ 两个属性的变更事件到达顺序不可靠(谁先谁后都实测出现过), 所以
+                    //   这里**不现读原生属性**(那要拿核心锁, 而本方法在事件线程上跑) ——
+                    //   只在快照已经看到 paused-for-cache 时不弹; 若它晚到一步,
+                    //   下面的 paused-for-cache 分支会补发一条 Paused。
+                    if (s.PausedForCache)
                     {
-                        _pausedForCache = true;
-                        _state = PlayerState.Buffering;
+                        // 缓冲中: 不发 Paused 事件(上层按 Buffering 处理);
+                        // 记一笔, 缓冲结束后若仍是暂停态再补发。
+                        _pauseSuppressedDuringBuffer = true;
                     }
-                    else if (_state != PlayerState.Ended && !_player.GetFlag("eof-reached"))
+                    else if (!s.FileEnded && !s.EofReached)
                     {
-                        _state = PlayerState.Paused;
                         Paused?.Invoke(this, EventArgs.Empty);
                     }
                     // keep-open-pause 的 EOF 暂停不当作“用户暂停”: 不弹 Paused 事件。
                 }
-                else if (_state is PlayerState.Paused or PlayerState.Opening or PlayerState.Buffering)
+                else if (!s.FileEnded && !s.EofReached)
                 {
-                    _state = PlayerState.Playing;
-                    _pausedForCache = false;
+                    // 旧实现的条件是 `_state is Paused or Opening or Buffering` ——
+                    // 不要求 FileLoaded: 解暂停可能发生在 Opening 阶段(文件刚读完)。
+                    _pauseSuppressedDuringBuffer = false;
                     Playing?.Invoke(this, EventArgs.Empty);
                 }
                 break;
@@ -401,28 +453,31 @@ public sealed class MpvEngine : IDisposable
             case "paused-for-cache":
             {
                 var active = e.Value is true;
-                _pausedForCache = active;
-                if (active) _state = PlayerState.Buffering;
-                else if (_state == PlayerState.Buffering) _state = PlayerState.Playing;
-                BufferingChanged?.Invoke(this, new PlayerBufferingEventArgs(active, _cachePercent));
+                BufferingChanged?.Invoke(this,
+                    new PlayerBufferingEventArgs(active,
+                        s.CacheBufferingState < 0 ? 0 : Math.Clamp(s.CacheBufferingState, 0, 100)));
+                // 缓冲开始时被抑制的 Paused: 缓冲结束后补发(用户确实处于暂停态)。
+                if (!active && _pauseSuppressedDuringBuffer)
+                {
+                    _pauseSuppressedDuringBuffer = false;
+                    if (s.Paused && !s.FileEnded && !s.EofReached)
+                        Paused?.Invoke(this, EventArgs.Empty);
+                }
                 break;
             }
             case "cache-buffering-state":
             {
-                var percent = (int)Math.Clamp(Math.Round(e.AsDouble()), 0, 100);
-                var changed = percent != _cachePercent;
-                _cachePercent = percent;
                 // 缓存还在涨是“正常缓冲”的证据; 把百分比变化推给上层用于判断
                 // “位置冻住但缓存在涨”不应触发重建。
-                if (changed && _pausedForCache)
-                    BufferingChanged?.Invoke(this, new PlayerBufferingEventArgs(true, percent));
+                if (s.PausedForCache && s.CacheBufferingState >= 0)
+                    BufferingChanged?.Invoke(this,
+                        new PlayerBufferingEventArgs(true, Math.Clamp(s.CacheBufferingState, 0, 100)));
                 break;
             }
             case "eof-reached" when e.Value is true:
                 // keep-open 的 eof-reached 会持续为 true; 新 Play 之后在 FILE_LOADED 前
                 // 的旧事件不能把新 input 提前标成已播完。
-                if (!_fileLoadedForCurrent) break;
-                _state = PlayerState.Ended;
+                if (!s.FileLoaded) break;
                 if (!_endRaised)
                 {
                     _endRaised = true;

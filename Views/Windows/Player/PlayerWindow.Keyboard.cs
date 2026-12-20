@@ -396,9 +396,9 @@ public partial class PlayerWindow : FluentWindow
 
     private void SeekRelative(double seconds)
     {
-        if (_engine.Length <= 0) return;
+        if (_engine.LengthMs <= 0) return;
         // ★ 走统一入口(分段跳 / 重建后跳), 见 SeekTo 的说明
-        SeekTo((long)(_engine.Time + seconds * 1000));
+        SeekTo((long)(_engine.TimeMs + seconds * 1000));
     }
 
     // ------------------------------------------------------------ 全屏

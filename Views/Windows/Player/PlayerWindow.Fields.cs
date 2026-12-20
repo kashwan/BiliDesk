@@ -196,7 +196,7 @@ public partial class PlayerWindow : FluentWindow
 
     // --- 跳转看门狗 ---
     // LibVLC 的 seek 是异步的: 网络流上偶尔会"丢"一次跳转指令(解复用器重建失败/片段拉取慢),
-    // 表现为"拖了进度条要等好几秒甚至永远不动"。看门狗在跳转发出后盯着 _engine.Time,
+    // 表现为"拖了进度条要等好几秒甚至永远不动"。看门狗在跳转发出后盯着 _engine.TimeMs,
     // 迟迟没到目标就重发一次(最多 SeekRetryMax 次), 等待太久就给出缓冲提示。
     private long _pendingSeekMs = -1;     // 待确认的跳转目标(毫秒), -1 = 没有
     private long _seekDeadline;           // 本次跳转的确认截止时刻(TickCount64)
@@ -461,7 +461,7 @@ public partial class PlayerWindow : FluentWindow
     //     已物理缺失 → 立刻再 EOF → 重播遮罩, 纯白等一趟。
     //   ★ 2026-11-05 之后这 10s 不再是为"B 站音轨缺口"留的(缺口是 demux bug, 已修);
     //     它现在的意义是"最后 10s 内任何提前 EOF 都不值得重建"(重建的黑屏比少几秒更糟)。
-    private long _lastKnownMs;            // TimeChanged 报告的最后位置(EOF 后 _engine.Time 会归零, 不能用)
+    private long _lastKnownMs;            // TimeChanged 报告的最后位置(EOF 后 _engine.TimeMs 会归零, 不能用)
     private int _eofResumeCount;
     private long _lastEofResumeMs;
     private const int EofResumeMax = 3;

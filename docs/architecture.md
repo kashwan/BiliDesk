@@ -28,6 +28,7 @@ Playback/MpvEngineHost ───────── 宿主边界：延迟创建�
 Playback/MpvEngine ───────────── 语义翻译：把"播放器语义"映射到 libmpv，把 mpv 事件映射回上层事件
    │
 Playback/Mpv/MpvPlayer ───────── libmpv 薄封装：选项写入、命令、属性观察、事件线程
+   │                            （同时维护 MpvPlaybackSnapshot = 观察属性缓存，唯一状态真源）
    │
 Playback/Mpv/MpvNative ───────── P/Invoke
 ```
@@ -36,7 +37,19 @@ Playback/Mpv/MpvNative ───────── P/Invoke
 
 - **`PlayerMedia` 是唯一允许跨越"播放器语义"的类型**。VLC 时代的 `input-slave` /
   `:demux=avformat` / `:start-time` 这类实现细节不允许出现在它里面。
+  它带显式的 `Kind`（VodSingle / VodDash / Live / LocalFile），进引擎前在
+  `Validate()` 校验形态（DASH 必须带音轨、直播不接受独立音轨）。
 - **`PlayerWindow` 不直接调 `MpvPlayer`**，只通过 `MpvEngineHost`。这样引擎可以被替换/被测试替身替换。
+
+### 状态真源（重要）
+
+**`MpvPlaybackSnapshot` 是唯一状态真源**，由 `MpvPlayer` 在事件线程上根据 mpv 的
+属性观察（`mpv_observe_property`）维护，读是纯内存操作。`MpvEngine` 不维护第二份
+状态机：`State` / `IsPlaying` / `TimeMs` / `LengthMs` / `Rate` / `Volume` 全部从快照派生。
+
+为什么必须这样：`mpv_get_property` 要拿 mpv 核心锁，加载/seek/缓冲期间会阻塞调用线程，
+而读时间/时长的是 UI 线程的 500ms 进度心跳。**UI 线程禁止现读原生属性**，只有诊断
+（`MpvEngine.GetDiagnostics`）这类低频路径才允许。
 
 ### 目录约定（为什么命名空间不跟目录走）
 
@@ -75,7 +88,7 @@ FILE_LOADED ──→ Playing；若是 DASH，紧接 audio-add <audioUrl>（带 
         ▼
 playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓冲遮罩收
         ▼
-若目标 > 0：PlayerWindow 设 `_engine.Time = resumeTarget` → `seek absolute+exact` + 看门狗
+若目标 > 0：PlayerWindow 调 `_engine.SeekTo(resumeTarget)` → `seek absolute+exact` + 看门狗
 ```
 
 **续播位置不经过 `loadfile`**：续播目标必须先用**真实流长**夹取/校验（`ResumePolicy`），
@@ -110,13 +123,21 @@ playback-restart ──→ 首帧计时收尾、hwdec 实际生效上报、缓�
 
 判定"是否落地"的纯逻辑在 `Helpers/SeekLandingPolicy.cs`，可单测。
 
-## 5. 自愈矩阵（三套，互相独立，别合并）
+## 5. 自愈矩阵（四套，互相独立，别合并）
 
 | 触发 | 判定 | 动作 | 代码 |
 | --- | --- | --- | --- |
 | 位置长时间不推进 | `StallRecoveryPolicy`（缓存还在涨就不算冻住；有重建预算与退避） | 提示 → 重建 → 放弃 | `Playback/StallRecoveryPolicy.cs` |
 | 解码连续报错 / mpv 报音画失步 | `DecodeErrorPolicy`：10s 内 3 条，或 `Audio/Video desynchronisation detected` 立即 | 重建 input | `Playback/DecodeErrorPolicy.cs` |
 | 外挂音轨时间戳重置后紧跟解码报错 | 同上策略的 `AudioPtsResetDamaged`：1.5s 宽限窗内的解码报错；30s 内最多重 seek 2 次 | **原地重 seek**，压不住才升级重建 | 同上 + `PlayerWindow.HandleAudioPtsResetDamaged` |
+| 有音频链 → 之后没了 | `AudioOutagePolicy`（纯快照：可用音轨数 / `aid` / `current-ao`） | 重选音轨 → 重建 → 放弃 | `Playback/AudioOutagePolicy.cs` + `PlayerWindow.AudioRecovery.cs` |
+
+**已删除：画面冻结自愈（VoutFreezePolicy）与自动软解回退。**
+判据原本是 `estimated-frame-number` 是否增长，但该属性在 mpv 源码里就是
+`round(get_current_pos_ratio() * get_frame_count())`，而 ratio 来自 `playback_pts`（即 time-pos）
+—— 它恒等于 `time-pos × fps`，"位置在走但帧号不涨"永远不可能成立。mpv 也没有
+"已渲染帧计数"这种属性（`frame-drop-count` 只在 `framedrop=vo` 时计数，默认关闭）。
+硬解失败现在由用户的设置（`HwdecMode`）决定，不再自动切换。
 
 不属于自愈、但同样挂在 500ms 心跳上的还有**空降助手**（社区标注片段跳过）：
 判定在纯逻辑 `Playback/SponsorSkipPolicy.cs`（cid 必须一致、只认 `skip`、负票数不跳、
@@ -162,7 +183,7 @@ mpv 上断流常常以 `end-file error` 而不是 `eof-reached` 收场，所以 
 | `seek` 参数 | flags 必须单个 token（`absolute+exact`） |
 | `loadfile` 第 4 参（per-file options） | 带查询串/逗号的 URL 会让选项解析器报 `Expected '=' and a value`，整条 loadfile 失败；本项目**不用它**（外部音轨走 `audio-add`，续播走起播后 seek） |
 | `audio-files=` | 遇到带查询串/逗号的 URL 会解析失败（`Expected '=' and a value`），DASH 音轨必须 FILE_LOADED 后 `audio-add` |
-| `estimated-frame-number` | 不在属性通知表里（observe 只拿到一次初始值），且由播放位置推算，**判不了画面冻结** |
+| `estimated-frame-number` | 由 `time-pos × fps` 推算（不是真实出帧计数），**判不了画面冻结**；本项目已删掉用它做判据的自愈 |
 | `avsync` | vout 停止出帧后 `update_av_diff` 不再被调用，会停在旧值或归 0，**判不了完全冻住** |
 | `hwdec=d3d12` | 不是 mpv 官方 hwdec（issue #12071 未决）；只有非官方 `d3d12va-copy` |
 | Vulkan | 只设 `gpu-api=vulkan` 不够，Windows 上还要 `gpu-context=winvk` |

@@ -5,12 +5,16 @@ using BiliDesk.Views.Controls;
 namespace BiliDesk.Playback;
 
 /// <summary>
-/// mpv 引擎宿主(2026-11-22, feat/mpv-core): 给 PlayerWindow 提供它现在用的那套成员名,
+/// mpv 引擎宿主(2026-11-22, feat/mpv-core): 给 PlayerWindow 提供播放器门面,
 /// 内部全部转发到 <see cref="MpvEngine"/>。
 ///
-/// ★ 这层不是过渡残留: PlayerWindow 的交互逻辑依赖它的**延迟创建**与成员名稳定性。
+/// ★ 这层不是过渡残留: PlayerWindow 的交互逻辑依赖它的**延迟创建**与事件转发。
 ///   延迟创建/绑定 HWND/事件转发/首次 Play 前的音量/速率/静音补写都集中在这里;
 ///   删掉它会把生命周期摊回 PlayerWindow, 风险远大于收益。
+///
+/// ★ 成员命名遵循"播放器语义", 不再沿用 VLC 的形状:
+///   · 读位置是 `TimeMs`(只读), 跳转是显式 `SeekTo(ms)` —— 不再有"写 Time 即 seek"的隐式语义;
+///   · 继续播放是 `Resume()`, 起播是 `Play(media)` —— 不再有同名两义的重载。
 ///
 /// 生命周期:
 ///   · 构造时**不创建引擎**(那时 VideoView 的 HWND 还没建好);
@@ -31,22 +35,6 @@ public sealed class MpvEngineHost : IDisposable
 
     /// <summary>硬件解码模式(mpv --hwdec), 由 PlayerWindow 在构造时从设置里取。</summary>
     public string Hwdec { get; init; } = "auto";
-
-    private bool _forceSoftwareDecode;
-
-    /// <summary>本次运行自动回退软解：写透给已建/待建的 MpvEngine（下一次 load 生效）。</summary>
-    public bool ForceSoftwareDecode
-    {
-        get => _forceSoftwareDecode;
-        set
-        {
-            _forceSoftwareDecode = value;
-            if (_engine != null) _engine.ForceSoftwareDecode = value;
-        }
-    }
-
-    /// <summary>当前已渲染帧序号（-1 = 未创建/不可用），供画面冻结判定采样。</summary>
-    public long FrameNumber => _engine?.FrameNumber ?? -1;
 
     /// <summary>暂停时保持音频流(mpv --audio-stream-silence)。</summary>
     public bool AudioStreamSilence { get; init; }
@@ -90,18 +78,10 @@ public sealed class MpvEngineHost : IDisposable
 
     public bool IsPlaying => _engine?.IsPlaying ?? false;
 
-    /// <summary>当前播放位置(毫秒)。setter 等价于 SeekTo(VLC 的 `Time = x` 语义)。</summary>
-    public long Time
-    {
-        get => _engine?.TimeMs ?? 0;
-        set
-        {
-            if (_engine == null) return;
-            _engine.SeekTo(value);
-        }
-    }
+    /// <summary>当前播放位置(毫秒, 只读快照)。跳转用 <see cref="SeekTo"/>。</summary>
+    public long TimeMs => _engine?.TimeMs ?? 0;
 
-    public long Length => _engine?.LengthMs ?? 0;
+    public long LengthMs => _engine?.LengthMs ?? 0;
 
     public float Rate
     {
@@ -133,6 +113,14 @@ public sealed class MpvEngineHost : IDisposable
         }
     }
 
+    /// <summary>当前选中的音轨 id 字符串("no" = 未选/禁用; null = 未知)。纯快照读。</summary>
+    public string? AudioTrackId => _engine?.Snapshot.AudioTrackId;
+
+    /// <summary>可用音轨 id 列表(不含禁用哨兵)。纯快照读。</summary>
+    public int[] AudioTrackIds => _engine?.Snapshot.AudioTrackIds ?? Array.Empty<int>();
+
+    /// <summary>当前音频输出模块名(null = 还没起来)。纯快照读。</summary>
+    public string? CurrentAo => _engine?.Snapshot.CurrentAo;
 
     /// <summary>
     /// 起播。返回值语义是"**被受理**", 不是"已经播起来":
@@ -175,12 +163,12 @@ public sealed class MpvEngineHost : IDisposable
         }
     }
 
-    /// <summary>继续播放(VLC 的 `_mp.Play()` 无参版本)。</summary>
-    public void Play() => _engine?.Resume();
+    /// <summary>继续播放(从暂停态恢复)。</summary>
+    public void Resume() => _engine?.Resume();
 
     public void Pause() => _engine?.Pause();
 
-    /// <summary>暂停/恢复二合一(VLC 的 SetPause 同名调用点)。</summary>
+    /// <summary>暂停/恢复二合一。</summary>
     public void SetPause(bool pause)
     {
         if (pause) _engine?.Pause();
@@ -189,7 +177,13 @@ public sealed class MpvEngineHost : IDisposable
 
     public void Stop() => _engine?.Stop();
 
+    /// <summary>绝对跳转(毫秒)。</summary>
+    public void SeekTo(long ms) => _engine?.SeekTo(ms);
+
     public void SetRate(float rate) => Rate = rate;
+
+    /// <summary>选音轨(id &lt; 0 = 禁用)。</summary>
+    public void SetAudioTrack(int id) => _engine?.SetAudioTrack(id);
 
     /// <summary>引擎诊断快照(PlayerWindow 的调试快捷键用)。</summary>
     public string Diagnostics => _engine?.GetDiagnostics() ?? "engine=not-created";
@@ -214,8 +208,7 @@ public sealed class MpvEngineHost : IDisposable
             SmoothMotion = SmoothMotion,
             VerboseLog = verbose,
             Log = _log,
-        })
-        { ForceSoftwareDecode = _forceSoftwareDecode };
+        });
 
         _engine.TimeChanged += (_, e) => TimeChanged?.Invoke(this, e);
         _engine.LengthChanged += (_, e) => LengthChanged?.Invoke(this, e);

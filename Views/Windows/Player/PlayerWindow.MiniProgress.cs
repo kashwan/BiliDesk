@@ -126,7 +126,7 @@ public partial class PlayerWindow
         if (!(to > from)) return false;
 
         long total;
-        try { total = _totalMs > 0 ? _totalMs : _engine.Length; }
+        try { total = _totalMs > 0 ? _totalMs : _engine.LengthMs; }
         catch { return false; }
         if (total <= 0) return false;
 

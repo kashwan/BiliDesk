@@ -144,7 +144,7 @@ public partial class PlayerWindow : FluentWindow
         {
             _isListenMode = true;
             // 先在暂停/播到一半时也能接上: 用当前播放位置(拿不到就从 0 开始)
-            try { _listenResumeMs = _engine.Time; } catch { _listenResumeMs = 0; }
+            try { _listenResumeMs = _engine.TimeMs; } catch { _listenResumeMs = 0; }
             if (_listenResumeMs < 0) _listenResumeMs = 0;
 
             ApplyListenMode(true);
@@ -202,7 +202,7 @@ public partial class PlayerWindow : FluentWindow
         {
             _isListenMode = false;
 
-            try { _listenResumeMs = _engine.Time; } catch { _listenResumeMs = 0; }
+            try { _listenResumeMs = _engine.TimeMs; } catch { _listenResumeMs = 0; }
             if (_listenResumeMs < 0) _listenResumeMs = 0;
 
             ApplyListenMode(false);
@@ -304,7 +304,7 @@ public partial class PlayerWindow : FluentWindow
     private string FormatListenLabel()
     {
         long ms = 0;
-        try { ms = _engine.Time; } catch { /* 播放器未就绪 */ }
+        try { ms = _engine.TimeMs; } catch { /* 播放器未就绪 */ }
         if (ms < 0) ms = 0;
         var t = TimeSpan.FromMilliseconds(ms);
         // ★ 分钟**补两位**(设计稿写的是 "0:14", 但那样字串长度会在 10 分钟那一刻从 4 位变 5 位,

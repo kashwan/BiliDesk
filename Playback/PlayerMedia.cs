@@ -30,6 +30,22 @@ public sealed record PlaybackBufferPlan(
     public static PlaybackBufferPlan Default { get; } = new(1.0, 64, 64);
 }
 
+/// <summary>媒体源形态。</summary>
+public enum PlayerMediaKind
+{
+    /// <summary>单流(合流的单个 MP4/FLV, 或只有视频轨的流)。</summary>
+    VodSingle,
+
+    /// <summary>点播 DASH: 视频流 + 独立音轨。</summary>
+    VodDash,
+
+    /// <summary>直播流(FLV/HLS; EOF 不等于播完)。</summary>
+    Live,
+
+    /// <summary>本地文件(短视频合流缓存、离线缓存、分轨本地文件)。</summary>
+    LocalFile,
+}
+
 /// <summary>
 /// 一次播放请求(引擎无关)。
 ///
@@ -37,25 +53,48 @@ public sealed record PlaybackBufferPlan(
 /// VLC 的 `input-slave` / `:demux=avformat` / `:start-time` 这类实现细节不允许出现在这里。
 /// ★ 续播位置**不在**这里: 播放器要先知道真实流长才能夹取/校验续播目标, 而那时文件还没加载。
 ///   统一走 `PlayerWindow` 的 `_resumeAfterSwitchMs`(起播确认后精确 seek), 见架构文档 §4。
+///
+/// ★ <see cref="Kind"/> 是显式形态: 不再用 "有没有音轨" / "是不是 http" 推断语义。
+///   进入引擎前必须 <see cref="Validate"/> —— 媒体源是信任边界, 不一致的形态(如 DASH 没音轨)
+///   要在边界就报错, 而不是让 mpv 静默放成无声。
 /// </summary>
 public sealed record PlayerMedia
 {
+    public required PlayerMediaKind Kind { get; init; }
+
     public required string Url { get; init; }
 
-    /// <summary>DASH 的音轨地址(与 Url 同时起播); 单流/本地文件传 null。</summary>
+    /// <summary>DASH 的音轨地址(与 Url 同时起播); 单流/直播/合流本地文件传 null。</summary>
     public string? AudioUrl { get; init; }
-
-    public bool IsLive { get; init; }
 
     public string Referer { get; init; } = "https://www.bilibili.com/";
 
     public string UserAgent { get; init; } = "";
+
+    /// <summary>直播形态(EOF 不意味着播完, 由上层走重连)。</summary>
+    public bool IsLive => Kind == PlayerMediaKind.Live;
+
+    /// <summary>是否带独立音轨(DASH 双流 / 分轨本地文件)。</summary>
+    public bool HasSeparateAudio => !string.IsNullOrWhiteSpace(AudioUrl);
 
     /// <summary>
     /// 缓冲方案(前向缓存秒数 / 前向最大字节 / 回退最大字节)。
     /// ★ 由 BufferPolicy 按媒体类型和用户设置算好; 引擎只负责翻译成自己的选项。
     /// </summary>
     public PlaybackBufferPlan Buffer { get; init; } = PlaybackBufferPlan.Default;
+
+    /// <summary>
+    /// 在信任边界校验媒体源。失败抛 <see cref="ArgumentException"/>(不静默降级)。
+    /// </summary>
+    public void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Url))
+            throw new ArgumentException("媒体地址不能为空。", nameof(Url));
+        if (Kind == PlayerMediaKind.VodDash && !HasSeparateAudio)
+            throw new ArgumentException("VodDash 需要独立的音轨地址; 没有音轨请用 VodSingle。", nameof(AudioUrl));
+        if (Kind == PlayerMediaKind.Live && HasSeparateAudio)
+            throw new ArgumentException("直播是单流, 不接受独立音轨地址。", nameof(AudioUrl));
+    }
 }
 
 /// <summary>引擎构造参数(渲染宿主、无头模式、诊断日志)。</summary>

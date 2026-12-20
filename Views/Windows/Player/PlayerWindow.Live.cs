@@ -176,8 +176,8 @@ public partial class PlayerWindow : FluentWindow
         // 2026-11-22(mpv): 直播的请求头/缓存直接进 PlayerMedia, 不再有 libvlc 的 :network-caching 选项。
         var media = new PlayerMedia
         {
+            Kind = PlayerMediaKind.Live,
             Url = url,
-            IsLive = true,
             Referer = "https://live.bilibili.com/" + roomId,
             UserAgent = PlayerUserAgent,
             Buffer = liveBuffer,

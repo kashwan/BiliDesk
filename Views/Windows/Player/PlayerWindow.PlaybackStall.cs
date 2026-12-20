@@ -29,7 +29,7 @@ public partial class PlayerWindow : FluentWindow
     // ===== 播放中途卡顿检测: 位置冻结 → StallRecoveryPolicy → 重建 / GiveUp =====
 
     // --- 播放中途卡顿检测 ---
-    // 在每 500ms 一次的进度刷新里比较 _engine.Time 有没有推进: 连续几个心跳原地不动就是卡住了。
+    // 在每 500ms 一次的进度刷新里比较 _engine.TimeMs 有没有推进: 连续几个心跳原地不动就是卡住了。
     //
     // ★ 2026-12: mpv 的 paused-for-cache 已经负责“正在缓冲”的显示; 这里仍保留位置冻结检测,
     //   因为它覆盖 mpv 未报 buffering 的其他卡死(CDN 断流/解码器停住), 并驱动 StallRecoveryPolicy。
@@ -87,7 +87,7 @@ public partial class PlayerWindow : FluentWindow
 
         // 起播/重建过渡期拿不到时长: 既判不了"剩余多少", 也判不了卡顿。
         // 同样只清基线(不清预算), 原因见上面那段。
-        if (_engine.Length <= 0)
+        if (_engine.LengthMs <= 0)
         {
             ClearStallBaseline();
             return;
@@ -132,8 +132,8 @@ public partial class PlayerWindow : FluentWindow
         // 不是网络卡顿(三分钟以下的视频走本地合流单文件没有双流, 所以从来不出这个提示)。
         // 就算真是网络慢, 结尾几秒也没有"等它缓冲好"的价值, EndReached 马上会来收场。
         // ★ 2026-11-14: 尾部也不做自愈 —— 只有几秒了, 重建一次(必然黑屏缓冲一趟)比少几秒更糟。
-        var now = _engine.Time;
-        var remainingMs = _engine.Length - now;
+        var now = _engine.TimeMs;
+        var remainingMs = _engine.LengthMs - now;
         if (remainingMs < TailQuietZoneMs)
         {
             _stallTicks = 0;
@@ -217,7 +217,7 @@ public partial class PlayerWindow : FluentWindow
         // 新的一次 seek: 等 mpv 发 EventSeek 后才把 playback-restart 当作本次落地信号。
         _seekCommandSeen = false;
         // 记下"跳转前的位置"给看门狗判"是不是真的丢了"(见 _seekFromMs 的说明)。
-        // ★ 必须在这里取: 调用方通常已经先设过 `_engine.Time = target`, 那个属性读回来的是受理回执
+        // ★ 必须在这里取: 调用方通常已经先调过 `_engine.SeekTo(target)`, 快照读回来的是受理回执
         //   (= 目标值), 拿它当起点会让"落地偏早"永远判不出来。
         _seekFromMs = _lastKnownMs > 0 ? _lastKnownMs : -1;
         _seekRetries = 0;
@@ -269,7 +269,7 @@ public partial class PlayerWindow : FluentWindow
     private void SeekTo(long targetMs)
     {
         if (_closing || _engine == null) return;
-        var length = _engine.Length;
+        var length = _engine.LengthMs;
         if (length <= 0) return;
         targetMs = Math.Clamp(targetMs, 0, Math.Max(0, length - 500));
 
@@ -331,7 +331,7 @@ public partial class PlayerWindow : FluentWindow
         //   真正需要按可靠度分叉的是**看门狗**（等多久、要不要重建），
         //   那部分仍在 UpdateProgressUi 里按 _isReliableSeekSource 分流。
         //   ★ 2026-10-31 曾试过"长跳一律直接重建"，引入"打开黑屏 / 拖进度条卡死"，已回退。
-        try { _engine.Time = targetMs; } catch { }
+        try { _engine.SeekTo(targetMs); } catch { }
         MarkSeekIssued(targetMs);
     }
 
@@ -456,7 +456,7 @@ public partial class PlayerWindow : FluentWindow
         //   ⇒ 播完后的跳转必须 Stop 掉那条死 input, 与上面那条路完全一致。
         try { _engine.Stop(); } catch { }
         // ★ 2026-12: 不再把目标交给 Media 的 :start-time。mpv 下统一正常起播，
-        //   起播后由 Playing 事件里的 `_engine.Time = resumeTarget` 完成定位。
+        //   起播后由 Playing 事件里的 `_engine.SeekTo(resumeTarget)` 完成定位。
         if (!PlayMedia(BuildMedia(urlForRebuild, audioForRebuild)))
         {
             _resumeAfterSwitchMs = 0;
@@ -529,14 +529,14 @@ public partial class PlayerWindow : FluentWindow
         // ★ 非拖动的程序化回写(心跳/seek 钉值)不该赶走悬停气泡: 悬停时气泡显示的是
         //   **鼠标位置**的时间, 跟播放进度无关; 而且此时气泡如果是悬停亮起的,
         //   这里若把它藏掉, 用户会发现气泡"自己灭了"。程序化改动不碰气泡。
-        if (_engine.Length <= 0) return;
+        if (_engine.LengthMs <= 0) return;
 
         // 用 Time(毫秒) 而不是 Position(0~1 的浮点): 位置量本身就是毫秒,
         // 少一层换算, 短视频(6 秒时 0.001 只代表 6ms)上也不会被"变化太小"的过滤挡掉。
-        var targetMs = (long)Math.Round(e.NewValue / 1000.0 * _engine.Length);
-        // ★ 这里读 _lastKnownMs 而不是 _engine.Time: seek 受理后 _engine.Time 已经是**目标值**,
+        var targetMs = (long)Math.Round(e.NewValue / 1000.0 * _engine.LengthMs);
+        // ★ 这里读 _lastKnownMs 而不是 _engine.TimeMs: seek 受理后 _engine.TimeMs 已经是**目标值**,
         //   用它判"已在附近"等于永远成立, 同一次点击的第二条 seek 就挡不住。
-        var currentMs = _lastKnownMs > 0 ? _lastKnownMs : _engine.Time;
+        var currentMs = _lastKnownMs > 0 ? _lastKnownMs : _engine.TimeMs;
         if (Math.Abs(currentMs - targetMs) < 250) return; // 已经在目标附近, 不必发跳转
         SeekTo(targetMs);
     }
@@ -572,7 +572,7 @@ public partial class PlayerWindow : FluentWindow
         Dispatcher.BeginInvoke(new Action(() =>
         {
             if (_closing || epoch != _mediaEpoch) return;
-            // 记下最后已知位置: EOF 之后 _engine.Time 会归零(那条 input 已结束),
+            // 记下最后已知位置: EOF 之后 _engine.TimeMs 会归零(那条 input 已结束),
             // "提前结束自救"只能靠这里留底
             //
             // ★ 只收**合法值**: libvlc 在 input 重建 / 分段 seek 途中会报出 -1 或
@@ -615,7 +615,7 @@ public partial class PlayerWindow : FluentWindow
             //   得不到校准、停在 0; 字幕曾经借这个时钟取时间, 于是"关弹幕看网课"就表现为
             //   字幕一直停在第一句(见 RefreshSubtitleNow 的说明)。
             //   校准只取决于"媒体时间推进", 与弹幕开关无关, 所以在 TimeChanged 里无条件做。
-            //   ★ 用事件自带的 e.TimeMs 而不是再读一次 _engine.Time: 同一个值, 少一次原生读取。
+            //   ★ 用事件自带的 e.TimeMs 而不是再读一次 _engine.TimeMs: 同一个值, 少一次原生读取。
             if (e.TimeMs >= 0 && e.TimeMs < 24L * 3600 * 1000)
                 CalibrateDanmakuClock(e.TimeMs / 1000.0);
 
@@ -646,9 +646,9 @@ public partial class PlayerWindow : FluentWindow
         if (_pendingSeekMs >= 0 || Environment.TickCount64 < _seekGraceUntil) return;
         if (_aid <= 0 || _currentCid <= 0) return;
 
-        var progressSec = _engine.Time / 1000;
+        var progressSec = _engine.TimeMs / 1000;
         // 本机进度: 比云端 15 秒上报更细, 关闭/崩溃后也能续播。
-        Svc.PlaybackProgress.MaybeSave(_currentBvid, _currentCid, _engine.Time, _engine.Length,
+        Svc.PlaybackProgress.MaybeSave(_currentBvid, _currentCid, _engine.TimeMs, _engine.LengthMs,
             _isLive, _isLocalPlayback);
 
         // ShouldReport 内部已含"未登录不上报"的语义(ReportHistoryAsync 会静默跳过),
@@ -720,9 +720,9 @@ public partial class PlayerWindow : FluentWindow
         // 以前这里直接按"有没有独立音轨"决定救不救, 单文件源(durl/合流)会被漏掉,
         // 而且预算用完后一律显示「已播完」—— 那正是 issue #88/#93 的主要症状。
         //
-        // 长度基准仍用 **_engine.Length**(LibVLC 实际解封装出的时长), 而不是接口 timelength:
+        // 长度基准仍用 **_engine.LengthMs**(LibVLC 实际解封装出的时长), 而不是接口 timelength:
         // 后者常比流长几秒, 按它判断会把"正常播完"误判成提前结束, 触发一次无谓回跳。
-        var effectiveTotalMs = _engine.Length > 0 ? _engine.Length : _totalMs;
+        var effectiveTotalMs = _engine.LengthMs > 0 ? _engine.LengthMs : _totalMs;
         var seekAgeMs = _seekIssuedAt >= 0
             ? Environment.TickCount64 - _seekIssuedAt
             : long.MaxValue;
@@ -864,7 +864,7 @@ public partial class PlayerWindow : FluentWindow
         UpdatePlayButton();
 
         // 播到结尾也算一次"自然的段落结束", 把进度补报到云端(下次能从结尾续上)。
-        // 注意不能用 _engine.Time —— EOF 之后它已经归零, 会把云端进度错误地报成 0;
+        // 注意不能用 _engine.TimeMs —— EOF 之后它已经归零, 会把云端进度错误地报成 0;
         // 用 TimeChanged 留底的 _lastKnownMs 才是真实看完的位置。
         // ★ 本机记录在看完时删除: 下次打开这条视频应该从头开始, 而不是一进去就播完。
         Svc.PlaybackProgress.MarkCompleted(_currentBvid, _currentCid);

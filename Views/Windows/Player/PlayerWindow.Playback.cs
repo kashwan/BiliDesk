@@ -41,7 +41,7 @@ public partial class PlayerWindow : FluentWindow
         }
 
         if (_engine.IsPlaying) _engine.Pause();
-        else _engine.Play();
+        else _engine.Resume();
         UpdatePlayButton();
 
         // 暂停是一次"自然的段落结束", 补报一次让云端记录的进度与用户当下的位置一致
@@ -52,7 +52,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 从头重播(播完之后点播放键 / 点遮罩上的「重播」)。
     ///
-    /// 这里**不能**只写 `_engine.Time = 0; _engine.Play();` —— 那正是"点了重播没反应"的根因:
+    /// 这里**不能**只写 `_engine.SeekTo(0); _engine.Resume();` —— 那正是"点了重播没反应"的根因:
     /// LibVLC 到 EOF 之后, 那条 input 已经结束了, 对它发 seek 和 play 都会被丢掉
     /// (状态已经是 Ended, 不再处理控制指令)。所以必须**重新丢一条 Media 进去**,
     /// 让 LibVLC 起一个全新的 input —— 和"点另一个视频"走的是同一条路, 那条路一直是好的。
@@ -176,20 +176,20 @@ public partial class PlayerWindow : FluentWindow
 
     /// <summary>强制上报一次当前进度(暂停 / 关闭窗口 / seek 确认落地时用), 绕过节流间隔判断</summary>
     /// <param name="seekConfirmed">
-    /// true = 调用方刚刚确认 seek **真的落地**了, 此刻 _engine.Time 是画面位置而不是受理回执,
+    /// true = 调用方刚刚确认 seek **真的落地**了, 此刻 _engine.TimeMs 是画面位置而不是受理回执,
     /// 因此可以无视"等待确认/宽限期"这两道闸。默认 false(暂停等常规路径)。
     /// </param>
     private void SyncProgressNow(bool seekConfirmed = false)
     {
         if (_closing || _engine == null) return;
         if (_aid <= 0 || _currentCid <= 0) return;
-        // ★ 跳转还没确认时 _engine.Time 只是受理回执, 不是真实进度(见 MaybeSyncProgress)。
+        // ★ 跳转还没确认时 _engine.TimeMs 只是受理回执, 不是真实进度(见 MaybeSyncProgress)。
         if (!seekConfirmed &&
             (_pendingSeekMs >= 0 || Environment.TickCount64 < _seekGraceUntil)) return;
-        var progressMs = _engine.Time;
+        var progressMs = _engine.TimeMs;
         var progressSec = progressMs / 1000;
         // 暂停/拖动是"自然的段落结束", 本机记录也立即落盘。
-        Svc.PlaybackProgress.SaveNow(_currentBvid, _currentCid, progressMs, _engine.Length,
+        Svc.PlaybackProgress.SaveNow(_currentBvid, _currentCid, progressMs, _engine.LengthMs,
             _isLive, _isLocalPlayback);
         _ = Svc.HistorySync.ReportNowAsync(_aid, _currentCid, progressSec);
     }
@@ -239,7 +239,7 @@ public partial class PlayerWindow : FluentWindow
     /// ★ 只认合法的正数(0 与 libvlc 过渡期报的溢出值都不采信): 0 既可能是"真的在片头",
     ///   也可能是换清晰度/重建那一瞬的过渡值, 直接采信会让字幕/章节回跳到开头。
     ///   读不到时退回 <see cref="_lastKnownMs"/> —— 它由 TimeChanged 维护(只收合法值),
-    ///   EOF 之后 `_engine.Time` 归零时也靠它停在结尾(见该字段的说明)。
+    ///   EOF 之后 `_engine.TimeMs` 归零时也靠它停在结尾(见该字段的说明)。
     /// ★ 原生读取可能刚好失效(重建/释放), 所有访问都包在 try 里。
     /// </summary>
     private long CurrentPlaybackMs()
@@ -248,7 +248,7 @@ public partial class PlayerWindow : FluentWindow
         {
             if (_engine != null)
             {
-                var t = _engine.Time;
+                var t = _engine.TimeMs;
                 if (t > 0 && t < 24L * 3600 * 1000) return t;
             }
         }
@@ -280,12 +280,11 @@ public partial class PlayerWindow : FluentWindow
         // 这里只作为"看门狗提前放行"时的兜底 —— 见 SeekGraceMs 的说明。
         var inSeekGrace = Environment.TickCount64 < _seekGraceUntil;
 
-        // 画面输出冻结自愈 / 稳定播放累计(挂 500ms 心跳, 采样内部降频到 1s)。
-        UpdateVoutFreezeDetector(inSeekGrace);
-        NoteStablePlayback();
+        // 音频掉线自愈(挂 500ms 心跳, 采样内部降频到 1s)。
+        UpdateAudioOutageDetector(inSeekGrace);
 
         // ---- 跳转看门狗: 目标迟迟没到位就重发 seek, 等待久了给缓冲提示 ----
-        if (_pendingSeekMs >= 0 && !_isSeeking && !_ended && _engine.Length > 0)
+        if (_pendingSeekMs >= 0 && !_isSeeking && !_ended && _engine.LengthMs > 0)
         {
             var now = Environment.TickCount64;
             var seekAgeMs = now - _seekIssuedAt;
@@ -298,7 +297,7 @@ public partial class PlayerWindow : FluentWindow
             //   1. 重发 seek 的分支永远不会执行(丢掉的 seek 没人救);
             //   2. "正在缓冲"提示永远不会弹(因为立刻就 return 了), 用户只能对着冻住的画面干等。
             // 正确的判据是"位置落在目标附近 **并且相对上一次观察真的动过**", 那才代表画面回来了。
-            var time = _engine.Time;
+            var time = _engine.TimeMs;
             var settled = IsSeekSettled(time, _pendingSeekMs, _seekObservedMs, !_engine.IsPlaying);
 
             // ★★ 2026-10-17 大修: 原来的判据只要求"远离起点 + 远离目标", 没有**上界**,
@@ -424,7 +423,7 @@ public partial class PlayerWindow : FluentWindow
                     _seekObservedMs = -1;
                     _seekBounceSeenMs = -1;
                     _seekBounceAt = -1;
-                    try { _engine.Time = _pendingSeekMs; } catch { }
+                    try { _engine.SeekTo(_pendingSeekMs); } catch { }
                 }
                 else if (!_seekRebuildTried && !_isReliableSeekSource &&
                          !string.IsNullOrEmpty(_lastPlayUrl))
@@ -466,7 +465,7 @@ public partial class PlayerWindow : FluentWindow
         // ---- 播放中途卡顿(网络缓冲)检测: 与"跳转"无关, 纯播放中卡住 ----
         // ★ 兜底: seek 等待期间若流长变成 0(断流/EOF/重建), 上面那支看门狗不会再进来,
         //   _pendingSeekMs 会一直 >=0 卡住进度与卡顿自愈。超时后清掉, 让后续路径恢复。
-        if (_pendingSeekMs >= 0 && _engine.Length <= 0 &&
+        if (_pendingSeekMs >= 0 && _engine.LengthMs <= 0 &&
             Environment.TickCount64 - _seekIssuedAt > SeekLandingPolicy.PatienceMs)
         {
             PlayerLog.Write(
@@ -477,16 +476,16 @@ public partial class PlayerWindow : FluentWindow
         // ★ seek 后音量写回被 aout 就绪窗口吞掉的延迟补写(没排队时零开销)
         RestoreVolumeWhenReady();
 
-        if (_engine.Length > 0 && !inSeekGrace)
+        if (_engine.LengthMs > 0 && !inSeekGrace)
         {
             // ★ 进度条与时间文字必须同源(2026-10-01, 用户截图 24:43/24:49 实锤"进度条卡在
-            //   最右端但时间还剩 6 秒"): 以前进度条用 `_engine.Position`, 时间文字用 `_engine.Time`。
+            //   最右端但时间还剩 6 秒"): 以前进度条用 `_engine.Position`, 时间文字用 `_engine.TimeMs`。
             //   尾部解复用把较短的那路流(DASH 的音轨)读完时, Position 会先飘到 ~1.0 而
             //   Time 还在走 —— 两源一错位, 进度条就"提前满格卡住"。统一从 Time 派生后
             //   两者的行为永远一致(播完钉满格的规则不变)。
             // Slider 0-1000, 按比例(_updatingSlider 防止回写触发 ValueChanged 造成 seek 循环)
-            var ms = _ended ? _engine.Length : GetDisplayedTimeMs(_engine.Length);
-            var pos = ms / (double)_engine.Length; // 0.0~1.0
+            var ms = _ended ? _engine.LengthMs : GetDisplayedTimeMs(_engine.LengthMs);
+            var pos = ms / (double)_engine.LengthMs; // 0.0~1.0
             if (_ended) pos = 1;
             if (!_isSeeking)
             {
@@ -495,7 +494,7 @@ public partial class PlayerWindow : FluentWindow
                 _updatingSlider = false;
             }
             TimeText.Text = $"{FormatClock(TimeSpan.FromMilliseconds(ms))} / " +
-                            $"{FormatClock(TimeSpan.FromMilliseconds(_engine.Length))}";
+                            $"{FormatClock(TimeSpan.FromMilliseconds(_engine.LengthMs))}";
         }
     }
 
@@ -520,10 +519,10 @@ public partial class PlayerWindow : FluentWindow
     /// </summary>
     private long _displayedMs = -1;
 
-    /// <summary>取"应该显示的播放位置": 正常时就是 _engine.Time; 尾部按"锚点 + 墙钟×倍速"外推。</summary>
+    /// <summary>取"应该显示的播放位置": 正常时就是 _engine.TimeMs; 尾部按"锚点 + 墙钟×倍速"外推。</summary>
     private long GetDisplayedTimeMs(long lengthMs)
     {
-        var t = _engine.Time;
+        var t = _engine.TimeMs;
         var wall = Environment.TickCount64;
 
         // 非尾部 / 暂停: 如实显示, 锚点对齐当下(暂停时不积累外推量, 恢复后从暂停点继续)
@@ -579,7 +578,7 @@ public partial class PlayerWindow : FluentWindow
             return;
         }
 
-        var length = _engine.Length;
+        var length = _engine.LengthMs;
         if (length <= 0)
         {
             // 时长还没回来(详情/起播未完成): seek 发出去也只会被丢弃, 给个提示更诚实

@@ -314,7 +314,7 @@ public partial class PlayerWindow : FluentWindow
     //     · 唯一公开的暂停入口 Storyboard.Pause, 在"动画挂在 Border 的 RenderTransform 上"
     //       这种写法下实测**静默无效**(GetCurrentTime 直接报"Storyboard 未应用到该对象")。
     //
-    //   所以改成: 每帧从 _engine.Time 取真实媒体时间, 自己算该到哪儿。
+    //   所以改成: 每帧从 _engine.TimeMs 取真实媒体时间, 自己算该到哪儿。
     //   这样"暂停"根本不是一个需要处理的状态 —— 媒体时间不前进, 弹幕自然就不动;
     //   顺带还白送了 seek(清表重建)与拖进度条时的正确重同步。
     private readonly List<FlyingDanmaku> _flying = new();
@@ -322,7 +322,7 @@ public partial class PlayerWindow : FluentWindow
 
     // ---- 弹幕时钟: Stopwatch 走时 + 低频校准(2026-11 修"弹幕滑动很卡, 几帧几帧地跳") ----
     //
-    // ★★★ 第一版是**每帧**直接读 `_engine.Time`(还多读了一次 `_engine.Length` 判断有没有媒体)。
+    // ★★★ 第一版是**每帧**直接读 `_engine.TimeMs`(还多读了一次 `_engine.LengthMs` 判断有没有媒体)。
     //   那是两次**跨语言边界的原生调用 × 每帧 60 次** = 每秒 120 次 P/Invoke,
     //   足以把渲染回调拖慢 ⇒ 用户看到的就是"弹幕几帧几帧地跳"。
     //   ★ 教训: `CompositionTarget.Rendering` 里**一次原生调用都不能有**。
@@ -345,7 +345,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 当前时钟是不是**直播模式**(2026-11-17 新增)。
     ///
-    /// ★ 直播模式下**不接受** `_engine.Time` 校准 —— 见 <see cref="StartLiveDanmakuClock"/> 的说明。
+    /// ★ 直播模式下**不接受** `_engine.TimeMs` 校准 —— 见 <see cref="StartLiveDanmakuClock"/> 的说明。
     /// ★ 它描述的是"这一路片源的时钟来源", 因此换片时必须复位(由 StopLiveDanmaku 清)。
     /// </summary>
     private bool _dmClockLive;
@@ -382,7 +382,7 @@ public partial class PlayerWindow : FluentWindow
     private void CalibrateDanmakuClock(double mediaSeconds)
     {
         // ★★★ 直播**不校准**(2026-11-17 修"直播弹幕位移卡顿"):
-        //   点播的 `_engine.Time` 是精确到毫秒、连续推进的时间轴, 拿它校准只会消掉外推误差。
+        //   点播的 `_engine.TimeMs` 是精确到毫秒、连续推进的时间轴, 拿它校准只会消掉外推误差。
         //   而直播流的时间轴是**按块上报、带抖动、缓冲后会前跳**的 —— 每次校准都等于把
         //   外推值硬拽一下, 而校准是 2Hz(见 UpdateProgressUi 的直播分支), 于是弹幕就是
         //   "匀速走一小段 → 突然跳一截", 也就是用户看到的卡顿。
@@ -440,13 +440,13 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 暂停/恢复时冻结/解冻弹幕时钟。
     ///
-    /// ★★★ **暂停时必须冻结在"当前外推值", 不能直接读 `_engine.Time`**(2026-11-11 用户报
+    /// ★★★ **暂停时必须冻结在"当前外推值", 不能直接读 `_engine.TimeMs`**(2026-11-11 用户报
     ///   "暂停时弹幕会突然向后移动一点"): 校准是约 4Hz 的 TimeChanged 驱动的, 两次校准之间
     ///   弹幕钟按墙钟外推; 若外推快于实际播放(缓冲/掉帧时 TimeChanged 间隔被拉长), 冻结那一刻
-    ///   `_engine.Time` 就落后于外推值 ⇒ 弹幕整体回跳一小段。冻结语义应当是"停在此刻所见",
+    ///   `_engine.TimeMs` 就落后于外推值 ⇒ 弹幕整体回跳一小段。冻结语义应当是"停在此刻所见",
     ///   即当前的 DanmakuClock() 读数, 而不是重新取一次媒体时间。
-    /// ★ 恢复时**也**以暂停时的冻结值为基准直接续跑, 不重新读 `_engine.Time`:
-    ///   暂停没 seek 的话两者本就几乎相等, 而读 `_engine.Time` 若略小于冻结值,
+    /// ★ 恢复时**也**以暂停时的冻结值为基准直接续跑, 不重新读 `_engine.TimeMs`:
+    ///   暂停没 seek 的话两者本就几乎相等, 而读 `_engine.TimeMs` 若略小于冻结值,
     ///   恢复瞬间弹幕又会回跳一次(与暂停回跳同机理)。真正需要纠偏的场景(seek)
     ///   由 TimeChanged → CalibrateDanmakuClock 在 250ms 内自然收敛, 不必抢这一帧。
     /// </summary>
@@ -573,7 +573,7 @@ public partial class PlayerWindow : FluentWindow
     {
         if (_closing || _danmakuRaw.Count == 0) return;
 
-        var currentSeconds = _engine != null ? _engine.Time / 1000.0 : 0;
+        var currentSeconds = _engine != null ? _engine.TimeMs / 1000.0 : 0;
 
         _danmaku.Clear();
         _danmaku.AddRange(ApplyDanmakuFilter(_danmakuRaw));
@@ -674,8 +674,8 @@ public partial class PlayerWindow : FluentWindow
 
     private void DispatchDanmaku()
     {
-        if (!_danmakuOn || _closing || _engine == null || _engine.Length <= 0) return;
-        var currentSeconds = _engine.Time / 1000.0;
+        if (!_danmakuOn || _closing || _engine == null || _engine.LengthMs <= 0) return;
+        var currentSeconds = _engine.TimeMs / 1000.0;
         // ★★★ 2026-11-21: 这里**不再**校准弹幕时钟(原来在 this 位置调 CalibrateDanmakuClock)。
         //   本方法是"发弹幕"的入口, 第一句就按 `!_danmakuOn` 早退 —— 关掉弹幕之后时钟
         //   再也得不到校准, 永远停在 0。字幕曾经借这个时钟取时间, 于是"关弹幕看网课"
@@ -903,7 +903,7 @@ public partial class PlayerWindow : FluentWindow
         // 屏幕弹幕上限, 防止高弹幕量视频把内存和渲染拖垮
         if (DanmakuCanvas.Children.Count >= MaxOnScreenDanmaku) return;
 
-        // ★ 用弹幕时钟(已被 TimeChanged 校准过, 2026-11-21 起校准不再挂在 DispatchDanmaku 上), 不再读 `_engine.Time`:
+        // ★ 用弹幕时钟(已被 TimeChanged 校准过, 2026-11-21 起校准不再挂在 DispatchDanmaku 上), 不再读 `_engine.TimeMs`:
         //   这里虽是低频路径, 但它与逐帧推进必须是**同一个时间源**, 否则新弹幕的出生点
         //   和在飞弹幕算 elapsed 的基准会差一次 Stopwatch 走时, 表现为"新弹幕进场位置偏一点"。
         var currentSeconds = spawnClock ?? DanmakuClock();
@@ -1308,7 +1308,7 @@ public partial class PlayerWindow : FluentWindow
     /// <summary>
     /// 逐帧推进所有在飞的弹幕。
     ///
-    /// ★ 时间的唯一来源是 _engine.Time(真实媒体时间, 毫秒精度), 不是墙钟。
+    /// ★ 时间的唯一来源是 _engine.TimeMs(真实媒体时间, 毫秒精度), 不是墙钟。
     ///   于是"视频暂停"这件事**根本不需要分支**: 媒体时间不前进 ⇒ elapsed 不变 ⇒ 位置不变。
     ///   这正是原来用 DoubleAnimation 做不到的地方(那个走合成线程墙钟, 跟播放器无关)。
     ///

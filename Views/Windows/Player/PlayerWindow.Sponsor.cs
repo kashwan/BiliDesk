@@ -171,7 +171,7 @@ public partial class PlayerWindow
     ///   · <c>_pendingSeekMs</c> —— 上一次跳转还没确认时再跳会把目标改来改去, 让看门狗去重发;
     ///   · <c>_isSeeking</c> —— 用户正拖着进度条, 这时跳是跟用户抢;
     ///   · <c>_isLive/_isLocalPlayback</c> —— 没有在线语境, 也没有片段数据;
-    ///   · <c>_engine.Length &lt;= 0</c> —— 还没探到时长, Time 不可信;
+    ///   · <c>_engine.LengthMs &lt;= 0</c> —— 还没探到时长, Time 不可信;
     ///   · <c>_engine.IsPlaying</c> —— 暂停时**不跳**: 用户暂停往往就是为了看清这一帧
     ///     (截图/读字幕), 把画面推走是喧宾夺主; 恢复播放后自然会跳;
     ///   · <see cref="SponsorSkipPolicy.MinRemainMs"/> —— 快到片段尾巴了, 跳过去只前进一点点,
@@ -185,10 +185,10 @@ public partial class PlayerWindow
         if (_isLive || _isLocalPlayback) return;
         if (_ended || _isSeeking) return;
         if (_pendingSeekMs >= 0) return;
-        if (_engine.Length <= 0) return;
+        if (_engine.LengthMs <= 0) return;
         if (!_engine.IsPlaying) return;
 
-        var t = _engine.Time;
+        var t = _engine.TimeMs;
         var due = SponsorSkipPolicy.FindDue(_sponsorActive, t, _sponsorHandled);
         if (due == null) return;
 
@@ -317,7 +317,7 @@ public partial class PlayerWindow
     private void MaybeRenderSponsorMarks()
     {
         if (SponsorMarks == null) return;
-        var total = _totalMs > 0 ? _totalMs : (_engine?.Length ?? 0);
+        var total = _totalMs > 0 ? _totalMs : (_engine?.LengthMs ?? 0);
         var width = SponsorMarks.ActualWidth;
         if (total == _sponsorMarksDrawnFor.Total && width == _sponsorMarksDrawnFor.Width) return;
         RenderSponsorMarks();
@@ -335,7 +335,7 @@ public partial class PlayerWindow
         if (SponsorMarks == null) return;
         SponsorMarks.Children.Clear();
 
-        var total = _totalMs > 0 ? _totalMs : (_engine?.Length ?? 0);
+        var total = _totalMs > 0 ? _totalMs : (_engine?.LengthMs ?? 0);
         _sponsorMarksDrawnFor = (total, SponsorMarks.ActualWidth);
         if (_sponsorActive.Count == 0 || total <= 0) return;
 

@@ -60,7 +60,7 @@ public partial class PlayerWindow : FluentWindow
         // 立刻把滑块移到指针处并亮气泡: 按下的那一刻就该看到"要跳到哪",
         // 而不是等第一次 MouseMove —— 原地按住不动时用户会以为没反应。
         // ★ 长度未知时也照样让滑块跟手(否则按下毫无反馈), 只是松手时不会发 seek ——
-        //   判据在 FinishProgressScrub 里(那里才需要 _engine.Length 做换算)。
+        //   判据在 FinishProgressScrub 里(那里才需要 _engine.LengthMs 做换算)。
         TrackProgressFromPointer(e.GetPosition(ProgressSlider));
 
         ProgressSlider.CaptureMouse();
@@ -114,12 +114,12 @@ public partial class PlayerWindow : FluentWindow
         // 原地按一下松手(值没变)不 seek: 已经在目标附近时 SeekTo 内部也会挡,
         // 但这里先挡掉更省一次换算, 也让"点滑块不拖动"完全无副作用。
         if (!Helpers.ProgressScrub.ShouldSeek(_progressDragStartValue, value)) return;
-        if (_engine == null || _engine.Length <= 0) return;
+        if (_engine == null || _engine.LengthMs <= 0) return;
 
-        var targetMs = (long)Math.Round(value / 1000.0 * _engine.Length);
+        var targetMs = (long)Math.Round(value / 1000.0 * _engine.LengthMs);
         // ★ 走统一入口: 由它按片源类型决定"一步到位 / 看门狗重建"。
         SeekTo(targetMs);
-        // 拖动结束后**不要**立刻 SyncProgressNow: 此刻 _engine.Time 通常还只是 seek 的
+        // 拖动结束后**不要**立刻 SyncProgressNow: 此刻 _engine.TimeMs 通常还只是 seek 的
         // 受理回执(目标值), 写入记录会得到一条"从没真正播放过"的进度(issue #93)。
         // 等看门狗确认落地后, 下一次 TimeChanged/心跳会自然把真实位置落库。
     }
@@ -196,7 +196,7 @@ public partial class PlayerWindow : FluentWindow
     private void UpdateProgressDragHint(double sliderValue)
     {
         if (_closing || ProgressHint == null || ProgressHintLayer == null) return;
-        if (_engine == null || _engine.Length <= 0) return;   // 直播/本地文件没有总时长, 没什么可提示
+        if (_engine == null || _engine.LengthMs <= 0) return;   // 直播/本地文件没有总时长, 没什么可提示
 
         // 记住这一次的目标值: 快照异步到达时用它补画(见 PlayerWindow.Thumbnail.cs 的
         // RefreshThumbnailIfVisible), 这样即使用户把指针停住不动, 图也能自己出来。
@@ -204,8 +204,8 @@ public partial class PlayerWindow : FluentWindow
 
         // 目标时间与真正 seek 的换算**必须一致** —— 否则气泡显示的时间和实际落点对不上,
         // 用户会以为跳错了。公式见 SeekTo / FinishProgressScrub。
-        var targetMs = (long)Math.Round(sliderValue / 1000.0 * _engine.Length);
-        targetMs = Math.Clamp(targetMs, 0, _engine.Length);
+        var targetMs = (long)Math.Round(sliderValue / 1000.0 * _engine.LengthMs);
+        targetMs = Math.Clamp(targetMs, 0, _engine.LengthMs);
 
         // 时间读数有两个宿主(2026-12-04): 带图形态压在画面底部居中, 回退形态在图框下方。
         // ★ 两个都写: 由 SetThumbFrameVisible 决定此刻哪个可见, 这里不该关心。
@@ -1177,7 +1177,7 @@ public partial class PlayerWindow : FluentWindow
         _switchingQuality = true;
         try
         {
-            var resumeMs = _engine.Time;
+            var resumeMs = _engine.TimeMs;
             ShowLoading("正在切换清晰度…");
 
             // 换清晰度 = 换成另一路流: 上一档的合流立刻作废(缓存键里带 qn, 不会互相污染)

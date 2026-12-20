@@ -4,6 +4,70 @@
 按主题组织而不是按 commit 罗列——重点写**为什么改**，因为这些都是踩过坑之后的结论。
 逐条 commit 历史见 `git log`。
 
+## 1.9.8 · 2026-12-20
+
+本轮是**播放内核架构重构**：把状态真源搬到 libmpv 的观察属性上，删掉在 mpv 上
+永远不成立的画面冻结自愈链路，并补上音频掉线自愈。
+
+### 状态真源：`MpvPlaybackSnapshot`
+
+- 新增 `Playback/Mpv/MpvPlaybackSnapshot.cs`：`MpvPlayer` 在事件线程上根据
+  `mpv_observe_property` 维护一份只读快照（time-pos / duration / pause / paused-for-cache /
+  core-idle / eof-reached / speed / volume / mute / cache-buffering-state / track-list/count /
+  aid / current-ao / video-codec / audio-codec-name / hwdec-current）。
+- `MpvEngine` 删掉自己维护的状态机（`_state` / `_pausedForCache` / `_cachePercent` /
+  `_fileLoadedForCurrent`）：`State` / `IsPlaying` / `TimeMs` / `LengthMs` / `Rate` / `Volume`
+  全部从快照派生。这样只有一处可能与 mpv 失同步。
+- **为什么重要**：`mpv_get_property` 要拿 mpv 核心锁 —— 加载/seek/缓冲期间会阻塞调用线程，
+  而读时间/时长的是 UI 线程的 500ms 进度心跳。改完之后 UI 线程不再碰原生接口
+  （`MpvPlayer.TimePos/Duration/IsPaused/EofReached` 也改读快照，`VideoPreviewService` 受益）。
+- 换片时 `ResetPerFileSnapshot()` 清掉每文件字段（`Load` 与 `START_FILE` 都调，含 `current-ao`）；
+  `RefreshAudioTracks` 在 `track-list/count` / `aid` 变化与 `FileLoaded` / `PlaybackRestarted` 时重建音轨 id 缓存。
+
+### 删除：画面冻结自愈与自动软解回退（死代码）
+
+- 删掉 `Playback/VoutFreezePolicy.cs`、`Playback/SoftwareDecodeFallbackPolicy.cs`、
+  `Services/PlaybackCompatibility.cs`、`Views/Windows/Player/PlayerWindow.VoutRecovery.cs`
+  及对应测试。
+- **为什么删**：判据是 `estimated-frame-number` 是否增长，但该属性在 mpv 源码（`player/command.c`）里就是
+  `round(get_current_pos_ratio() * get_frame_count())`，而 ratio 来自 `playback_pts`（即 time-pos）——
+  它恒等于 `time-pos × fps`，“位置在走但帧号不涨”永远不可能成立。mpv 也没有“已渲染帧计数”
+  这种属性（`frame-drop-count` 只在 `framedrop=vo` 时计数，默认关闭）。
+- 硬解回退现在由用户设置 `HwdecMode` 决定，不再自动切换。
+- 同步修正文档：`docs/architecture.md` 自愈矩阵、`docs/development.md` 的 `BILIDESK_DEV_STALL_AT` 说明。
+
+### 新增：音频掉线自愈
+
+- 新增 `Playback/AudioOutagePolicy.cs`（纯逻辑）+ `Playback/AudioTrackSelection.cs`（纯逻辑）+
+  `Views/Windows/Player/PlayerWindow.AudioRecovery.cs`，挂在 500ms 进度心跳上（采样降频到 1s）。
+- 判据全部来自 mpv 观察属性：可用音轨 id 数（`track-list` 筛出）、`aid`（是否被丢回 `no`）、
+  `current-ao`（音频输出是否掉了）。
+- **与 VLC 版的关键差异**（不能照搬）：VLC 用 `Volume < 0` 当 aout 掉了的指纹 —— mpv 的
+  `volume` 属性永远可读，那条判据在 mpv 上恒不成立；VLC 用 `AudioTrackCount > 1` ——
+  mpv 的 `track-list/count` 含视频/字幕轨，不能当音频轨数用。
+- 动作阶梯：`SoftReset`（重选音轨，不动 input/位置）→ `Rebuild`（重建 input，带地址保鲜）→ `GiveUp`（提示用户）。
+  带 3s 掉线阈值、4s 沉降期、20s 健康后复位预算。
+
+### `PlayerMedia` 类型化 + 信任边界校验
+
+- 新增 `PlayerMediaKind`（`VodSingle` / `VodDash` / `Live` / `LocalFile`），`Validate()` 在
+  `MpvEngine.Play` 首行调用：DASH 必须带音轨、直播不接受独立音轨、地址不能为空。
+- `IsLive` 从可写属性变为派生（`Kind == Live`），不再靠“有没有音轨” / “是不是 http” 推断语义。
+
+### 去掉 VLC 形状的 API
+
+- `MpvEngineHost.Time`（setter 即 seek）→ 只读 `TimeMs` + 显式 `SeekTo(ms)`；
+  无参 `Play()` 重载 → `Resume()`。调用点全部更新。
+- 新增 `SetAudioTrack` / `AudioTrackIds` / `AudioTrackId` / `CurrentAo`。
+
+### 测试
+
+- 新增 `BiliDesk.Tests/AudioOutagePolicyTests.cs`（8 条）与 `AudioTrackSelectionTests.cs`（4 条）；
+  `PlayerEngineTests.cs` 加 `PlayerMedia.Validate()` 一条。
+- 删掉 `VoutFreezePolicyTests.cs`、`SoftwareDecodeFallbackPolicyTests.cs`。
+- 本机 Linux 只能编译（`-p:EnableWindowsTargeting=true`，0 error 0 warning），
+  `dotnet test` 需要 WindowsDesktop 运行时，测试与实机验证由 CI / Windows 机器完成。
+
 ## 1.9.7 · 2026-12-15
 
 本轮是**上游同步轮**（两轮预发布，供实机验证）：把上游 `main` 到 12-15 的一批修复与

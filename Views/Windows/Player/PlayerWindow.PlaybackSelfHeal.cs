@@ -72,12 +72,12 @@ public partial class PlayerWindow : FluentWindow
         // 已经在跳/正在重建: 那次 seek 本来就会冲掉陈旧包, 不必再叠一次。
         if (_isSeeking || _pendingSeekMs >= 0) return;
 
-        var target = _lastKnownMs > 0 ? _lastKnownMs : _engine.Time;
+        var target = _lastKnownMs > 0 ? _lastKnownMs : _engine.TimeMs;
         // 位置拿不准(0)时宁可不动: 跳到 0 会把用户送回片头, 比不修还糟。
         // 这种情况下宽限窗过去后解码报错会照常升级成重建。
         if (target <= 0) return;
         PlayerLog.Write($"[AudioPts] 外挂音轨时间戳错乱已伤到视频 → 原地重 seek at={target}ms\n");
-        try { _engine.Time = target; } catch { return; }
+        try { _engine.SeekTo(target); } catch { return; }
         MarkSeekIssued(target);
     }
 

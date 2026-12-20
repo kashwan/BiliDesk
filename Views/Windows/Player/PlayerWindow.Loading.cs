@@ -647,11 +647,16 @@ public partial class PlayerWindow : FluentWindow
                          $"max={buffer.DemuxerMaxBytesMb}MiB back={buffer.DemuxerMaxBackBytesMb}MiB " +
                          $"auto={Svc.Settings.AutoBufferPolicy}\n");
 
+        var mediaKind = _isLive ? PlayerMediaKind.Live
+            : _isLocalPlayback ? PlayerMediaKind.LocalFile
+            : string.IsNullOrEmpty(mediaAudio) ? PlayerMediaKind.VodSingle
+            : PlayerMediaKind.VodDash;
+
         return new PlayerMedia
         {
+            Kind = mediaKind,
             Url = mediaUrl,
             AudioUrl = mediaAudio,
-            IsLive = _isLive,
             Referer = _isLive ? "https://live.bilibili.com/" + _liveRoomId : "https://www.bilibili.com/",
             UserAgent = PlayerUserAgent,
             Buffer = buffer,

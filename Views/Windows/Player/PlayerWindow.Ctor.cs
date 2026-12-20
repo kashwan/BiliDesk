@@ -212,7 +212,7 @@ public partial class PlayerWindow : FluentWindow
         UpdateSubtitleButton();
 
         // 2026-11-22(feat/mpv-core): 播放内核换成 libmpv。MpvEngineHost 保留现有
-        // 调用面(_engine.Time / Length / Volume / ...), 交互逻辑一行不改; 引擎在第一次 Play
+        // 调用面(_engine.TimeMs / Length / Volume / ...), 交互逻辑一行不改; 引擎在第一次 Play
         // 时才创建 —— 那时 PlayerVideoView 的宿主 HWND 已建好, mpv 的 wid 才有意义。
         PlayerLog.SessionHeader("mpv", "(libmpv)", BiliDesk.Mpv.MpvNative.LibraryPath);
 
@@ -229,8 +229,6 @@ public partial class PlayerWindow : FluentWindow
         _engine.EndReached += OnEndReached;
         // 2026-11-22(mpv): 拖动后视频流重连、时间还在走但画面冻结的兜底(见 HandleVideoStalled)
         _engine.VideoStalled += (_, _) => OnEngineEvent(HandleVideoStalled);
-        // 本次运行若已因画面冻结回退软解，新窗口/新 input 继续沿用（只影响之后新建的 input）。
-        _engine.ForceSoftwareDecode = PlaybackCompatibility.ForceSoftwareDecode;
         // ★ 2026-12: 外挂音轨时间戳错乱是"视频解码器被连坐"的病因, 先原地重 seek 冲掉陈旧包;
         //   压不住时 DecodeErrorPolicy 会直接升级成 VideoStalled 的重建(见 HandleAudioPtsResetDamaged)。
         _engine.AudioPtsResetDamaged += (_, _) => OnEngineEvent(HandleAudioPtsResetDamaged);
@@ -257,14 +255,14 @@ public partial class PlayerWindow : FluentWindow
             try { _engine.Volume = _volumeCache; } catch { }
             LogAudioStateOnce();
             // ★★★ 2026-11-19(issue #88 / #93): 续播位置先按**真实流长**校验/夹取, 再决定要不要 seek。
-            //   旧代码直接 `_engine.Time = resume`: 目标落在片尾/超过流长时会立刻触发假 EOF,
+            //   旧代码直接 `_engine.SeekTo(resume)`: 目标落在片尾/超过流长时会立刻触发假 EOF,
             //   用户看到的就是"打开长视频直接已播完""拖动进度条又已播完"。
             var resumeTarget = _resumeAfterSwitchMs;
             var resumeIsSeekTarget = _resumeIsSeekTarget;
             _resumeAfterSwitchMs = 0;
             _resumeIsSeekTarget = false;
             var effectiveLength = 0L;
-            try { effectiveLength = _engine.Length; } catch { /* 原生对象可能已失效 */ }
+            try { effectiveLength = _engine.LengthMs; } catch { /* 原生对象可能已失效 */ }
             if (effectiveLength <= 0) effectiveLength = _totalMs;
 
             var resumeDecision = ResumePolicy.ResolveTarget(
@@ -315,7 +313,7 @@ public partial class PlayerWindow : FluentWindow
             // 断流时用它判断是否已稳定播放够久(够久就把重连预算还回去, 见 HandleLiveEndReached)。
             if (_isLive) NoteLivePlaying();
             StartControlsHideCountdown();   // 播放中才开始倒计时自动隐藏
-            // 聆听态: 起播后把文案里的秒数对齐到真实位置(切流前后 _engine.Time 会有几十毫秒偏差),
+            // 聆听态: 起播后把文案里的秒数对齐到真实位置(切流前后 _engine.TimeMs 会有几十毫秒偏差),
             // 并确保声波律动已经在跑(切清晰度/换片都会重建 Media, 但定时器是窗口级的, 不会断)。
             if (_isListenMode)
             {
@@ -325,7 +323,7 @@ public partial class PlayerWindow : FluentWindow
             if (resumeTarget > 0)
             {
                 // ★ 2026-12: 重建路径不再用 Media 的 :start-time; 起播后统一在这里设 Time。
-                try { _engine.Time = resumeTarget; } catch { }
+                try { _engine.SeekTo(resumeTarget); } catch { }
 
                 // 遮罩不在这里收: 换成"正在缓冲…"继续盖着, 由看门狗确认到位后统一收。
                 ShowLoading(BufferingText);
@@ -405,14 +403,14 @@ public partial class PlayerWindow : FluentWindow
             //   主窗口那条路径不会触发(详见 MaybeRequestPlaybackTrim 的说明)。
             MaybeRequestPlaybackTrim();
             // 空降助手(2026-12-11): 跳过判定与色块补画都挂在这条心跳上。
-            // ★ 必须放在进度回写之后: 判定要读 _engine.Time 的当前值。
+            // ★ 必须放在进度回写之后: 判定要读 _engine.TimeMs 的当前值。
             MaybeSkipSponsor();
             MaybeRenderSponsorMarks();
         };
         _progressTimer.Start();
 
 #if DEBUG
-        // 验证用(仅 Debug): BILIDESK_DEV_STALL_AT=<秒> 到点强制走一次"画面冻住自愈"
+        // 验证用(仅 Debug): BILIDESK_DEV_STALL_AT=<秒> 到点强制走一次"视频流损坏自愈"
         var stallAtText = Environment.GetEnvironmentVariable("BILIDESK_DEV_STALL_AT");
         if (int.TryParse(stallAtText, out var stallAtSec) && stallAtSec > 0)
         {

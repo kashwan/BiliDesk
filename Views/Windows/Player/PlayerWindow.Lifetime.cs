@@ -55,7 +55,7 @@ public partial class PlayerWindow : FluentWindow
         if (!_teardownDone)
         {
             e.Cancel = true;
-            // 必须在 Stop() 之前抓取进度: 一旦拆解开始, _engine.Time 会归零/_engine 会被 Dispose,
+            // 必须在 Stop() 之前抓取进度: 一旦拆解开始, _engine.TimeMs 会归零/_engine 会被 Dispose,
             // 再取就只能拿到 0, 云端历史会丢位置。这里同步取好数值交给 fire-and-forget 任务。
             var finalAid = _aid;
             var finalCid = _currentCid;
@@ -66,8 +66,8 @@ public partial class PlayerWindow : FluentWindow
             {
                 if (_engine != null)
                 {
-                    finalLength = _engine.Length;
-                    var t = _engine.Time;
+                    finalLength = _engine.LengthMs;
+                    var t = _engine.TimeMs;
                     if (t > 0) finalProgressMs = t;
                 }
             }
@@ -458,7 +458,7 @@ public partial class PlayerWindow : FluentWindow
     {
         try
         {
-            var t = _engine?.Time ?? -1;
+            var t = _engine?.TimeMs ?? -1;
             return (t < 0 || t > 24L * 3600 * 1000) ? -1 : t;
         }
         catch { return -1; }
