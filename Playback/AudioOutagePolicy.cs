@@ -78,6 +78,9 @@ public sealed class AudioOutagePolicy
     /// <summary>本片是否确认出现过音频链(诊断用)</summary>
     public bool SawAudio => _sawAudio;
 
+    /// <summary>本片是否已经放弃自动恢复(预算用完)。放弃后心跳不再重选音轨/刷日志。</summary>
+    public bool GaveUp => _gaveUp;
+
     /// <summary>彻底归零(换片 / 重新打开视频)。</summary>
     public void Reset()
     {

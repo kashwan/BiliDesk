@@ -68,6 +68,31 @@
 - 本机 Linux 只能编译（`-p:EnableWindowsTargeting=true`，0 error 0 warning），
   `dotnet test` 需要 WindowsDesktop 运行时，测试与实机验证由 CI / Windows 机器完成。
 
+### 2026-12-26 实机报告（预发布 -1）后的修复
+
+- **换片不再清空 mpv 观察字段**：`ResetPerFileSnapshot()` 只清合成的 `FileLoaded/FileEnded/EndReason`。
+  mpv 的属性通知是变化驱动的——新旧片 `aid`/`current-ao` 相同（如都是 `"1"`/`wasapi`）不会重推；
+  清快照会让它们永远停在默认值，上层把正常流误判成音轨掉线（实机 F1 切 720P / F2 聆听模式）。
+  `RefreshAudioTracks` 改为在事件线程现读 `track-list/count`、`aid`、`current-ao` 写回快照；
+  `RefreshAudioTracks` 在 `FILE_LOADED`、`PLAYBACK_RESTART` 与 `track-list/count`/`aid` 变化时运行。
+- **音频自愈放弃后停手**：`AudioOutagePolicy.GaveUp` 公开；放弃后 `HealAudioIfDead` 直接返回，
+  不再每 1.5s 重选音轨刷 `[Audio] 自愈` 日志（F1/F2 附带修复）。
+- **解码错误风暴收敛**：`DecodeErrorPolicy` 预算耗尽升级 `StreamBroken` 时记录 `_reseekIssuedAt`
+  并遵守 30s 冷却，同批几十条解码报错不再每条都触发重建（F3：20s 内 120 次）。
+- **解码错误风暴期间不在 UI 线程现读 mpv**：`HandleVideoStalled` 不再拼接 `_engine.Diagnostics`
+  （它是一串 `mpv_get_property`，会等核心锁；F3 的 UI 冻结无标记路径就在这里）。
+  诊断日志改由已有的引擎状态行覆盖；`MpvEngine` 的两处低频诊断恢复直接读取当前属性
+  （`video-codec`、`hwdec-current`），避免换片后快照旧值误报。
+- **快照写入后立即可读**：`MpvPlayer.SetDouble/SetFlag` 在同步写成功后立即更新快照
+  （volume/speed/pause/mute），消除 seek 静音后读回旧值导致的 `音量写回未生效` 假警告（F5）。
+- **关窗缓存清理移到后台**：`DisposePlayCacheSession` 用 `Task.Run` 删除缓存文件，
+  避免数 GiB 缓存同步删除卡住 UI 线程（F4 关闭播放器后冻结的缓解；F4 启动后长冻结为
+  报告中的未标记路径，尚未定位）。
+- 文档：`player-debug.txt` 实际路径统一为 `%LocalAppData%\BiliDesk\player-debug.txt`
+  （`AGENTS.md` / `docs/development.md` / `docs/verify-1.9.8-windows.md`）。
+- 测试：`MpvStallAndLogTests` 新增「升级重建后同一批解码报错不再反复触发」；
+  `AudioOutagePolicyTests` 补充 `GaveUp` 断言。
+
 ## 1.9.7 · 2026-12-15
 
 本轮是**上游同步轮**（两轮预发布，供实机验证）：把上游 `main` 到 12-15 的一批修复与

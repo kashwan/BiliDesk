@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using BiliDesk.Services;
 
 namespace BiliDesk.Views;
@@ -42,9 +43,18 @@ public partial class PlayerWindow : FluentWindow
     }
 
     /// <summary>窗口关闭 / 拆解完成后销毁缓存会话并删掉本窗口的缓存文件。</summary>
+    ///
+    /// ★ 放到后台线程做: 会话里可能攒了几百 MB ~ 4 GiB 的缓存文件, 同步删除会把 UI 线程
+    ///   卡住数秒以上; 删不掉/进程立刻退出由启动时的 <see cref="PlaybackCacheService.PruneStale"/> 兜底;
+    ///   Dispose 自身幂等, 进程退出时 Shutdown() 再调一次也安全。
     private void DisposePlayCacheSession()
     {
-        try { _playCacheSession?.Dispose(); } catch { /* 清理失败下次启动 Prune */ }
+        var session = _playCacheSession;
         _playCacheSession = null;
+        if (session == null) return;
+        _ = Task.Run(() =>
+        {
+            try { session.Dispose(); } catch { /* 清理失败下次启动 Prune */ }
+        });
     }
 }

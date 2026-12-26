@@ -171,6 +171,30 @@ public class MpvStallAndLogTests
     }
 
     [Fact]
+    public void 升级重建后同一批解码报错不再反复触发()
+    {
+        // 1.9.8 实机 F3: 第 3 次重置后预算用尽, 同批几十条解码报错每条都返回 StreamBroken
+        // (20 秒内 120 次重建自愈, UI 被事件洪峰拖死)。修复后同批只触发一次。
+        var p = new DecodeErrorPolicy();
+        const string reset = "cplayerReset playback due to audio timestamp reset.";
+        const string err = "ffmpeg/videohevc: Error constructing the frame RPS.";
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 0));
+        Assert.Equal(StallVerdict.AudioPtsResetDamaged, p.Tick(err, 0));
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 5_000));
+        Assert.Equal(StallVerdict.AudioPtsResetDamaged, p.Tick(err, 5_000));
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 10_000));
+        Assert.Equal(StallVerdict.StreamBroken, p.Tick(err, 10_000));
+        for (var i = 1; i < 40; i++)
+            Assert.Equal(StallVerdict.None, p.Tick(err, 10_000));
+
+        // 冷却期内再来一次“重置 + 预算用尽”也不得越过 30s 冷却。
+        Assert.Equal(StallVerdict.None, p.Tick(reset, 11_000));
+        Assert.Equal(StallVerdict.None, p.Tick(err, 11_000));
+        for (var i = 1; i < 40; i++)
+            Assert.Equal(StallVerdict.None, p.Tick(err, 11_000));
+    }
+
+    [Fact]
     public void 重置不会吃掉重建的冷却()
     {
         // 重置本身不是“流坏了”, 若它写了 _lastTriggerAt, 后面真正的重建会被挡在 30s 冷却外。

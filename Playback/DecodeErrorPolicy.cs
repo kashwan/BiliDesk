@@ -161,8 +161,13 @@ public sealed class DecodeErrorPolicy
             }
 
             // 同一窗口内已经重 seek 过 N 次还是再来 = 不是“一次性陈旧包”, 别再跳了。
+            // ★ 必须记下“本批已升级”: 否则同一批剩余几十条解码报错会反复进这个分支,
+            //   每条都返回 StreamBroken(1.9.8 实机 F3: 20 秒内触发 120 次重建自愈)。
             if (_reseekCount >= MaxReseekPerWindow)
             {
+                _reseekIssuedAt = nowMs;   // 本批已处理过, 同批剩余报错见上面的短路
+                if (_lastTriggerAt >= 0 && nowMs - _lastTriggerAt < CooldownMs)
+                    return StallVerdict.None;
                 _lastTriggerAt = nowMs;
                 return StallVerdict.StreamBroken;
             }

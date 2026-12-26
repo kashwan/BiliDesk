@@ -149,26 +149,18 @@ public sealed class MpvPlayer : IDisposable
     }
 
     /// <summary>
-    /// 清掉「每个文件一组」的快照字段(换片时用)。
-    /// ★ 全局属性(speed/volume/mute/display-fps)不清 —— 它们跨文件保留。
+    /// 清掉「换片瞬间」的合成状态(只清本类自己维护的 FileLoaded/FileEnded/EndReason)。
+    ///
+    /// ★ 不要清 mpv 观察到的字段(time-pos/aid/current-ao/track-list/count 等):
+    ///   mpv 的属性通知是**变化驱动**的 —— 新文件的值若与上一片相同(例如换清晰度后
+    ///   aid 仍是 "1"、current-ao 仍是 "wasapi"), mpv 不会重新推送事件。先清空快照
+    ///   会让这些字段永远停在默认值, 上层把正常流误判成“音轨掉线”(实机 1.9.8 F1/F2)。
+    ///   观察字段交给变更事件以及 <see cref="RefreshAudioTracks"/> 在 FILE_LOADED 时读取。
     /// </summary>
     private void ResetPerFileSnapshot()
     {
         UpdateSnapshot(s => s with
         {
-            TimePos = double.NaN,
-            Duration = double.NaN,
-            PausedForCache = false,
-            EofReached = false,
-            CoreIdle = true,
-            CacheBufferingState = -1,
-            TrackCount = -1,
-            AudioTrackIds = Array.Empty<int>(),
-            AudioTrackId = null,
-            VideoCodec = null,
-            AudioCodec = null,
-            HwdecCurrent = null,
-            CurrentAo = null,
             FileLoaded = false,
             FileEnded = false,
             EndReason = -1,
@@ -416,14 +408,27 @@ public sealed class MpvPlayer : IDisposable
     public void SetDouble(string name, double value)
     {
         if (_disposed) return;
-        MpvNative.mpv_set_property_double(_handle, name, MpvNative.FormatDouble, ref value);
+        // mpv_set_property_* 是同步写(拿到核心锁才返回): 成功就立刻同步快照,
+        // 上层写后立刻读回不用等异步属性事件(1.9.8 实机 F5: seek 静音后写回音量,
+        // 立刻读快照仍是静音时的 0 → 误报"写回未生效")。
+        if (MpvNative.mpv_set_property_double(_handle, name, MpvNative.FormatDouble, ref value) < 0) return;
+        switch (name)
+        {
+            case "speed": UpdateSnapshot(s => s with { Speed = value }); break;
+            case "volume": UpdateSnapshot(s => s with { Volume = value }); break;
+        }
     }
 
     public void SetFlag(string name, bool value)
     {
         if (_disposed) return;
         var v = value ? 1 : 0;
-        MpvNative.mpv_set_property_int(_handle, name, MpvNative.FormatFlag, ref v);
+        if (MpvNative.mpv_set_property_int(_handle, name, MpvNative.FormatFlag, ref v) < 0) return;
+        switch (name)
+        {
+            case "pause": UpdateSnapshot(s => s with { Paused = value }); break;
+            case "mute": UpdateSnapshot(s => s with { Mute = value }); break;
+        }
     }
 
     public static string ErrorText(int code)
@@ -650,23 +655,33 @@ public sealed class MpvPlayer : IDisposable
     /// </summary>
     private void RefreshAudioTracks()
     {
-        var count = Snapshot.TrackCount;
-        if (count <= 0)
+        // ★ 这里必须在事件线程上现读 mpv(mpv_get_property 要拿核心锁, UI 线程禁止)。
+        //   不能依赖快照里的 TrackCount: 属性通知是变化驱动的, 换片后轨道数可能与
+        //   上一片相同(不会推事件), 且本类不再清空观察字段以避免丢状态。
+        var count = GetLong("track-list/count");
+        var ids = new List<int>();
+        if (count > 0)
         {
-            UpdateSnapshot(s => s with { AudioTrackIds = Array.Empty<int>() });
-            return;
-        }
-        var ids = new List<int>((int)Math.Min(count, 16));
-        for (long i = 0; i < count; i++)
-        {
-            var prefix = "track-list/" + i.ToString(CultureInfo.InvariantCulture);
-            var type = GetString(prefix + "/type");
-            if (!string.Equals(type, "audio", StringComparison.OrdinalIgnoreCase)) continue;
-            var id = GetLong(prefix + "/id");
-            if (id >= 0) ids.Add((int)id);
+            ids = new List<int>((int)Math.Min(count, 16));
+            for (long i = 0; i < count; i++)
+            {
+                var prefix = "track-list/" + i.ToString(CultureInfo.InvariantCulture);
+                var type = GetString(prefix + "/type");
+                if (!string.Equals(type, "audio", StringComparison.OrdinalIgnoreCase)) continue;
+                var id = GetLong(prefix + "/id");
+                if (id >= 0) ids.Add((int)id);
+            }
         }
         var next = ids.ToArray();
-        UpdateSnapshot(s => s with { AudioTrackIds = next });
+        var aid = GetString("aid");
+        var ao = GetString("current-ao");
+        UpdateSnapshot(s => s with
+        {
+            TrackCount = count,
+            AudioTrackIds = next,
+            AudioTrackId = aid,
+            CurrentAo = ao,
+        });
     }
 
     private void Raise(EventHandler? handler)

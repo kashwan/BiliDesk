@@ -18,7 +18,7 @@
 > CI 只跑了 Build + Test（不含 libmpv 的实机播放）。下面的清单是实机部分。
 > 若你是在**本地源码**上验证：`git checkout 6d72994` 后按 §0 走一遍即可；
 > 若直接装 `BiliDesk-1.9.8-setup.exe`：跳过 §0 的构建，但仍建议跑一遍
-> `%TEMP%\player-debug.txt` 的检查。
+> `%LocalAppData%\BiliDesk\player-debug.txt` 的检查。
 
 ## 0. 先做：环境与构建
 
@@ -79,7 +79,7 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 | 2.7 | 播放中打开设置改字号 | 控制栏、弹层、倍速 HUD 都跟着变 |
 | 2.8 | 打开卡片悬停预览（若有） | 预览正常循环播放（`VideoPreviewService` 读 `TimePos` 现改读快照） |
 
-**日志检查**：`%TEMP%\player-debug.txt` 里不应出现新的异常/警告；
+**日志检查**：`%LocalAppData%\BiliDesk\player-debug.txt` 里不应出现新的异常/警告；
 `[Engine]` 那行诊断信息应能正常打印（`MpvEngine.GetDiagnostics` 仍允许现读原生属性）。
 
 ## 3. 删除的画面冻结自愈（确认没有回归）
@@ -179,7 +179,7 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 - 是否稳定复现：
 
 ## 日志与诊断
-- `%TEMP%\player-debug.txt` 里出现的 `[Audio]` / `[AudioOutage]` / `[VideoStall]` / `[Stall]` / `[AudioPts]` 行：
+- `%LocalAppData%\BiliDesk\player-debug.txt` 里出现的 `[Audio]` / `[AudioOutage]` / `[VideoStall]` / `[Stall]` / `[AudioPts]` 行：
 - `%LocalAppData%\BiliDesk\errors.txt` 是否有新内容：
 - 设置 → 关于 → 导出诊断（若需要）：
 ```

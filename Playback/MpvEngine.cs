@@ -338,8 +338,9 @@ public sealed class MpvEngine : IDisposable
         if (!_hwdecLoggedForCurrent)
         {
             _hwdecLoggedForCurrent = true;
+            // 事件线程上现读, 不依赖快照里的旧值(换片/换清晰度时属性事件可能晚一拍)。
             var requested = _player.GetString("hwdec");
-            var current = Snapshot.HwdecCurrent;
+            var current = _player.GetString("hwdec-current");
             var interop = _player.GetString("hwdec-interop");
             _log?.Invoke($"[mpv] hwdec 实际生效: {current}" +
                          (string.IsNullOrEmpty(interop) ? "" : $" interop={interop}") +
@@ -365,8 +366,7 @@ public sealed class MpvEngine : IDisposable
         // ★ 旧 input 的日志可能在换片瞬间还在事件队列里; 它们不能算到新片的判定窗口上
         //   (否则一次旧日志爆发就会让新片立刻触发自愈)。真正开始解码从这里起算。
         _decodeStall.Reset();
-        var s = Snapshot;
-        _log?.Invoke($"[mpv] file-loaded codec={s.VideoCodec} " +
+        _log?.Invoke($"[mpv] file-loaded codec={_player.GetString("video-codec")} " +
                      $"audio-stream-silence={_player.GetString("audio-stream-silence")}\n");
         Playing?.Invoke(this, EventArgs.Empty);
     }

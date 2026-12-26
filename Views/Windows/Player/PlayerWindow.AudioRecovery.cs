@@ -132,6 +132,8 @@ public partial class PlayerWindow : FluentWindow
     private void HealAudioIfDead(string why)
     {
         if (_closing || _engine == null) return;
+        // 预算用尽后不再每秒重选音轨(1.9.8 实机: GiveUp 后仍每 2 秒刷一条 [Audio] 自愈)。
+        if (_audioOutagePolicy.GaveUp) return;
         var now = Environment.TickCount64;
         if (_audioHealCheckAt >= 0 && now - _audioHealCheckAt < AudioHealGraceMs) return;
         _audioHealCheckAt = now;

@@ -100,6 +100,7 @@ public class AudioOutagePolicyTests
         Assert.Equal(2, p.Rebuilds);
 
         // 放弃之后不再反复要重建。
+        Assert.True(p.GaveUp);
         Assert.Equal(AudioOutageAction.None, p.Tick(40_000, true, 0, -1, null));
     }
 
@@ -112,6 +113,7 @@ public class AudioOutagePolicyTests
         p.Reset();
         Assert.Equal(0, p.Rebuilds);
         Assert.False(p.SawAudio);
+        Assert.False(p.GaveUp);
 
         // 新片重新武装: 先看到音频链, 再掉线才会动作。
         Assert.Equal(AudioOutageAction.None, p.Tick(0, true, 1, 1, "wasapi"));

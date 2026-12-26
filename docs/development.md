@@ -65,7 +65,7 @@ dotnet run --project BiliDesk.csproj
 | 文件 | 位置 | 说明 |
 | --- | --- | --- |
 | 应用错误 | `%LocalAppData%\BiliDesk\errors.txt`（+ `.old`） | **必须**通过 `App.AppendWithRotation` 写；>1MB 轮转，历史 >4MB 时只留最后 1MB |
-| 播放器调试 | `%TEMP%\player-debug.txt` | `PlayerLog` 异步批量落盘（16KB / 1s） |
+| 播放器调试 | `%LocalAppData%\BiliDesk\player-debug.txt` | `PlayerLog` 异步批量落盘（16KB / 1s） |
 | libmpv 原生日志 | 同上（需 `BILIDESK_MPV_DEBUG=1`） | 默认只接 `warn`/`error`，重复消息按 5s 窗口折叠、每 20 条补一次汇总 |
 | 诊断报告 | 设置 → 关于 → 导出 | 引擎状态、设置快照、最近事件、日志尾部 |
 

@@ -48,7 +48,10 @@ public partial class PlayerWindow : FluentWindow
         if (_videoStallRecoverAt >= 0 && now - _videoStallRecoverAt < 30_000) return;
         _videoStallRecoverAt = now;
         var target = _lastKnownMs > 0 ? _lastKnownMs : 0;
-        PlayerLog.Write($"[VideoStall] 解码报错/音画失步 → 重建自愈 at={target}ms\n" + _engine.Diagnostics);
+        // ★ 不在 UI 线程现读 _engine.Diagnostics: 它是一串 mpv_get_property, 解码错误
+        //   风暴期间会等核心锁, 把 UI 线程一起拖住(1.9.8 F3)。诊断行由 PlayerLog 已有的
+        //   引擎日志覆盖, 这里只记重建事实。
+        PlayerLog.Write($"[VideoStall] 解码报错/音画失步 → 重建自愈 at={target}ms\n");
         RebuildMediaAndSeek(target, loadingText: "正在恢复画面…");
     }
 
