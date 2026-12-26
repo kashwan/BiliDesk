@@ -4,21 +4,40 @@
 `dotnet test` 与真实播放都必须在这台 Windows 机器上跑。**请把每一项的结果写进报告**，
 不要只写"通过"——失败项要带日志片段与复现步骤。
 
-## 已知的构建产物
+## 已知的构建产物（第二轮：修复 F1–F5 后）
 
 | 项 | 值 |
 | --- | --- |
-| 分支 / commit | `mpv-core` @ `6d72994` |
+| 分支 / commit | `mpv-core` @ `49ac510f5ab79361e39a749534465eb36408f3fc` |
 | 版本 | `1.9.8` |
-| pre-release tag | `v1.9.8-mpv-pre-20261220-1` |
+| pre-release tag | `v1.9.8-mpv-pre-20261226-1` |
 | 安装包 | `BiliDesk-1.9.8-setup.exe`（Release 附件） |
-| CI（Build + Test） | `ci.yml` run `50617933113` — **success**（1m42s） |
-| libmpv | `mpv v0.42.0-269-gafd386480` / `FFmpeg N-129782-ga08586ab6`（shinchiro x86-64-v3，需 AVX2） |
+| CI（Build + Test） | `ci.yml` run `51906075668` — **success** |
+| libmpv | 以 Release 附件 `libmpv-provenance.json` 为准（上一轮为 `mpv v0.42.0-269-gafd386480` / `FFmpeg N-129782-ga08586ab6`） |
 
+> 本轮是**预发布 -1 实机报告（`temp/verify-1.9.8-windows-report.md`）的缺陷修复**，
+> 不是新架构。完整改动见 `CHANGELOG.md` 1.9.8 段末尾「2026-12-26 实机报告（预发布 -1）后的修复」。
+>
 > CI 只跑了 Build + Test（不含 libmpv 的实机播放）。下面的清单是实机部分。
-> 若你是在**本地源码**上验证：`git checkout 6d72994` 后按 §0 走一遍即可；
+> 若你是在**本地源码**上验证：`git checkout 49ac510` 后按 §0 走一遍即可；
 > 若直接装 `BiliDesk-1.9.8-setup.exe`：跳过 §0 的构建，但仍建议跑一遍
 > `%LocalAppData%\BiliDesk\player-debug.txt` 的检查。
+
+### 预发布 -1 报告（F1–F5）复测重点（第二轮必测）
+
+> 除照常过 §1–§7，**以下 5 项必须逐项验证并给出日志行**。
+
+| 项 | 操作 | 期望 |
+| --- | --- | --- |
+| F1 | 播放 1080P DASH 点播（如 BV1VvWX6YEjP）→ 切 720P（`VodSingle`）→ 等 ≥60s → 切回 1080P | 720P 正常有声音，日志**不出现** `[Audio] 自愈` / `[AudioOutage]`；切回后也正常 |
+| F2 | 任意 DASH 点播 → 进入「听视频」→ 播放 ≥60s → 退出 | 聆听期有声音；日志**不出现** `[Audio] 自愈` / `[AudioOutage]`；退出后画面恢复 |
+| F3 | 播放 HEVC 视频 BV1orCXzTEpL → 到约 02:12 → 关闭播放器 → 重新打开续播 | 即使 mpv 再报音频时间戳重置，`[mpv] 解码错误/音画失步 → 判定视频流损坏, 触发自愈` 每 30s 最多 1 条（同批不再 120 条）；UI 不出现持续数分钟冻结 |
+| F4 | 启动后空放 ≥10s；打开播放器 30s 后关闭；记录 `errors.txt` 冻结 | 关闭播放器后冻结应不再出现（缓存删除已移后台）；**启动后长冻结是既有未定位项**，若仍出现请贴 `errors.txt` 的完整冻结现场（`UI 线程当时正在做` + `运行时读数` + 持续时长） |
+| F5 | 拖动进度条 10 次（含大跨度） | 日志**不出现** `[Audio] 音量写回未生效(applied=0, want=...)`；音量保持正常；若 `async command failed` 再出现，请记录前后 5 行日志与时间点 |
+
+> 判据提醒：`tracks=1` 在新日志里是**可用音轨 id 数**（1 条音频轨），不是轨道总数。
+> 第二轮若 F1/F2 仍出现 `[Audio] 自愈`，请贴出对应时间段的 `[mpv] file-loaded`、
+> `[Audio] 自愈`、`[AudioOutage]` 和 `[PlayEngine]` 周边行。
 
 ## 0. 先做：环境与构建
 
@@ -41,8 +60,9 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 
 重点关注这几条新增/改动的测试：
 
-- `AudioOutagePolicyTests`（8 条，新增）
+- `AudioOutagePolicyTests`（8 条，含 `GaveUp` 断言）
 - `AudioTrackSelectionTests`（4 条，新增）
+- `MpvStallAndLogTests` 的 `升级重建后同一批解码报错不再反复触发`（新增回归）
 - `PlayerEngineTests` 里的 `媒体源形态在信任边界校验`
 - `PlayerWindowResetCoverageTests`（字段清单契约：新增的 4 个字段必须都登记了）
 - `VersionConsistencyTests`（版本号四处一致）
@@ -118,6 +138,9 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 ## 5. 换片与状态清理
 
 本轮新增了 `MpvPlayer.ResetPerFileSnapshot()`（`Load` 与 `START_FILE` 都调）。
+★ 第二轮修复后它只清合成的 `FileLoaded/FileEnded/EndReason`：mpv 观察字段不清空
+（mpv 属性通知是变化驱动的，清空后同值不会重推）；所以换片后如果观察到旧值瞬间仍在，
+属于预期内，新片属性事件/`RefreshAudioTracks` 会立刻覆盖。
 
 | # | 步骤 | 期望 |
 | --- | --- | --- |
@@ -126,6 +149,7 @@ dotnet test BiliDesk.Tests/BiliDesk.Tests.csproj -c Release --no-build
 | 5.3 | 本地文件（离线缓存）播放 | 正常；有分轨音轨的能挂上 |
 | 5.4 | 换片瞬间的旧日志 | 不触发无谓的自愈（同一片反复切清晰度，不应出现"重建/原地重 seek"） |
 | 5.5 | 直播间快速 A → B → A | 画面、弹幕、清晰度档位属于同一个房间 |
+| 5.6 | 1080P DASH ↔ 720P 单流 / 聆听模式反复切 ≥3 次 | 每次都有声；`aid` 始终为数字（日志无 `aid=-1` 误判） |
 
 ## 6. 既有清单（回归，必须过）
 
